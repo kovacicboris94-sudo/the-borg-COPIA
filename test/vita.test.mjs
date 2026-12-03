@@ -159,6 +159,26 @@ ok(normalizzaAzioneVita({ tipo: 'mangia', nome: 'Pane' }).cosa === 'pane' && nor
   ok(vicino(pane.kg * MATERIALI.pane.kcal, kcal0, kcal0 * 0.03), 'le calorie del pane sono quelle della farina (nessuna energia dal nulla)');
 }
 {
+  // il forno da pane del Forno si usa da DENTRO il negozio (li' ci vanno Ada e Teo): accendi, inforna, sforna
+  const m = nuovoMondo({ adesso: T0, seme: 9, posizioni: { teo: { x: 0, z: 6, stanza: 'forno' } }, abitanti: ['teo'] });
+  const c = m.corpi.teo; c.stanza = 'forno';
+  c.zaino.push(nuovaCosa(m, 'acciarino', 0.1), nuovaCosa(m, 'erba_secca', 0.3, { umid: 0.05 }), nuovaCosa(m, 'legna', 3, { umid: 0.15 }), nuovaCosa(m, 'impasto', 0.8, { T: 15, guasto: 0 }));
+  const acc = eseguiAzioneVita(m, 'teo', { tipo: 'accendi', nome: 'acciarino' }, m.t);
+  ok(acc.ok && !acc.vai, `dentro il Forno il forno si accende senza uscire (${acc.esito})`);
+  let i = 0; while (c.lavoro && i++ < 50) passoMondo(m, m.t + 60000);
+  const forno = m.fuochi.find(x => x.id === 'forno');
+  if (!forno.acceso) { eseguiAzioneVita(m, 'teo', { tipo: 'accendi', luogo: 'Forno' }, m.t); i = 0; while (c.lavoro && i++ < 50) passoMondo(m, m.t + 60000); }
+  ok(forno.acceso, 'il forno del Forno e\' acceso');
+  for (let k = 0; k < 20; k++) passoMondo(m, m.t + 60000);
+  const inf = eseguiAzioneVita(m, 'teo', { tipo: 'metti_sul_fuoco', cosa: 'impasto' }, m.t);
+  ok(inf.ok && /nel forno/.test(inf.esito), `l'impasto si inforna da dentro il negozio (${inf.esito})`);
+  let min = 0; while (forno.sopra[0] && forno.sopra[0].cosa === 'impasto' && min < 120) { passoMondo(m, m.t + 60000); min++; }
+  ok(forno.sopra[0] && forno.sopra[0].cosa === 'pane', `il pane cuoce nel forno (${min} minuti)`);
+  ok(eseguiAzioneVita(m, 'teo', { tipo: 'togli_dal_fuoco', cosa: 'pane' }, m.t).ok && c.zaino.some(q => q.cosa === 'pane'), 'si sforna e va nello zaino');
+  ok(eseguiAzioneVita(m, 'teo', { tipo: 'spegni' }, m.t).ok && !forno.acceso, 'e si spegne il forno da dentro');
+  c.stanza = 'biblioteca'; ok(!eseguiAzioneVita(m, 'teo', { tipo: 'accendi', luogo: 'Forno' }, m.t).ok, 'nelle altre stanze niente fuochi');
+}
+{
   // mangiare il pesce crudo e bere al laghetto sono rischiosi; la fontana no
   const m = nuovoMondo({ adesso: T0, seme: 11, posizioni: { ada: { x: 0, z: 30 } }, abitanti: ['ada'] });
   const c = m.corpi.ada; let malati = 0;

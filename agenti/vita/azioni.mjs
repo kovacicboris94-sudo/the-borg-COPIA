@@ -37,7 +37,7 @@ AZIONI DEL CORPO (vanno nella stessa lista delle altre; se il posto e' lontano c
 - {"tipo":"mangia","nome":"pane","x":0.3}: mangi x kg di una cosa che hai con te. Cibo e bevande dei negozi: una porzione per volta ({"tipo":"bevi","nome":"Cioccolata calda"}).
 - {"tipo":"raccogli","nome":"rami","x":3}: raccogli x kg: rami (sotto gli alberi), ciliegie (solo a fine primavera), argilla ed erba secca (alla riva del Laghetto), o il raccolto di un'aiuola matura (nome = grano, fave, spinaci). Porti al massimo ${REGOLE_VITA.caricoMax} kg.
 - {"tipo":"pesca","x":2}: peschi x ore al Laghetto (serve la lenza). I pesci sono pochi e ricrescono piano.
-- {"tipo":"accendi","nome":"acciarino"}: accendi un fuoco dove sei, all'aperto (serve erba secca asciutta come esca e almeno mezzo kg di rami o legna asciutti con te). Senza acciarino puoi provare a sfregare due legni ("nome":"frizione"): faticoso e riesce di rado. Con {"tipo":"accendi","luogo":"Forno"} accendi il forno del Forno (fino a ~450 gradi, per il pane).
+- {"tipo":"accendi","nome":"acciarino"}: accendi un fuoco dove sei, all'aperto (serve erba secca asciutta come esca e almeno mezzo kg di rami o legna asciutti con te). Senza acciarino puoi provare a sfregare due legni ("nome":"frizione"): faticoso e riesce di rado. Con {"tipo":"accendi","luogo":"Forno"} accendi il forno del Forno, anche da dentro il negozio (fino a ~450 gradi, per il pane).
 - {"tipo":"alimenta","nome":"legna","x":2}: metti x kg di legna o rami nel fuoco vicino. Il fuoco consuma 1-3 kg di legna all'ora; con la legna bagnata non tiene.
 - {"tipo":"metti_sul_fuoco","nome":"pentola"} (o pesce, impasto, pentola cruda...): metti una cosa sul fuoco vicino o nel forno. La pentola si scalda con dentro quello che c'e'; il pesce si cuoce sulla brace; l'impasto diventa pane; l'argilla cruda va nelle fiamme ma solo se e' asciutta (giorni all'aria) o si spacca.
 - {"tipo":"togli_dal_fuoco","nome":"pentola"}: la riprendi (lascialo troppo e brucia).
@@ -98,7 +98,9 @@ function postoDa(nome) {
   return null;
 }
 // il fuoco piu' vicino entro r metri (prima quelli accesi)
-const fuocoVicino = (mondo, c, r = 3) => mondo.fuochi.filter(f => (f.stanza ? f.stanza === c.stanza : !c.stanza && dist(f, c) <= r)).sort((a, b) => (b.acceso ? 1 : 0) - (a.acceso ? 1 : 0) || dist(a, c) - dist(b, c))[0] || null;
+// dentro il negozio del Forno c'e' il forno da pane: chi e' li' dentro ce l'ha accanto
+const nelForno = c => c.stanza === 'forno';
+const fuocoVicino = (mondo, c, r = 3) => mondo.fuochi.filter(f => (f.id === 'forno' && nelForno(c)) || (f.stanza ? f.stanza === c.stanza : !c.stanza && dist(f, c) <= r)).sort((a, b) => (b.acceso ? 1 : 0) - (a.acceso ? 1 : 0) || dist(a, c) - dist(b, c))[0] || null;
 const pentolaDi = (mondo, c) => c.zaino.find(q => q.cosa === 'pentola') || (fuocoVicino(mondo, c) || { sopra: [] }).sopra.find(q => q.cosa === 'pentola') || null;
 const dispensaQui = c => nelPosto(c, POSTI.dispensa);
 const coseVicine = (mondo, c) => mondo.cose.filter(q => (q.dove === 'frigo' && aCasa(mondo, c) && q.casa === c.id) || (q.dove === 'dispensa' && dispensaQui(c)) || (q.dove === 'terra' && (q.stanza || null) === (c.stanza || null) && dist(q, c) <= REGOLE_VITA.portataMani));
@@ -234,9 +236,9 @@ const AZIONI = {
       if (f.acceso) return { ok: true, esito: 'il fornello e\' gia\' acceso' };
       f.acceso = true; return { ok: true, esito: 'fornello a gas acceso (ricordati di spegnerlo: il gas si paga)' };
     }
-    if (c.stanza) return no('dentro gli edifici non si accendono fuochi');
-    const forno = /forno/i.test(a.luogo || a.nome || '');
-    if (forno && !nelPosto(c, POSTI.forno)) return vaiA(POSTI.forno, 'vado al Forno');
+    const forno = /forno/i.test(a.luogo || a.nome || '') || nelForno(c);
+    if (c.stanza && !nelForno(c)) return no('dentro gli edifici non si accendono fuochi' + (forno ? ': il forno da pane e\' nel negozio del Forno' : ''));
+    if (forno && !nelForno(c) && !nelPosto(c, POSTI.forno)) return vaiA(POSTI.forno, 'vado al Forno');
     const fuocoForno = forno ? mondo.fuochi.find(f => f.id === 'forno') : null;
     if (fuocoForno && fuocoForno.acceso) return no('il forno e\' gia\' acceso');
     const esca = c.zaino.filter(q => q.cosa === 'erba_secca' && q.kg >= 0.03).sort((p, q) => p.umid - q.umid)[0];
@@ -260,7 +262,7 @@ const AZIONI = {
   },
 
   metti_sul_fuoco(mondo, c, a, t) {
-    const f = fuocoVicino(mondo, c) || (nelPosto(c, POSTI.forno) ? mondo.fuochi.find(x => x.id === 'forno') : null);
+    const f = fuocoVicino(mondo, c) || ((nelForno(c) || nelPosto(c, POSTI.forno)) ? mondo.fuochi.find(x => x.id === 'forno') : null);
     if (!f) return no('non c\'e\' un fuoco vicino a te');
     if (!a.cosa) return no('cosa ci metti?');
     const pezzo = preleva(mondo, c.zaino, a.cosa, lim(a.quanto ?? 99, 0.05, 99));
@@ -274,7 +276,7 @@ const AZIONI = {
   },
 
   togli_dal_fuoco(mondo, c, a, t) {
-    const f = fuocoVicino(mondo, c) || (nelPosto(c, POSTI.forno) ? mondo.fuochi.find(x => x.id === 'forno') : null);
+    const f = fuocoVicino(mondo, c) || ((nelForno(c) || nelPosto(c, POSTI.forno)) ? mondo.fuochi.find(x => x.id === 'forno') : null);
     if (!f) return no('non c\'e\' un fuoco vicino a te');
     const nomi = [a.cosa, a.cosa && a.cosa.replace(/_crud[ao]$/, ''), a.cosa === 'pesce' ? 'pesce_cotto' : null, a.cosa === 'impasto' ? 'pane' : null, a.cosa === 'uova' ? 'uova_cotte' : null].filter(Boolean);
     const i = f.sopra.findIndex(q => nomi.includes(q.cosa)); if (i < 0) return no(`sul fuoco non c'e' ${nomeDi(a.cosa)}`);
@@ -413,7 +415,7 @@ const AZIONI = {
   },
 
   casa(mondo, c, a, t) {
-    if (aCasa(mondo, c)) return { ok: true, esito: 'sei gia\' a casa' };
+    if (aCasa(mondo, c)) return { ok: true, esito: 'sei a casa' };
     return vaiACasa(mondo, c, 'torno a casa') || no('non hai una casa');
   },
 
