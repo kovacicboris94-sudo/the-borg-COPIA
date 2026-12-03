@@ -261,7 +261,7 @@
       const c = p.tipo === 'villa' ? VILLA[p.colore % VILLA.length] : COLORI[p.colore % COLORI.length];
       // la vetrina aziendale approvata (src/borgo/sponsor.js): insegna col logo e tenda nei colori dell'azienda, bandiera alla porta
       const sp = p.tipo === 'negozio' && B.Sponsor ? B.Sponsor.facciata(l.id) : null;
-      edificio = B.edificioPiazza(Object.assign({ x: e.x, z: e.z, rot: PI, w: e.w, d: e.d, nome: p.nome, muro: c.muro, muroSopra: c.muroSopra, tetto: c.tetto, persiane: c.persiane, tendaA: '#f6e8cc', tendaB: c.tendaB, porta: 0, insegnaStile: p.insegna, tendaLarg: p.tipo === 'villa' ? 4.2 : 3.4 }, sp || {}));
+      edificio = B.edificioPiazza(Object.assign({ x: e.x, z: e.z, rot: PI, w: e.w, d: e.d, nome: p.nome, muro: c.muro, muroSopra: c.muroSopra, tetto: c.tetto, persiane: c.persiane, tendaA: '#f6e8cc', tendaB: c.tendaB, porta: 0, insegnaStile: p.insegna, tendaLarg: p.tipo === 'villa' ? 4.2 : 3.4, abitazione: abitazione(p.tipo) ? p.tipo : null }, sp || {}));
       if (sp) { anim = B.Sponsor.bandiera(g, l.id, geo.porta.x + 2.3, geo.porta.z + 0.2); ost.push({ t: 'c', x: geo.porta.x + 2.3, z: geo.porta.z + 0.2, r: 0.2 }); }
       if (p.tipo === 'villa') {
         // la villa: piscinetta in giardino, siepi lungo il recinto, colonnine e lampioncini al vialetto

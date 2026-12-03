@@ -16,6 +16,7 @@ Dimensioni tra parentesi: file grandi da leggere a pezzi (Grep + offset).
 | `ottimizza.js` | unisce i pezzi fermi in poche mesh (prestazioni) |
 | `modelli-glb.js` | carica i .glb di `modelli/` |
 | `piazza-modelli.js` · `piazza.js` (48K) | la piazza: edifici, fontana, alberi, lampioni |
+| `case-medievali.js` | l'esterno delle abitazioni (casa del giocatore, case di Ada e Teo, case e ville dei lotti): lo chiama `edificio()` di `piazza.js` quando la definizione ha `abitazione` |
 | `mura-cosmo.js` | mura e cielo stellato |
 | `torre.js` (46K) · `torre-negozi.js` | Torre della Cometa: 15 piani, ascensore (`B.TORRE`, `B.Ascensore`) |
 | `casa.js` | la casa del giocatore |
