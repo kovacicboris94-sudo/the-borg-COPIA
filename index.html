@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="utf-8">
-  <meta name="versione" content="27e96a5dec53">
+  <meta name="versione" content="db421d20a2f0">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
@@ -5833,7 +5833,7 @@ window.CONFIG = {
     const A = window.CONFIG.avatar, L = Object.assign({}, A.lookIniziale, look || {});
     const cap = scegli(A.capelli, L.capelli), gia = scegli(A.giacche, L.giacca), stiv = scegli(A.stivali, L.stivali);
     return {
-      pelle: scegli(A.pelli, L.pelle), capelli: cap, capelliLuce: mixa(cap, '#ffffff', 0.3),
+      pelle: scegli(A.pelli, L.pelle), pelleT: mixa(scegli(A.pelli, L.pelle), '#c27c66', 0.08), capelli: cap, capelliLuce: mixa(cap, '#fff4e0', 0.2),
       giacca: gia, giaccaLuce: mixa(gia, '#ffffff', 0.18), trim: scegli(A.dettagli, L.dettagli),
       camicia: '#f4e8d2', pantaloni: scegli(A.pantaloni, L.pantaloni), stivali: stiv, stivaliLuce: mixa(stiv, '#ffffff', 0.22),
       occhi: scegli(A.occhi, L.occhi), espr: (L.espressione | 0), prop: (L.prop | 0), viso: ((L.viso | 0) % 2 + 2) % 2, corpo: ((L.corpo | 0) % 2 + 2) % 2, barba: ((L.barba | 0) % 4 + 4) % 4,
@@ -5849,56 +5849,202 @@ window.CONFIG = {
   /* ----- faccia dipinta (occhi anime, sorriso, guance) su una sfera ----- */
   const cacheFacce = {};
   function texFaccia(p) {
-    const chiave = p.occhi + '|' + p.capelli + '|' + p.pelle + '|' + p.espr + '|' + p.viso + '|' + p.barba; if (cacheFacce[chiave]) return cacheFacce[chiave];
+    const chiave = p.occhi + '|' + p.capelli + '|' + p.pelle + '|' + p.espr + '|' + p.viso + '|' + p.barba + '|' + p.corpo; if (cacheFacce[chiave]) return cacheFacce[chiave];
     const W = 1024, H = 512, [cv, x] = B.tela(W, H), cx = W / 4, cy = 284;
-    const E = p.espr, V = p.viso;
-    const arco = (px) => { x.strokeStyle = '#26110c'; x.lineWidth = 13; x.lineCap = 'round'; x.beginPath(); x.arc(px, cy + 18, 40, PI * 1.12, PI * 1.88); x.stroke(); };
-    const occhio = (ox, sg) => {
-      const px = cx + ox, w = V ? 43 : 46, h = V ? 50 : 62;
-      if (E === 1 || (E === 5 && sg === 1)) { arco(px); if (E === 1) { x.strokeStyle = p.capelli; x.lineWidth = 8; x.beginPath(); x.moveTo(px - 28, cy - 74 + sg * 3); x.quadraticCurveTo(px, cy - 96, px + 28, cy - 72 - sg * 3); x.stroke(); } return; }
-      x.save(); x.translate(px, cy);
-      x.fillStyle = '#fffaf2'; x.beginPath(); x.ellipse(0, 0, w, h, 0, 0, 7); x.fill();
-      const g = x.createLinearGradient(0, -h, 0, h); g.addColorStop(0, mixa(p.occhi, '#000000', 0.45)); g.addColorStop(0.5, p.occhi); g.addColorStop(1, mixa(p.occhi, '#ffffff', 0.5));
-      x.fillStyle = g; x.beginPath(); x.ellipse(sg * 2, 6, w - 7, h - 8, 0, 0, 7); x.fill();
-      x.fillStyle = '#2a1410'; x.beginPath(); x.ellipse(sg * 2, 8, E === 2 ? 9 : 16, E === 2 ? 14 : 24, 0, 0, 7); x.fill();
-      x.fillStyle = '#fff'; x.beginPath(); x.ellipse(sg * 2 - 11, -14, 11, 14, 0, 0, 7); x.fill();
-      x.beginPath(); x.ellipse(sg * 2 + 12, 26, 5.5, 6.5, 0, 0, 7); x.fill();
-      x.strokeStyle = '#26110c'; x.lineWidth = 11; x.lineCap = 'round';
-      x.beginPath(); x.ellipse(0, 0, w + 1, h + 1, 0, PI * 1.02, PI * 1.98); x.stroke();
-      if (!V) { x.lineWidth = 6; x.beginPath(); x.moveTo(sg * (w - 2), -h + 14); x.lineTo(sg * (w + 20), -h + 2); x.stroke(); }
-      if (E === 4) { x.fillStyle = p.pelle; x.fillRect(-w - 6, -h - 8, 2 * w + 12, h + 4); x.strokeStyle = '#26110c'; x.lineWidth = 12; x.lineCap = 'round'; x.beginPath(); x.moveTo(-w, -4); x.lineTo(w, -4); x.stroke(); }
-      x.restore();
-      x.strokeStyle = p.capelli; x.lineWidth = 8;
-      if (E === 3) { x.lineWidth = 11; x.beginPath(); x.moveTo(px - sg * 34, cy - 92 + 0); x.lineTo(px + sg * 30, cy - 62); x.stroke(); }
-      else if (E === 2) { x.beginPath(); x.moveTo(px - 28, cy - 100 + sg * 3); x.quadraticCurveTo(px, cy - 116, px + 28, cy - 98 - sg * 3); x.stroke(); }
-      else if (E === 4) { x.beginPath(); x.moveTo(px - 28, cy - 70 + sg * 3); x.quadraticCurveTo(px, cy - 78, px + 28, cy - 68 - sg * 3); x.stroke(); }
-      else if (V) { x.lineWidth = 14; x.beginPath(); x.moveTo(px - 34, cy - 64 + sg * 5); x.lineTo(px + 34, cy - 70 - sg * 5); x.stroke(); }
-      else { x.beginPath(); x.moveTo(px - 28, cy - 74 + sg * 3); x.quadraticCurveTo(px, cy - 90, px + 28, cy - 72 - sg * 3); x.stroke(); }
+    const E = p.espr, V = p.viso, LIN = '#2a1410', iride = p.occhi;
+    const iScura = mixa(iride, '#000000', 0.55), iChiara = mixa(iride, '#ffffff', 0.55), pupilla = mixa(iride, '#000000', 0.78);
+    const ciglia = p.corpo === 1 && !V;                                // ciglia lunghe per la ragazza dal viso dolce
+    // occhio chiuso felice: arco con un piccolo ricciolo di ciglia
+    const arco = (px, sg) => {
+      x.strokeStyle = LIN; x.lineCap = 'round'; x.lineWidth = 12;
+      x.beginPath(); x.moveTo(px - 40, cy + 12); x.quadraticCurveTo(px, cy - 32, px + 40, cy + 12); x.stroke();
+      x.lineWidth = 6; x.beginPath(); x.moveTo(px + sg * 38, cy + 8); x.lineTo(px + sg * 54, cy - 2); x.stroke();
     };
-    occhio(-84, -1); occhio(84, 1);
+    // sopracciglio: un tratto che si assottiglia, colore dei capelli piu' scuro
+    const ciglio = (px, sg, y0, y1, piega, spess) => {
+      const c = mixa(p.capelli, '#1a0d0a', 0.35); x.fillStyle = c;
+      const ix = px - sg * 30, ox = px + sg * 32;                       // interno (verso il naso) ed esterno
+      x.beginPath(); x.moveTo(ix, y0 - spess / 2);
+      x.quadraticCurveTo(px, Math.min(y0, y1) - piega - spess / 2, ox, y1);
+      x.quadraticCurveTo(px, Math.min(y0, y1) - piega + spess / 2, ix, y0 + spess / 2); x.closePath(); x.fill();
+    };
+    const occhio = (ox, sg) => {
+      const px = cx + ox, w = V ? 42 : 47, h = V ? 50 : 64;
+      if (E === 1 || (E === 5 && sg === 1)) { arco(px, sg); if (E === 1) ciglio(px, sg, cy - 76, cy - 72, 14, 9); return; }
+      x.save(); x.translate(px, cy);
+      // bianco dell'occhio: sopra un po' piatto, sotto tondo
+      const bianco = () => { x.beginPath(); x.moveTo(-w, -h * 0.25); x.bezierCurveTo(-w, -h * 1.05, w, -h * 1.12, w, -h * 0.2); x.bezierCurveTo(w, h * 1.25, -w, h * 1.25, -w, -h * 0.25); x.closePath(); };
+      bianco(); x.fillStyle = '#fffdf8'; x.fill();
+      x.save(); bianco(); x.clip();
+      // iride: scura sopra, chiara sotto, con il bordo scuro
+      const iy = 6, iw = w - 6, ih = h - 4;
+      let g = x.createLinearGradient(0, iy - ih, 0, iy + ih); g.addColorStop(0, iScura); g.addColorStop(0.45, iride); g.addColorStop(1, iChiara);
+      x.fillStyle = g; x.beginPath(); x.ellipse(sg * 2, iy, iw, ih, 0, 0, 7); x.fill();
+      x.strokeStyle = iScura; x.lineWidth = 5; x.stroke();
+      // riflesso a mezzaluna in basso
+      g = x.createRadialGradient(sg * 2, iy + ih * 0.55, 2, sg * 2, iy + ih * 0.55, iw * 0.9); g.addColorStop(0, 'rgba(255,255,255,0.55)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+      x.fillStyle = g; x.beginPath(); x.ellipse(sg * 2, iy + ih * 0.45, iw * 0.8, ih * 0.5, 0, 0, 7); x.fill();
+      // pupilla
+      const pw = E === 2 ? 9 : 17, ph = E === 2 ? 14 : 27;
+      x.fillStyle = pupilla; x.beginPath(); x.ellipse(sg * 2, iy + 2, pw, ph, 0, 0, 7); x.fill();
+      // ombra della palpebra sul bianco e sull'iride
+      g = x.createLinearGradient(0, -h, 0, -h * 0.35); g.addColorStop(0, 'rgba(40,16,20,0.55)'); g.addColorStop(1, 'rgba(40,16,20,0)');
+      x.fillStyle = g; x.fillRect(-w - 4, -h - 4, 2 * w + 8, h * 0.7);
+      x.restore();
+      // luci: una grande, una piccola, un puntino
+      x.fillStyle = '#ffffff';
+      x.beginPath(); x.ellipse(sg * 2 - sg * 14, -14, 12, 15, sg * 0.4, 0, 7); x.fill();
+      x.beginPath(); x.ellipse(sg * 2 + sg * 14, 28, 6, 7, 0, 0, 7); x.fill();
+      x.globalAlpha = 0.8; x.beginPath(); x.arc(sg * 2 - sg * 2, -30, 3.5, 0, 7); x.fill(); x.globalAlpha = 1;
+      // riga di ciglia sopra: piu' spessa verso l'esterno, con una codina
+      x.fillStyle = LIN; x.beginPath();
+      x.moveTo(-sg * (w + 2), -h * 0.15);
+      x.bezierCurveTo(-sg * (w + 2), -h * 1.1, sg * (w + 4), -h * 1.18, sg * (w + 12), -h * 0.32);
+      x.lineTo(sg * (w + 20), -h * 0.5 + (ciglia ? -10 : 0));
+      x.bezierCurveTo(sg * (w + 6), -h * 1.48, -sg * (w + 6), -h * 1.3, -sg * (w + 2), -h * 0.15);
+      x.closePath(); x.fill();
+      if (ciglia || !V) {                                               // due ciglia all'angolo esterno
+        x.strokeStyle = LIN; x.lineCap = 'round'; x.lineWidth = 5;
+        x.beginPath(); x.moveTo(sg * (w - 2), -h * 0.86); x.quadraticCurveTo(sg * (w + 14), -h * 1.08, sg * (w + 22), -h * 1.0); x.stroke();
+        if (ciglia) { x.beginPath(); x.moveTo(sg * (w + 8), -h * 0.66); x.quadraticCurveTo(sg * (w + 24), -h * 0.76, sg * (w + 30), -h * 0.66); x.stroke(); }
+      }
+      // riga di sotto, corta e leggera verso l'esterno
+      x.strokeStyle = 'rgba(42,20,16,0.75)'; x.lineWidth = 4; x.lineCap = 'round';
+      x.beginPath(); x.moveTo(sg * w * 0.05, h * 1.02); x.quadraticCurveTo(sg * w * 0.75, h * 0.95, sg * (w + 2), h * 0.35); x.stroke();
+      if (E === 4) {                                                    // assonnato: palpebra abbassata
+        x.save(); x.beginPath(); x.ellipse(sg * 6, -h * 0.35, w + 24, h * 1.05, 0, 0, 7); x.rect(-w - 40, -2, 2 * w + 80, h * 2); x.clip('evenodd');
+        x.globalCompositeOperation = 'destination-out'; x.fillRect(-w - 40, -h * 1.6, 2 * w + 80, h * 1.6); x.restore();
+        x.fillStyle = LIN; x.beginPath(); x.moveTo(-w - 2, -4); x.quadraticCurveTo(0, 6, w + 10, -10); x.lineTo(w + 8, -2); x.quadraticCurveTo(0, 16, -w - 2, 4); x.closePath(); x.fill();
+      }
+      x.restore();
+      if (E === 3) ciglio(px, sg, cy - 64, cy - 96, -6, 12);           // arrabbiato: verso il naso in giu'
+      else if (E === 2) ciglio(px, sg, cy - 104, cy - 100, 14, 9);
+      else if (E === 4) ciglio(px, sg, cy - 76, cy - 72, 6, 9);
+      else if (V) ciglio(px, sg, cy - 76, cy - 84, 4, 14);
+      else ciglio(px, sg, cy - 86, cy - 84, 14, 9);
+    };
+    occhio(-86, -1); occhio(86, 1);
     if (p.barba) {
       const bc = mixa(p.capelli, '#000000', 0.25); x.fillStyle = bc;
       if (p.barba === 1 || p.barba === 3) { x.beginPath(); x.moveTo(cx - 62, cy + 52); x.quadraticCurveTo(cx - 30, cy + 36, cx, cy + 46); x.quadraticCurveTo(cx + 30, cy + 36, cx + 62, cy + 52); x.quadraticCurveTo(cx + 30, cy + 62, cx, cy + 56); x.quadraticCurveTo(cx - 30, cy + 62, cx - 62, cy + 52); x.fill(); }
       if (p.barba === 2) { x.beginPath(); x.moveTo(cx - 30, cy + 100); x.quadraticCurveTo(cx, cy + 92, cx + 30, cy + 100); x.quadraticCurveTo(cx + 26, cy + 160, cx, cy + 172); x.quadraticCurveTo(cx - 26, cy + 160, cx - 30, cy + 100); x.fill(); }
       if (p.barba === 3) { x.beginPath(); x.moveTo(cx - 150, cy + 40); x.quadraticCurveTo(cx - 150, cy + 140, cx, cy + 164); x.quadraticCurveTo(cx + 150, cy + 140, cx + 150, cy + 40); x.quadraticCurveTo(cx + 110, cy + 78, cx + 60, cy + 84); x.quadraticCurveTo(cx, cy + 70, cx - 60, cy + 84); x.quadraticCurveTo(cx - 110, cy + 78, cx - 150, cy + 40); x.fill(); }
     }
-    if (!V) {
-    x.fillStyle = 'rgba(255,120,120,0.35)';
-    x.beginPath(); x.ellipse(cx - 118, cy + 50, 30, 15, 0, 0, 7); x.fill(); x.beginPath(); x.ellipse(cx + 118, cy + 50, 30, 15, 0, 0, 7); x.fill();
-    }
-    x.strokeStyle = '#7a3a35'; x.lineWidth = 7; x.lineCap = 'round';
-    if (E === 1) { x.fillStyle = '#8a2f35'; x.beginPath(); x.moveTo(cx - 34, cy + 62); x.quadraticCurveTo(cx, cy + 120, cx + 34, cy + 62); x.closePath(); x.fill(); x.fillStyle = '#ff9aa0'; x.beginPath(); x.ellipse(cx, cy + 86, 16, 8, 0, 0, 7); x.fill(); }
-    else if (E === 2) { x.fillStyle = '#8a2f35'; x.beginPath(); x.ellipse(cx, cy + 82, 15, 20, 0, 0, 7); x.fill(); }
-    else if (E === 3) { x.beginPath(); x.moveTo(cx - 26, cy + 86); x.quadraticCurveTo(cx, cy + 62, cx + 26, cy + 86); x.stroke(); }
-    else if (E === 4) { x.beginPath(); x.moveTo(cx - 14, cy + 74); x.lineTo(cx + 14, cy + 74); x.stroke(); }
-    else if (E === 5) { x.beginPath(); x.moveTo(cx - 24, cy + 66); x.quadraticCurveTo(cx + 6, cy + 96, cx + 30, cy + 62); x.stroke(); }
-    else if (V) { x.lineWidth = 8; x.beginPath(); x.moveTo(cx - 22, cy + 72); x.quadraticCurveTo(cx, cy + 86, cx + 22, cy + 70); x.stroke(); }
-    else { x.beginPath(); x.moveTo(cx - 24, cy + 66); x.quadraticCurveTo(cx, cy + 90, cx + 24, cy + 66); x.stroke(); }
-    x.fillStyle = 'rgba(150,80,60,0.5)'; x.beginPath(); x.ellipse(cx, cy + 42, 5, 3, 0, 0, 7); x.fill();
+    // guance: rosa sfumato e tre trattini
+    [-1, 1].forEach(sg => {
+      const gx = cx + sg * 122, gy = cy + 56, g = x.createRadialGradient(gx, gy, 2, gx, gy, 36);
+      g.addColorStop(0, V ? 'rgba(240,110,110,0.28)' : 'rgba(255,110,120,0.45)'); g.addColorStop(1, 'rgba(255,110,120,0)');
+      x.fillStyle = g; x.beginPath(); x.ellipse(gx, gy, 40, 22, 0, 0, 7); x.fill();
+      if (!V) { x.strokeStyle = 'rgba(220,80,90,0.5)'; x.lineWidth = 3; x.lineCap = 'round'; for (let k = -1; k <= 1; k++) { x.beginPath(); x.moveTo(gx + k * 11 - 4, gy + 5); x.lineTo(gx + k * 11 + 4, gy - 5); x.stroke(); } }
+    });
+    // ombra dei capelli sulla fronte: il viso non resta piatto anche con tanta luce
+    let gf = x.createLinearGradient(0, cy - 190, 0, cy - 96); gf.addColorStop(0, 'rgba(170,80,80,0.32)'); gf.addColorStop(1, 'rgba(170,80,80,0)');
+    x.globalCompositeOperation = 'destination-over'; x.fillStyle = gf; x.fillRect(cx - 230, cy - 200, 460, 110);
+    // sfumatura calda ai lati del viso
+    gf = x.createRadialGradient(cx, cy + 10, 120, cx, cy + 10, 250); gf.addColorStop(0, 'rgba(200,110,90,0)'); gf.addColorStop(1, 'rgba(200,110,90,0.22)');
+    x.fillStyle = gf; x.fillRect(cx - 260, cy - 200, 520, 240); x.globalCompositeOperation = 'source-over';
+    // naso: un'ombra piccola e una luce
+    x.fillStyle = 'rgba(160,80,60,0.45)'; x.beginPath(); x.ellipse(cx + 2, cy + 44, 5, 3.5, 0, 0, 7); x.fill();
+    // bocca
+    const labbro = '#7a3238', dentro = '#9c3442', lingua = '#ff8e9a';
+    x.strokeStyle = labbro; x.lineWidth = 6; x.lineCap = 'round'; x.lineJoin = 'round';
+    if (E === 1) { x.fillStyle = dentro; x.beginPath(); x.moveTo(cx - 30, cy + 64); x.quadraticCurveTo(cx, cy + 70, cx + 30, cy + 64); x.quadraticCurveTo(cx + 22, cy + 112, cx, cy + 112); x.quadraticCurveTo(cx - 22, cy + 112, cx - 30, cy + 64); x.fill(); x.stroke(); x.fillStyle = lingua; x.beginPath(); x.ellipse(cx, cy + 100, 15, 8, 0, 0, 7); x.fill(); }
+    else if (E === 2) { x.fillStyle = dentro; x.beginPath(); x.ellipse(cx, cy + 84, 13, 18, 0, 0, 7); x.fill(); x.stroke(); x.fillStyle = lingua; x.beginPath(); x.ellipse(cx, cy + 94, 8, 5, 0, 0, 7); x.fill(); }
+    else if (E === 3) { x.beginPath(); x.moveTo(cx - 24, cy + 86); x.quadraticCurveTo(cx, cy + 66, cx + 24, cy + 86); x.stroke(); }
+    else if (E === 4) { x.beginPath(); x.moveTo(cx - 12, cy + 76); x.quadraticCurveTo(cx, cy + 80, cx + 12, cy + 75); x.stroke(); }
+    else if (E === 5) { x.fillStyle = dentro; x.beginPath(); x.moveTo(cx - 24, cy + 66); x.quadraticCurveTo(cx + 4, cy + 104, cx + 30, cy + 62); x.quadraticCurveTo(cx + 4, cy + 80, cx - 24, cy + 66); x.fill(); x.stroke(); }
+    else if (V) { x.beginPath(); x.moveTo(cx - 20, cy + 74); x.quadraticCurveTo(cx, cy + 84, cx + 20, cy + 72); x.stroke(); }
+    else { x.beginPath(); x.moveTo(cx - 22, cy + 68); x.quadraticCurveTo(cx - 11, cy + 82, cx, cy + 72); x.quadraticCurveTo(cx + 11, cy + 82, cx + 22, cy + 68); x.stroke(); }
     const t = B.tex(cv); t.userData = { condivisa: true }; return (cacheFacce[chiave] = t);
   }
 
   /* ===================================================================== */
+  /* ---------- capelli scolpiti ----------
+     Niente primitive incollate: le ciocche sono "petali" grossi che seguono una curva (geoCiocca) e la massa
+     dei capelli e' un casco unico con l'orlo a ciocche e i solchi tra una ciocca e l'altra (geoCasco).
+     Tutte le geometrie hanno position/normal/uv (servono a unisciAvatar) e normali morbide (contorno senza buchi). */
+  const V3 = (x, y, z) => new T.Vector3(x, y, z);
+  // punto sulla testa: a = giro (0 davanti, + verso destra), th = discesa dalla cima, r = raggio
+  const sf = (a, th, r) => [Math.sin(a) * Math.sin(th) * r, Math.cos(th) * r * 0.97 + 0.015, Math.cos(a) * Math.sin(th) * r - 0.015];
+  // superficie da anelli chiusi di punti; capo/coda = punti che chiudono l'inizio e la fine
+  function geoAnelli(anelli, capo, coda) {
+    const n = anelli[0].length, m = anelli.length, P = [], U = [], I = [];
+    for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) { const v = anelli[j][i]; P.push(v.x, v.y, v.z); U.push(i / n, j / m); }
+    for (let j = 0; j < m - 1; j++) for (let i = 0; i < n; i++) { const a = j * n + i, b = j * n + (i + 1) % n; I.push(a, a + n, b, b, a + n, b + n); }
+    if (capo) { const k = P.length / 3; P.push(capo.x, capo.y, capo.z); U.push(0.5, 0); for (let i = 0; i < n; i++) I.push(k, i, (i + 1) % n); }
+    if (coda) { const k = P.length / 3, b = (m - 1) * n; P.push(coda.x, coda.y, coda.z); U.push(0.5, 1); for (let i = 0; i < n; i++) I.push(k, b + (i + 1) % n, b + i); }
+    let vol = 0;                                   // le facce devono guardare fuori
+    for (let i = 0; i < I.length; i += 3) {
+      const a = I[i] * 3, b = I[i + 1] * 3, c = I[i + 2] * 3;
+      vol += P[a] * (P[b + 1] * P[c + 2] - P[b + 2] * P[c + 1]) + P[a + 1] * (P[b + 2] * P[c] - P[b] * P[c + 2]) + P[a + 2] * (P[b] * P[c + 1] - P[b + 1] * P[c]);
+    }
+    if (vol < 0) for (let i = 0; i < I.length; i += 3) { const t = I[i + 1]; I[i + 1] = I[i + 2]; I[i + 2] = t; }
+    const g = new T.BufferGeometry();
+    g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(U, 2));
+    g.setIndex(I); g.computeVertexNormals(); return g;
+  }
+  function unisciGeo(lista) {
+    if (lista.length === 1) return lista[0];
+    const P = [], N = [], U = [], I = []; let base = 0;
+    lista.forEach(g => {
+      const p = g.attributes.position.array, nn = g.attributes.normal.array, u = g.attributes.uv.array, ix = g.index.array;
+      for (let i = 0; i < p.length; i++) { P.push(p[i]); N.push(nn[i]); } for (let i = 0; i < u.length; i++) U.push(u[i]);
+      for (let i = 0; i < ix.length; i++) I.push(ix[i] + base); base += g.attributes.position.count; g.dispose();
+    });
+    const g = new T.BufferGeometry();
+    g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(N, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(U, 2));
+    g.setIndex(I); return g;
+  }
+  /* ciocca: pts = punti della curva, w = larghezza, s = spessore.
+     o.su = verso dello spessore (se manca: in fuori dalla testa), o.lat = verso della larghezza (al posto di su),
+     o.base = quanto e' larga alla radice (0..1), o.punta = punta piu' aguzza (>1) o piu' tonda (<0.6), o.sotto = quanto sporge sotto */
+  function geoCiocca(pts, w, s, o) {
+    o = o || {};
+    const cur = new T.CatmullRomCurve3(pts.map(q => V3(q[0], q[1], q[2]))), m = o.m || 7, n = o.n || 8, an = [];
+    const base = o.base === undefined ? 0.5 : o.base, sotto = o.sotto === undefined ? 0.4 : o.sotto, esp = o.punta || 0.8;
+    const tg = V3(), su = V3(), la = V3();
+    for (let j = 0; j < m; j++) {
+      const t = j / m, c = cur.getPoint(t); cur.getTangent(t, tg);
+      if (o.lat) { la.copy(o.lat); su.crossVectors(la, tg).normalize(); la.crossVectors(tg, su).normalize(); }
+      else {
+        if (o.su) su.copy(o.su); else su.copy(c).normalize();
+        la.crossVectors(tg, su); if (la.lengthSq() < 1e-5) la.set(1, 0, 0); la.normalize(); su.crossVectors(la, tg).normalize();
+      }
+      const x = Math.max(0, (t - 0.4) / 0.6), k = (base + (1 - base) * Math.sin(Math.min(1, t / 0.4) * PI / 2)) * Math.pow(1 - x * x, esp), ks = Math.sqrt(k), an1 = [];
+      for (let i = 0; i < n; i++) {
+        const th = i / n * 2 * PI, cx = Math.cos(th) * w * 0.5 * k, sy = Math.sin(th), cy = sy * s * 0.5 * ks * (sy < 0 ? sotto : 1);
+        an1.push(V3(c.x + la.x * cx + su.x * cy, c.y + la.y * cx + su.y * cy, c.z + la.z * cx + su.z * cy));
+      }
+      an.push(an1);
+    }
+    return geoAnelli(an, cur.getPoint(0), cur.getPoint(1));
+  }
+  /* casco: la massa dei capelli. o.orlo(a) = fin dove scendono a ogni giro; l'orlo e' fatto di nL ciocche
+     pettinate di lato (amp = quanto sono lunghe le punte), con un solco tra una e l'altra e il bordo ripiegato in dentro */
+  const FORMA_CIOCCA = [0, 0.22, 0.5, 0.8, 1, 0.5], SOLCO_CIOCCA = [1, 0.4, 0.08, 0, 0.08, 0.4];
+  function geoCasco(o) {
+    const nL = o.nL || 10, per = 6, n = nL * per, m = o.m || 9, r0 = o.r || 0.47, an = [], amp = [], R = o.R || Math.random;
+    for (let k = 0; k < nL; k++) amp.push((o.amp || 0) * (0.55 + R() * 0.9));
+    const giro = o.verso === -1 ? -1 : 1;
+    const orli = [], raggi = [];
+    for (let i = 0; i < n; i++) {
+      const a = giro * (-PI + (i + 0.5) / n * 2 * PI), k = Math.floor(i / per);
+      orli.push([a, o.orlo(a) + amp[k] * (FORMA_CIOCCA[i % per] - 0.35), SOLCO_CIOCCA[i % per]]);
+    }
+    for (let j = 1; j <= m; j++) {
+      const v = j / m, an1 = [];
+      for (let i = 0; i < n; i++) {
+        const q = orli[i], r = r0 + (o.svasa || 0) * Math.pow(v, 5) - (o.solco || 0) * v * q[2] + (o.gonfia || 0) * Math.sin(v * PI);
+        const pt = sf(q[0], q[1] * v, r); an1.push(V3(pt[0], pt[1], pt[2]));
+      }
+      an.push(an1);
+    }
+    const bordo = [];                               // bordo ripiegato in dentro: da' spessore all'orlo
+    for (let i = 0; i < n; i++) { const q = orli[i], pt = sf(q[0], q[1] - 0.03, r0 + (o.svasa || 0) - 0.04); bordo.push(V3(pt[0], pt[1], pt[2])); }
+    an.push(bordo);
+    const c = sf(0, 0, r0); return geoAnelli(an, V3(c[0], c[1], c[2]), null);
+  }
+
   /* ---------- accessori sopra i capelli ----------
      Ogni pettinatura ha un volume diverso: i cappelli coprono i capelli che sporgerebbero dalla calotta,
      corona e orecchie salgono sopra le pettinature alte, fascia, cuffie, molletta e fiocco si allargano
@@ -5913,11 +6059,12 @@ window.CONFIG = {
     const tesa = { 3: 0.12, 12: 0.12, 13: 0.4, 8: 0.42, 9: 0.5, 7: 0.5 }[acc];
     if (tesa !== undefined) info.forEach(i => { if (i.coda || i.o.userData.campana) return; const c = (i.b.min.y + i.b.max.y) / 2; const via = acc === 3 || acc === 12 ? c > tesa : acc === 13 || acc === 8 ? i.b.max.y > tesa + 0.12 : i.b.max.y > 0.62; if (via) i.o.visible = false; });
     // i ciuffi a punta non contano per la misura: contano le masse (calotta, campana, ricci, panino...)
-    const resto = info.filter(i => i.o.visible && !i.coda && !(i.o.geometry && i.o.geometry.type === 'ConeGeometry'));
+    const resto = info.filter(i => i.o.visible && !i.coda && !(i.o.geometry && i.o.geometry.type === 'ConeGeometry') && !i.o.userData.punte);
     // quanto sono larghi i capelli intorno alla fronte e quanto sono alti
     let largo = 0.46, alto = 0.47;
     resto.forEach(i => {
-      if (i.b.max.y > 0.12 && i.b.min.y < 0.32 && i.b.max.y - i.b.min.y < 1) largo = Math.max(largo, Math.abs(i.b.min.x), Math.abs(i.b.max.x), Math.abs(i.b.max.z) * 0.95);
+      if (i.o.userData.largo) largo = Math.max(largo, i.o.userData.largo);   // capelli scolpiti: dicono loro quanto sono larghi sulla fronte
+      else if (i.b.max.y > 0.12 && i.b.min.y < 0.32 && i.b.max.y - i.b.min.y < 1) largo = Math.max(largo, Math.abs(i.b.min.x), Math.abs(i.b.max.x), Math.abs(i.b.max.z) * 0.95);
       if (Math.abs((i.b.min.x + i.b.max.x) / 2) < 0.3 && Math.abs((i.b.min.z + i.b.max.z) / 2) < 0.3) alto = Math.max(alto, i.b.max.y);
     });
     largo = Math.min(largo, 0.7);
@@ -5937,7 +6084,7 @@ window.CONFIG = {
     const p = paletteDa(look), ab = p.abito;
     const root = new T.Group(), corpo = new T.Group(); root.add(corpo);
     const gm = M('#fff').gradientMap;
-    const pelle = M(p.pelle), giacca = M(p.giacca), giaccaL = M(p.giaccaLuce), trim = M(p.trim), cap = M(p.capelli), capL = M(p.capelliLuce), stiv = M(p.stivali), pant = M(p.pantaloni);
+    const pelle = M(p.pelleT), giacca = M(p.giacca), giaccaL = M(p.giaccaLuce), trim = M(p.trim), cap = M(p.capelli), capL = M(p.capelliLuce), stiv = M(p.stivali), pant = M(p.pantaloni);
     const stivL = M(p.stivaliLuce);
     const lung = ab === 3;                       // cappotto lungo
     const code = [];                              // parti dei capelli che dondolano
@@ -5946,15 +6093,16 @@ window.CONFIG = {
     function gamba(s) {
       const anca = new T.Group(); anca.position.set(s * 0.15, 0.55, 0);
       anca.add(mesh(new T.CylinderGeometry(0.115, 0.105, 0.22, 14), pant, { y: -0.11, l: 0.02 }));
-      anca.add(mesh(new T.CylinderGeometry(0.128, 0.128, 0.05, 14), M('#3a2d44'), { y: -0.22, l: 0.018 }));
+      anca.add(mesh(new T.CylinderGeometry(0.124, 0.13, 0.05, 16), M(mixa(p.pantaloni, '#000000', 0.22)), { y: -0.215, l: 0.018 }));
       const gin = new T.Group(); gin.position.y = -0.24; anca.add(gin);
       gin.add(mesh(new T.CylinderGeometry(0.066, 0.062, 0.12, 10), pelle, { y: -0.03 }));
       const piede = new T.Group(); gin.add(piede);
-      piede.add(mesh(new T.CylinderGeometry(0.098, 0.108, 0.2, 14), stiv, { y: -0.14, l: 0.02 }));
-      const punta = mesh(new T.SphereGeometry(0.105, 14, 10), stiv, { y: -0.2, z: 0.075 }); punta.scale.set(1, 0.7, 1.35); B.linea(punta, 0.02); piede.add(punta);
-      piede.add(mesh(new T.CylinderGeometry(0.112, 0.112, 0.04, 14), stivL, { y: -0.045, l: 0.015 }));
-      piede.add(mesh(new T.BoxGeometry(0.1, 0.012, 0.02), trim, { y: -0.12, z: 0.1 }));
-      piede.add(mesh(new T.BoxGeometry(0.1, 0.012, 0.02), trim, { y: -0.15, z: 0.1 }));
+      // stivaletto tondo: gambale, punta a cupola, suola scura e risvolto chiaro
+      piede.add(mesh(new T.LatheGeometry([[0.104, -0.22], [0.106, -0.16], [0.1, -0.09], [0.104, -0.05]].map(v => new T.Vector2(v[0], v[1])), 14), stiv, { l: 0.02 }));
+      const punta = mesh(new T.SphereGeometry(0.11, 14, 7, 0, PI * 2, 0, PI * 0.56), stiv, { y: -0.225, z: 0.07 }); punta.scale.set(1, 0.85, 1.45); B.linea(punta, 0.02); piede.add(punta);
+      const suola = mesh(new T.CylinderGeometry(0.114, 0.11, 0.04, 14), M(mixa(p.stivali, '#1c1418', 0.6)), { y: -0.245, z: 0.06, l: 0.014 }); suola.scale.z = 1.5; piede.add(suola);
+      const risvolto = mesh(new T.TorusGeometry(0.106, 0.022, 6, 14), stivL, { y: -0.05, l: 0.012 }); risvolto.rotation.x = PI / 2; piede.add(risvolto);
+      piede.add(mesh(new T.SphereGeometry(0.022, 8, 6), trim, { y: -0.13, z: 0.105 }));
       anca.userData.gin = gin; corpo.add(anca); return anca;
     }
     const gL = gamba(1), gR = gamba(-1);
@@ -5963,7 +6111,21 @@ window.CONFIG = {
     const busto = new T.Group(); busto.position.y = 0.55; corpo.add(busto);
     // corporatura: 0 ragazzo (spalle piu' larghe), 1 ragazza (spalle e vita piu' sottili)
     if (p.corpo === 1) busto.scale.set(0.88, 1, 0.92); else busto.scale.set(1.1, 1.03, 1.04);
-    const t = mesh(new T.CylinderGeometry(0.235, 0.255, 0.46, 18), ab === 4 ? M(p.trim) : giacca, { y: 0.27, l: 0.022 }); t.scale.z = 0.82; busto.add(t);
+    // busto morbido da pupazzo: un po' piu' largo in basso, spalle tonde che salgono verso il collo
+    const PROF = [[0.256, 0.03], [0.259, 0.09], [0.25, 0.17], [0.241, 0.26], [0.238, 0.35], [0.232, 0.42], [0.214, 0.47], [0.183, 0.505], [0.135, 0.53], [0.07, 0.545], [0.001, 0.55]];
+    const rT = y => { for (let i = 1; i < PROF.length; i++) if (y <= PROF[i][1]) { const a = PROF[i - 1], b = PROF[i], k = (y - a[1]) / (b[1] - a[1]); return a[0] + (b[0] - a[0]) * Math.max(0, k); } return 0.001; };
+    const t = mesh(new T.LatheGeometry(PROF.map(v => new T.Vector2(v[0], v[1])), 22), ab === 4 ? M(p.trim) : giacca, { l: 0.022 }); t.scale.z = 0.82; busto.add(t);
+    // fianchi tondi sotto il busto: niente buco tra le gambe
+    const fianchi = mesh(new T.SphereGeometry(0.256, 20, 5, 0, PI * 2, PI * 0.5, PI * 0.5), pant, { y: 0.035, l: 0.018 }); fianchi.scale.set(1, 0.42, 0.82); busto.add(fianchi);
+    // pezzo di stoffa che segue la curva del busto (al posto delle tavolette piatte)
+    function fascia(larg, yA, yB, mat, xc, su) {
+      const ra = rT(yA) + (su || 0.008), rb = rT(yB) + (su || 0.008), rm = (ra + rb) / 2, tl = larg / rm, tc = Math.asin(Math.max(-1, Math.min(1, (xc || 0) / rm)));
+      const ge = new T.CylinderGeometry(rb, ra, yB - yA, 8, 12, true, tc - tl / 2, tl), pp = ge.attributes.position, ym = (yA + yB) / 2;
+      for (let i = 0; i < pp.count; i++) { const px = pp.getX(i), pz = pp.getZ(i), r = Math.hypot(px, pz) || 1, k = (rT(pp.getY(i) + ym) + (su || 0.008)) / r; pp.setXYZ(i, px * k, pp.getY(i), pz * k); }
+      ge.computeVertexNormals();
+      const m = mesh(ge, mat, {}); m.position.y = ym; m.scale.z = 0.82; busto.add(m); return m;
+    }
+    const sulPetto = (xx, y, d) => Math.sqrt(Math.max(0, rT(y) * rT(y) - xx * xx)) * 0.82 + (d || 0.012);
     if (lung) {
       const g2 = mesh(new T.CylinderGeometry(0.27, 0.38, 0.4, 20), giacca, { y: -0.1, l: 0.02 }); g2.scale.z = 0.88; g2.userData.gonna = 1; busto.add(g2);
       const o2 = mesh(new T.CylinderGeometry(0.382, 0.388, 0.03, 20), trim, { y: -0.285 }); o2.scale.z = 0.88; o2.userData.gonna = 1; busto.add(o2);
@@ -5971,12 +6133,12 @@ window.CONFIG = {
       const gonna = mesh(new T.CylinderGeometry(0.265, ab === 2 ? 0.27 : 0.31, ab === 2 ? 0.08 : 0.12, 18), giacca, { y: ab === 2 ? 0.04 : 0.07, l: 0.02 }); gonna.scale.z = 0.86; gonna.userData.gonna = 1; busto.add(gonna);
       if (ab === 0) { const orlo = mesh(new T.CylinderGeometry(0.288, 0.3, 0.025, 18), trim, { y: 0.012 }); orlo.scale.z = 0.86; orlo.userData.gonna = 1; busto.add(orlo); }
     }
-    if (ab === 0 || ab === 3) {                                  // camicia e bordi ambra
-      busto.add(mesh(new T.BoxGeometry(0.2, 0.42, 0.03), M(p.camicia), { y: 0.27, z: 0.205, l: 0.012 }));
-      busto.add(mesh(new T.BoxGeometry(0.018, 0.44, 0.04), trim, { x: -0.108, y: 0.27, z: 0.208 }));
-      busto.add(mesh(new T.BoxGeometry(0.018, 0.44, 0.04), trim, { x: 0.108, y: 0.27, z: 0.208 }));
+    if (ab === 0 || ab === 3) {                                  // camicia e bordi ambra, curvi sul petto
+      fascia(0.2, 0.06, 0.47, M(p.camicia), 0, 0.006);
+      fascia(0.024, 0.06, 0.475, trim, -0.108, 0.011); fascia(0.024, 0.06, 0.475, trim, 0.108, 0.011);
+      for (let i = 0; i < 3; i++) busto.add(mesh(new T.SphereGeometry(0.016, 8, 6), M(mixa(p.camicia, '#000000', 0.25)), { y: 0.2 + i * 0.09, z: sulPetto(0, 0.2 + i * 0.09, 0.01) }));
     }
-    if (ab === 3) for (let i = 0; i < 3; i++) { busto.add(mesh(new T.SphereGeometry(0.03, 8, 6), trim, { x: -0.07, y: 0.12 + i * 0.12, z: 0.225 })); busto.add(mesh(new T.SphereGeometry(0.03, 8, 6), trim, { x: 0.07, y: 0.12 + i * 0.12, z: 0.225 })); }
+    if (ab === 3) for (let i = 0; i < 3; i++) { const yy = 0.14 + i * 0.11; busto.add(mesh(new T.SphereGeometry(0.026, 10, 8), trim, { x: -0.14, y: yy, z: sulPetto(0.14, yy, 0.012), l: 0.008 })); busto.add(mesh(new T.SphereGeometry(0.026, 10, 8), trim, { x: 0.14, y: yy, z: sulPetto(0.14, yy, 0.012), l: 0.008 })); }
     // colletto / cappuccio
     if (ab === 2 || ab >= 4) {
       const gir = mesh(new T.TorusGeometry(0.12, 0.028, 8, 18), trim, { y: 0.5, z: 0.02 }); gir.rotation.x = PI / 2; gir.scale.y = 0.9; busto.add(gir);
@@ -6001,15 +6163,16 @@ window.CONFIG = {
     if (ab === 6) {                                              // giubbotto sportivo
       const or6 = mesh(new T.CylinderGeometry(0.262, 0.262, 0.07, 18), trim, { y: 0.05, l: 0.014 }); or6.scale.z = 0.84; busto.add(or6);
       const fa = mesh(new T.CylinderGeometry(0.247, 0.25, 0.06, 18), M(p.camicia), { y: 0.38, l: 0.01 }); fa.scale.z = 0.83; busto.add(fa);
-      busto.add(mesh(new T.BoxGeometry(0.014, 0.4, 0.03), M('#d8d8e0'), { y: 0.26, z: 0.212 }));
+      fascia(0.016, 0.08, 0.44, M('#d8d8e0'), 0, 0.01);
       busto.add(mesh(new T.BoxGeometry(0.04, 0.04, 0.03), trim, { y: 0.42, z: 0.22 }));
     }
     if (ab === 7) {                                              // uniforme: blazer, cravatta, gonna a pieghe
       const go = mesh(new T.CylinderGeometry(0.262, 0.4, 0.2, 20), pant, { y: -0.04, l: 0.02 }); go.scale.z = 0.9; go.userData.gonna = 1; busto.add(go);
-      busto.add(mesh(new T.BoxGeometry(0.17, 0.4, 0.03), M(p.camicia), { y: 0.29, z: 0.208, l: 0.012 }));
-      [-1, 1].forEach(sg => { const r = mesh(new T.BoxGeometry(0.07, 0.3, 0.035), giaccaL, { x: sg * 0.1, y: 0.33, z: 0.212, l: 0.012 }); r.rotation.z = -sg * 0.28; busto.add(r); });
-      busto.add(mesh(new T.BoxGeometry(0.05, 0.3, 0.03), trim, { y: 0.31, z: 0.232, l: 0.01 }));
-      busto.add(mesh(new T.SphereGeometry(0.04, 8, 6), trim, { y: 0.45, z: 0.228 }));
+      fascia(0.15, 0.27, 0.48, M(p.camicia), 0, 0.006);                       // scollo a V della camicia
+      [-1, 1].forEach(sg => fascia(0.032, 0.1, 0.48, giaccaL, sg * 0.09, 0.01));   // revers
+      fascia(0.04, 0.2, 0.44, trim, 0, 0.013);                                    // cravatta
+      busto.add(mesh(new T.SphereGeometry(0.032, 10, 8), trim, { y: 0.45, z: sulPetto(0, 0.45, 0.014), l: 0.008 }));
+      [0.16, 0.24].forEach(yy => busto.add(mesh(new T.SphereGeometry(0.018, 8, 6), M('#e8d9a8'), { x: 0.13, y: yy, z: sulPetto(0.13, yy, 0.01) })));
     }
     if (ab === 8) {                                              // maglietta a righe e pantaloni lunghi
       [0.1, 0.22].forEach(yy => { const b = mesh(new T.CylinderGeometry(0.247, 0.25, 0.05, 18), trim, { y: yy + 0.15, l: 0.01 }); b.scale.z = 0.83; busto.add(b); });
@@ -6022,9 +6185,9 @@ window.CONFIG = {
     }
     if (ab === 10) {                                             // camicia a quadri
       const gm2 = M(mixa(p.giacca, '#ffffff', 0.35));
-      [-0.12, 0, 0.12].forEach(xx => busto.add(mesh(new T.BoxGeometry(0.03, 0.44, 0.02), gm2, { x: xx, y: 0.27, z: 0.208 })));
-      [0.14, 0.27, 0.4].forEach(yy => busto.add(mesh(new T.BoxGeometry(0.34, 0.03, 0.02), gm2, { y: yy, z: 0.208 })));
-      for (let i = 0; i < 4; i++) busto.add(mesh(new T.SphereGeometry(0.018, 6, 6), M('#f4e8d2'), { y: 0.14 + i * 0.1, z: 0.225 }));
+      [-0.24, -0.12, 0, 0.12, 0.24].forEach(xx => fascia(0.03, 0.06, 0.46, gm2, xx, 0.005));
+      [0.14, 0.27, 0.4].forEach(yy => { const r = mesh(new T.CylinderGeometry(rT(yy + 0.015) + 0.007, rT(yy - 0.015) + 0.007, 0.03, 28, 1, true), gm2, { y: yy }); r.scale.z = 0.82; busto.add(r); });
+      for (let i = 0; i < 4; i++) busto.add(mesh(new T.SphereGeometry(0.018, 6, 6), M('#f4e8d2'), { y: 0.14 + i * 0.1, z: sulPetto(0, 0.14 + i * 0.1, 0.012) }));
       [-1, 1].forEach(sg => { const r = mesh(new T.BoxGeometry(0.1, 0.07, 0.03), M(p.camicia), { x: sg * 0.07, y: 0.5, z: 0.2, l: 0.01 }); r.rotation.z = sg * 0.5; busto.add(r); });
       const pl = mesh(new T.CylinderGeometry(0.262, 0.27, 0.1, 18), pant, { y: 0.04, l: 0.016 }); pl.scale.z = 0.85; busto.add(pl);
     }
@@ -6064,14 +6227,18 @@ window.CONFIG = {
     const guanti = ab === 0 || ab === 3;
     function braccio(s) {
       const sp = new T.Group(); sp.position.set(s * 0.3, 0.47, 0); busto.add(sp);
-      sp.add(mesh(new T.CylinderGeometry(0.08, 0.088, 0.17, 12), ab === 4 ? M(p.trim) : giacca, { y: -0.08, l: 0.02 }));
+      const manica = ab === 4 ? M(p.trim) : giacca;
+      sp.add(mesh(new T.SphereGeometry(0.092, 12, 8), manica, { y: -0.005, l: 0.02 }));                 // spalla tonda
+      sp.add(mesh(new T.CylinderGeometry(0.084, 0.09, 0.16, 12), manica, { y: -0.085, l: 0.02 }));
       if (ab === 6 || ab === 7) sp.add(mesh(new T.CylinderGeometry(0.092, 0.092, 0.04, 12), ab === 6 ? trim : M(p.camicia), { y: -0.16 }));
       if (guanti) sp.add(mesh(new T.CylinderGeometry(0.095, 0.095, 0.03, 12), trim, { y: -0.17 }));
       const go = new T.Group(); go.position.y = -0.17; sp.add(go);
       if (ab === 1) go.add(mesh(new T.CylinderGeometry(0.074, 0.072, 0.13, 10), giacca, { y: -0.055, l: 0.016 }));
       else go.add(mesh(new T.CylinderGeometry(0.066, 0.06, 0.12, 10), pelle, { y: -0.05 }));
       if (guanti) go.add(mesh(new T.CylinderGeometry(0.076, 0.07, 0.09, 12), M('#6b4326'), { y: -0.06, l: 0.015 }));
-      go.add(mesh(new T.SphereGeometry(0.068, 12, 10), guanti ? M('#2b2030') : pelle, { y: -0.14, l: 0.018 }));
+      // manina a muffola con il pollice
+      const mm = guanti ? M('#2b2030') : pelle, mano = mesh(new T.SphereGeometry(0.068, 12, 9), mm, { y: -0.145, l: 0.018 }); mano.scale.set(0.88, 1.08, 0.95); go.add(mano);
+      go.add(mesh(new T.SphereGeometry(0.03, 8, 6), mm, { x: -s * 0.045, y: -0.125, z: 0.035, l: 0.012 }));
       sp.userData.go = go; return sp;
     }
     const bL = braccio(1), bR = braccio(-1);
@@ -6094,66 +6261,112 @@ window.CONFIG = {
     const capelli = new T.Group(); capelli.name = 'capelli'; testa.add(capelli);
     const R = seme(p.stile + 3);
     const rn = (a, b) => a + R() * (b - a);
-    function ciuffo(ang, alt, lungh, spess, incl, inclLat, mat) {
-      const c = mesh(new T.ConeGeometry(spess, lungh, 8), mat || cap, { l: 0.016 }), r = 0.455;
-      c.position.set(Math.sin(ang) * r, alt, Math.cos(ang) * r);
-      c.rotation.order = 'YXZ'; c.rotation.y = ang; c.rotation.x = PI - incl; c.rotation.z = inclLat || 0; c.scale.set(1.5, 1, 0.5); capelli.add(c); return c;
-    }
-    const calotta = (th) => { const c = mesh(new T.SphereGeometry(0.46, 32, 20, 0, PI * 2, 0, PI * (th || 0.44)), cap, { l: 0.022 }); c.position.set(0, 0.015, -0.015); capelli.add(c); return c; };
     const matDoppia = (col) => new T.MeshToonMaterial({ color: new T.Color(col), gradientMap: gm, side: T.DoubleSide });
+    let capD = null;
+    const agg = (geo, mat, l, dove) => { const c = mesh(geo, mat || cap, { l: l || 0.016 }); (dove || capelli).add(c); return c; };
+    const calotta = (th) => { const c = mesh(new T.SphereGeometry(0.46, 32, 20, 0, PI * 2, 0, PI * (th || 0.44)), cap, { l: 0.022 }); c.position.set(0, 0.015, -0.015); capelli.add(c); return c; };
     function campana(phiLibero, theta, raggio) {
-      const c = mesh(new T.SphereGeometry(raggio || 0.47, 32, 20, PI / 2 + phiLibero, 2 * PI - 2 * phiLibero, 0, PI * theta), matDoppia(p.capelli), { l: 0.022 });
+      const c = mesh(new T.SphereGeometry(raggio || 0.47, 32, 20, PI / 2 + phiLibero, 2 * PI - 2 * phiLibero, 0, PI * theta), capD || (capD = matDoppia(p.capelli)), { l: 0.022 });
       c.position.set(0, 0.0, -0.02); c.userData.campana = 1; capelli.add(c); return c;
     }
-    function frangia(lungMin, lungMax, nCiuffi, liscia) {
+    // la massa dei capelli: lib = quanto resta libero il viso, thF = orlo sulla fronte, thB = orlo su lati e nuca
+    function casco(lib, thB, o) {
+      o = Object.assign({ R, r: 0.472, amp: 0.16, solco: 0.012, thF: 1.02 }, o || {});
+      o.orlo = a => { const x = Math.min(1, Math.max(0, (Math.abs(a) - lib) / 0.3)); return o.thF + (thB - o.thF) * x * x * (3 - 2 * x); };
+      const c = agg(geoCasco(o), capD || (capD = matDoppia(p.capelli)), 0.022); c.userData.campana = 1; c.userData.largo = o.r + 0.004; return c;
+    }
+    // frangia: ciocche che partono dalla riga in cima e scendono sulla fronte, una sopra l'altra
+    function frangia(lungMin, lungMax, nCiuffi, liscia, riga) {
       if (liscia === undefined) liscia = p.stile >= 8;
+      if (riga === undefined) riga = 0.2;
+      const passo = 1.7 / (nCiuffi - 1), scure = [], chiare = [];
       for (let i = 0; i < nCiuffi; i++) {
-        const a = (liscia ? -0.8 : -0.85) + i * ((liscia ? 1.6 : 1.7) / (nCiuffi - 1)), l = rn(lungMin, lungMax);
-        if (!liscia) { ciuffo(a, 0.36 + (1 - Math.abs(a)) * 0.03, l, 0.085, rn(0.3, 0.55), 0, i % 2 ? cap : capL); continue; }
-        const g = mesh(new T.SphereGeometry(0.11, 14, 10), cap, { l: 0.014 }), r = 0.455;
-        g.scale.set(1.7, 0.7 + l * 3.2, 0.42);
-        g.position.set(Math.sin(a) * r, 0.37 - l * 0.5 + (1 - Math.abs(a)) * 0.03, Math.cos(a) * r);
-        g.rotation.order = 'YXZ'; g.rotation.y = a; g.rotation.x = -0.25; capelli.add(g);
+        const a = -0.85 + i * passo, l = rn(lungMin, lungMax), lato = a < riga ? -1 : 1, rr = 0.474 + (i % 2) * 0.012;
+        const thF = 1.02 + l * 1.45 + Math.abs(a) * 0.1, a0 = riga + (a - riga) * 0.3, piega = liscia ? 0.03 : 0.13;
+        const g = geoCiocca([sf(a0, 0.3, 0.45), sf(a0 + (a - a0) * 0.65, 0.7, rr + 0.01), sf(a + lato * 0.01, thF - 0.25, rr + 0.008), sf(a + lato * piega, thF, rr - 0.006)],
+          passo * 0.46 * (liscia ? 1.55 : 1.4), 0.065, { punta: liscia ? 0.5 : 1.25, base: 0.45, m: 9 });
+        (i % 3 === 1 ? chiare : scure).push(g);
       }
+      const f = agg(unisciGeo(scure), cap); f.userData.largo = 0.485; if (chiare.length) agg(unisciGeo(chiare), capL).userData.largo = 0.485; return f;
+    }
+    // ciocca davanti all'orecchio
+    function basetta(s, lungh, mat) {
+      return agg(geoCiocca([sf(s * 1.25, 0.75, 0.45), sf(s * 1.3, 1.25, 0.485), sf(s * 1.27, 1.25 + lungh * 0.6, 0.48), sf(s * 1.16, 1.25 + lungh, 0.455)], 0.17, 0.07, { punta: 1.2, m: 8 }), mat || cap);
+    }
+    // uno strato di ciocche appoggiate sulla testa, con le punte che si aprono in fuori
+    function strato(aDa, aA, nC, th, lungh, apri, mat, w) {
+      const geo = [];
+      for (let i = 0; i < nC; i++) {
+        const a = aDa + (aA - aDa) * (nC === 1 ? 0.5 : i / (nC - 1)) + rn(-0.06, 0.06), l = lungh * rn(0.8, 1.2), g = rn(-0.12, 0.12);
+        geo.push(geoCiocca([sf(a, th - 0.45, 0.445), sf(a, th - 0.1, 0.485), sf(a + g, th + l * 0.6, 0.495 + apri * 0.4), sf(a + g * 2.2, th + l, 0.5 + apri)], w || 0.24, 0.09, { punta: 1.4, base: 0.45, m: 8 }));
+      }
+      const m = agg(unisciGeo(geo), mat || cap); m.userData.punte = 1; return m;
+    }
+    // punta dritta in fuori dalla testa, che si piega verso il basso (o verso l'alto con piega negativa)
+    function geoPunta(a, th, lungh, w, piega, s, alza) {
+      const p0 = V3(...sf(a, th, 0.37)), d = V3(...sf(a, th, 1)).sub(V3(0, 0.015, -0.015)).normalize(); d.y += alza || 0; d.normalize();
+      const b = V3(...sf(a, th + 0.03, 1)).sub(V3(...sf(a, th, 1))).normalize();
+      const d2 = d.clone().addScaledVector(b, piega).normalize(), d3 = d.clone().addScaledVector(b, piega * 2.2).normalize();
+      const p1 = p0.clone().addScaledVector(d, 0.07 + lungh * 0.4), p2 = p1.clone().addScaledVector(d2, lungh * 0.35), p3 = p2.clone().addScaledVector(d3, lungh * 0.25);
+      return geoCiocca([p0, p1, p2, p3].map(v => [v.x, v.y, v.z]), w, s || w * 0.6, { su: b, sotto: 0.85, base: 1.35, punta: 1.5, m: 8 });
+    }
+    // coda di capelli: una ciocca grossa e due piu' sottili ai lati, in un gruppo che dondola
+    function geoCoda(pts, w, s, lat, fuori) {
+      const geo = [geoCiocca(pts, w, s, { lat, sotto: 1, base: 0.55, punta: 0.9, m: 11 })], n = pts.length;
+      [-1, 1].forEach(sg => {
+        const q = pts.map((v, i) => { const k = sg * w * 0.3 * Math.min(1, i / (n - 2)), f = i === n - 1 ? 0.12 : 0; return [v[0] + lat.x * k + (pts[i - 1] ? (pts[i - 1][0] - v[0]) * f : 0) + fuori.x * 0.02, v[1] + lat.y * k + (pts[i - 1] ? (pts[i - 1][1] - v[1]) * f : 0) + fuori.y * 0.02, v[2] + lat.z * k + (pts[i - 1] ? (pts[i - 1][2] - v[2]) * f : 0) + fuori.z * 0.02]; });
+        geo.push(geoCiocca(q, w * 0.6, s * 0.8, { lat, sotto: 1, base: 0.5, punta: 1, m: 7, n: 6 }));
+      });
+      return unisciGeo(geo);
+    }
+    // capelli lunghi sulla schiena: ciocche larghe una accanto all'altra, in un gruppo che dondola dalla nuca
+    function schiena(lungh, onde) {
+      const g = new T.Group(); g.position.set(0, 0.02, -0.26); capelli.add(g);
+      const geo = [], nC = 5;
+      for (let i = 0; i < nC; i++) {
+        const b = -1.2 + i * 0.6, sx = Math.sin(b), cz = -Math.cos(b), l = lungh * (1 - Math.abs(b) * 0.1) * rn(0.94, 1.04), on = onde ? (i % 2 ? 1 : -1) * 0.05 : 0;
+        const X = k => sx * 0.42 * k, Z = k => 0.14 + cz * 0.25 * k;
+        geo.push(geoCiocca([[X(0.8), 0.1, Z(0.6)], [X(1) + on, -l * 0.3, Z(1)], [X(0.98) - on, -l * 0.62, Z(1.02)], [X(0.9) + on * 0.6, -l * 0.86, Z(0.95)], [X(0.8), -l, Z(0.8)]],
+          0.34, 0.15, { su: V3(sx, 0, cz), sotto: 0.7, base: 0.85, punta: 0.75, m: 8 }));
+      }
+      agg(unisciGeo(geo), cap, 0.02, g); code.push(g); return g;
     }
     function legaccio(x, y, z, col) { const s = mesh(new T.SphereGeometry(0.055, 10, 8), M(col || p.trim), { x, y, z, l: 0.012 }); capelli.add(s); return s; }
+    const X1 = V3(1, 0, 0), Z1 = V3(0, 0, 1);
+    const ciuffetto = (pts, mat, w) => agg(geoCiocca(pts, w || 0.075, 0.055, { sotto: 1, punta: 1.2, m: 6, n: 6 }), mat, 0.013);
 
     const st = p.stile;
     if (st === 0) {                                                    // Ribelle (originale)
-      calotta();
-      const dietro = mesh(new T.SphereGeometry(0.462, 32, 20, PI * 0.82, PI * 1.36, 0, PI * 0.7), matDoppia(p.capelli), { l: 0.022 }); dietro.position.set(0, 0, -0.02); capelli.add(dietro);
-      [[-0.8, 0.33, 0.22, 0.085, 0.5], [-0.4, 0.37, 0.24, 0.085, 0.4], [0.0, 0.38, 0.2, 0.08, 0.45], [0.38, 0.37, 0.25, 0.085, 0.4], [0.78, 0.33, 0.22, 0.085, 0.5]]
-        .forEach((a, i) => ciuffo(a[0], a[1], a[2], a[3], a[4], 0, i % 2 ? cap : capL));
-      ciuffo(-1.55, 0.05, 0.4, 0.1, 0.25, 0, cap); ciuffo(1.55, 0.05, 0.4, 0.1, 0.25, 0, cap);
-      ciuffo(-1.35, 0.16, 0.34, 0.09, 0.4, 0, capL); ciuffo(1.35, 0.16, 0.34, 0.09, 0.4, 0, capL);
-      for (let i = 0; i < 9; i++) { const a = PI * 0.7 + i * (PI * 1.6 / 8); ciuffo(a, rn(-0.12, 0.2), rn(0.28, 0.42), rn(0.085, 0.12), rn(0.35, 0.7), 0, i % 2 ? cap : capL); }
-      const ah = mesh(new T.ConeGeometry(0.05, 0.3, 8), cap, { l: 0.015 }); ah.position.set(0.02, 0.5, 0.05); ah.rotation.z = -0.5; ah.rotation.x = 0.2; capelli.add(ah);
-      const ah2 = mesh(new T.ConeGeometry(0.045, 0.24, 8), capL, { l: 0.015 }); ah2.position.set(-0.1, 0.5, 0.0); ah2.rotation.z = 0.7; capelli.add(ah2);
+      casco(0.95, 1.85, { amp: 0.3, solco: 0.02, svasa: 0.025 });
+      frangia(0.16, 0.26, 5, false, 0.25);
+      basetta(-1, 0.4); basetta(1, 0.4);
+      strato(1.75, 2 * PI - 1.75, 7, 1.3, 0.55, 0.09, cap, 0.22);
+      strato(1.8, 2 * PI - 1.8, 5, 0.85, 0.5, 0.08, capL, 0.2);
+      strato(2.5, 2 * PI - 2.5, 3, 0.45, 0.42, 0.06, cap, 0.2);
+      ciuffetto([[0.02, 0.44, 0.05], [0.04, 0.55, 0.07], [0.11, 0.6, 0.08], [0.17, 0.57, 0.09]], cap, 0.07);
+      ciuffetto([[-0.03, 0.44, 0.02], [-0.03, 0.51, 0.03], [0.02, 0.545, 0.04], [0.06, 0.53, 0.05]], capL, 0.055);
     } else if (st === 1) {                                             // Corto
-      calotta(0.46); campana(1.0, 0.56, 0.465); frangia(0.14, 0.2, 6);
-      ciuffo(-1.5, 0.08, 0.22, 0.09, 0.3, 0, cap); ciuffo(1.5, 0.08, 0.22, 0.09, 0.3, 0, cap);
-      const ah = mesh(new T.ConeGeometry(0.04, 0.2, 8), capL, { l: 0.012 }); ah.position.set(0.03, 0.5, 0.06); ah.rotation.z = -0.4; capelli.add(ah);
+      casco(1.0, 1.72, { amp: 0.2 }); frangia(0.14, 0.2, 6);
+      basetta(-1, 0.28); basetta(1, 0.28);
+      ciuffetto([[0.02, 0.42, 0.06], [0.05, 0.53, 0.08], [0.12, 0.57, 0.09], [0.17, 0.53, 0.1]], capL, 0.06);
     } else if (st === 2) {                                             // Caschetto
-      calotta(0.46); campana(0.82, 0.74, 0.475); frangia(0.2, 0.26, 7);
+      casco(0.82, 2.3, { r: 0.482, amp: 0.1, svasa: -0.04, nL: 12, gonfia: 0.01 }); frangia(0.2, 0.26, 7, true, 0);
     } else if (st === 3) {                                             // Lungo
-      calotta(0.46); campana(0.72, 0.7, 0.475); frangia(0.2, 0.3, 6);
-      const lg = mesh(new T.CylinderGeometry(0.4, 0.3, 0.95, 18, 1, true), matDoppia(p.capelli), { l: 0.02 }); lg.position.set(0, -0.62, -0.18); lg.scale.z = 0.7; capelli.add(lg);
-      [-1, 1].forEach(s => { const l = mesh(new T.CylinderGeometry(0.09, 0.05, 0.78, 8), cap, { l: 0.016 }); l.position.set(s * 0.42, -0.4, 0.14); l.rotation.z = s * 0.06; capelli.add(l); });
-      code.push(lg);
+      casco(0.72, 2.15, { r: 0.482, amp: 0.12, nL: 12 }); frangia(0.2, 0.3, 6);
+      schiena(1.08);
+      [-1, 1].forEach(s => agg(geoCiocca([sf(s * 1.05, 0.8, 0.45), sf(s * 1.02, 1.5, 0.485), [s * 0.4, -0.42, 0.17], [s * 0.38, -0.62, 0.19], [s * 0.34, -0.8, 0.18]], 0.15, 0.085, { su: V3(s * 0.5, 0, 0.85).normalize(), sotto: 0.7, base: 0.8, punta: 1.2, m: 9 }), cap));
     } else if (st === 4) {                                             // Codino
-      calotta(0.46); campana(1.05, 0.62, 0.468); frangia(0.18, 0.26, 6);
+      casco(1.05, 1.92); frangia(0.18, 0.26, 6);
       const cd = new T.Group(); cd.position.set(0, 0.18, -0.46); capelli.add(cd);
       cd.add(mesh(new T.SphereGeometry(0.065, 10, 8), trim, { l: 0.012 }));
-      const co = mesh(new T.CapsuleGeometry(0.11, 0.55, 4, 10), cap, { l: 0.018, y: -0.36, z: -0.12 }); co.rotation.x = 0.3; co.scale.x = 1.2; cd.add(co);
-      const cp = mesh(new T.ConeGeometry(0.13, 0.28, 8), capL, { l: 0.014, y: -0.8, z: -0.2 }); cp.rotation.x = PI + 0.3; cd.add(cp);
+      agg(geoCoda([[0, 0, 0.02], [0, -0.22, -0.13], [0, -0.58, -0.2], [0, -0.86, -0.17], [0, -0.98, -0.12]], 0.27, 0.17, X1, V3(0, 0, 1)), cap, 0.018, cd);
       code.push(cd);
     } else if (st === 5) {                                             // Due code
-      calotta(0.46); campana(1.0, 0.6, 0.468); frangia(0.18, 0.26, 6);
+      casco(1.0, 1.9); frangia(0.18, 0.26, 6);
       [-1, 1].forEach(s => {
         const cd = new T.Group(); cd.position.set(s * 0.44, 0.12, -0.12); capelli.add(cd);
         cd.add(mesh(new T.SphereGeometry(0.065, 10, 8), trim, { l: 0.012 }));
-        const co = mesh(new T.CapsuleGeometry(0.1, 0.5, 4, 10), cap, { l: 0.018, y: -0.36, x: s * 0.06 }); cd.add(co);
-        const cp = mesh(new T.ConeGeometry(0.12, 0.26, 8), capL, { l: 0.014, y: -0.74, x: s * 0.06 }); cp.rotation.x = PI; cd.add(cp);
+        agg(geoCoda([[-s * 0.02, 0, 0], [s * 0.1, -0.2, 0], [s * 0.11, -0.55, 0], [s * 0.07, -0.82, 0.01], [s * 0.02, -0.95, 0.02]], 0.23, 0.17, Z1, V3(-s, 0, 0)), cap, 0.018, cd);
         cd.rotation.z = -s * 0.25; cd.userData.lato = s; code.push(cd);
       });
     } else if (st === 6) {                                             // Ricci
@@ -6166,48 +6379,61 @@ window.CONFIG = {
       }
       for (let i = 0; i < 6; i++) { const b = mesh(new T.IcosahedronGeometry(0.1, 1), i % 2 ? cap : capL, { l: 0.016 }); b.position.set(-0.3 + i * 0.12, 0.4, 0.36); capelli.add(b); }
     } else if (st === 7) {                                             // A punte
-      calotta(0.44);
-      for (let i = 0; i < 16; i++) {
-        const ph = rn(0, 2 * PI), th = rn(0.2, 1.1), r = 0.42;
-        if (Math.sin(ph) > 0.5 && th > 0.7) continue;
-        const c = mesh(new T.ConeGeometry(rn(0.07, 0.1), rn(0.3, 0.46), 6), i % 2 ? cap : capL, { l: 0.016 });
-        const px = Math.cos(ph) * Math.sin(th), py = Math.cos(th), pz = Math.sin(ph) * Math.sin(th);
-        c.position.set(px * r, py * r, pz * r); c.lookAt(px * 3, py * 3, pz * 3); c.rotateX(PI / 2); capelli.add(c);
+      casco(1.0, 1.6, { amp: 0.3, solco: 0.02, svasa: 0.03 });
+      const scure = [], chiare = [];
+      for (let i = 0; i < 15; i++) {
+        const fila = i < 5 ? 0 : i < 10 ? 1 : 2, k = i - (fila === 0 ? 0 : fila === 1 ? 5 : 10);
+        const a = fila === 0 ? k * 2 * PI / 5 + 0.6 : fila === 1 ? k * 2 * PI / 5 : 1.75 + k * (2 * PI - 3.5) / 4;
+        const th = [0.28, 0.72, 1.15][fila] + rn(-0.06, 0.06);
+        (i % 3 === 0 ? chiare : scure).push(geoPunta(a + rn(-0.1, 0.1), th, [0.34, 0.3, 0.25][fila] * rn(0.9, 1.1), rn(0.18, 0.21), rn(0.1, 0.3), 0.16, [0.2, 0.6, 0.75][fila]));
       }
+      agg(unisciGeo(scure), cap).userData.punte = 1; agg(unisciGeo(chiare), capL).userData.punte = 1;
       frangia(0.18, 0.3, 5, false);
     } else if (st === 8) {                                             // Panino
-      calotta(0.46); campana(1.0, 0.6, 0.468); frangia(0.16, 0.24, 6);
+      casco(1.0, 1.9, { amp: 0.1 }); frangia(0.16, 0.24, 6);
       const pn = mesh(new T.SphereGeometry(0.2, 16, 12), cap, { l: 0.02, y: 0.56, z: -0.12 }); capelli.add(pn);
       const pr = mesh(new T.TorusGeometry(0.19, 0.03, 8, 20), M(p.trim), { l: 0.012, y: 0.44, z: -0.1 }); pr.rotation.x = PI / 2 - 0.2; capelli.add(pr);
     } else if (st === 9) {                                             // Cresta
-      calotta(0.4); campana(1.15, 0.5, 0.465);
-      for (let i = 0; i < 9; i++) { const a = -0.9 + i * 0.26, c = mesh(new T.ConeGeometry(0.12, 0.34 + Math.sin(i / 8 * PI) * 0.2, 6), i % 2 ? cap : capL, { l: 0.016 }); c.position.set(0, 0.42 * Math.cos(a * 0.9) + 0.06, 0.38 * Math.sin(a)); c.rotation.x = a * 0.7; c.scale.x = 0.7; capelli.add(c); }
+      casco(1.15, 1.57, { r: 0.462, amp: 0.05, solco: 0.006 });
+      const scure = [], chiare = [];
+      for (let i = 0; i < 8; i++) {
+        const q = -0.95 + i * 0.3, l = 0.3 + Math.sin(i / 7 * PI) * 0.22, cy = Math.cos(q * 0.9), sz = -Math.sin(q);
+        const by = 0.4 * cy + 0.02, bz = 0.4 * sz, dy = cy, dz = sz * 0.9 - 0.25;
+        (i % 2 ? chiare : scure).push(geoCiocca([[0, by - dy * 0.06, bz - dz * 0.06], [0, by + dy * l * 0.45, bz + dz * l * 0.45], [0, by + dy * l * 0.8, bz + dz * l * 0.8 - 0.05], [0, by + dy * l, bz + dz * l - 0.13]], 0.27, 0.17, { su: X1, sotto: 1, base: 1.2, punta: 1.1, m: 7 }));
+      }
+      agg(unisciGeo(scure), cap).userData.punte = 1; agg(unisciGeo(chiare), capL).userData.punte = 1;
     } else if (st === 10) {                                            // Treccia
-      calotta(0.46); campana(1.05, 0.62, 0.468); frangia(0.18, 0.26, 6);
+      casco(1.05, 1.92, { amp: 0.1 }); frangia(0.18, 0.26, 6);
       const tr = new T.Group(); tr.position.set(0, 0.12, -0.46); capelli.add(tr);
-      for (let i = 0; i < 6; i++) { const b = mesh(new T.SphereGeometry(0.095 - i * 0.006, 10, 8), i % 2 ? cap : capL, { l: 0.014, y: -0.1 - i * 0.14, z: -0.1 - i * 0.03 }); b.scale.set(1.15, 1.05, 1); tr.add(b); }
+      for (let i = 0; i < 6; i++) { const sg = i % 2 ? 1 : -1, b = mesh(new T.SphereGeometry(0.1 - i * 0.006, 10, 8), i % 2 ? cap : capL, { l: 0.014, x: sg * 0.028, y: -0.1 - i * 0.14, z: -0.1 - i * 0.03 }); b.scale.set(1.25, 0.95, 0.95); b.rotation.z = sg * 0.55; tr.add(b); }
       tr.add(mesh(new T.SphereGeometry(0.06, 10, 8), trim, { l: 0.012, y: -0.95, z: -0.28 }));
+      agg(geoCiocca([[0, -0.95, -0.28], [0, -1.04, -0.29], [0.02, -1.16, -0.27]], 0.15, 0.12, { lat: X1, sotto: 1, base: 0.7, m: 5 }), cap, 0.014, tr);
       code.push(tr);
     } else if (st === 11) {                                            // Onde
-      calotta(0.46); campana(0.78, 0.7, 0.475); frangia(0.2, 0.3, 6);
-      [-1, 1].forEach(sg => { for (let i = 0; i < 4; i++) { const b = mesh(new T.IcosahedronGeometry(0.14 - i * 0.012, 1), i % 2 ? cap : capL, { l: 0.016, x: sg * (0.42 + (i % 2) * 0.05), y: -0.05 - i * 0.2, z: 0.0 }); capelli.add(b); } });
-      const lg = mesh(new T.CylinderGeometry(0.4, 0.34, 0.55, 18, 1, true), matDoppia(p.capelli), { l: 0.02 }); lg.position.set(0, -0.32, -0.18); lg.scale.z = 0.7; capelli.add(lg); code.push(lg);
+      casco(0.78, 2.1, { r: 0.482, amp: 0.14, nL: 12, svasa: 0.02 }); frangia(0.2, 0.3, 6);
+      [-1, 1].forEach(sg => {
+        const geo = [0, 1].map(j => { const x = sg * (0.44 - j * 0.06), z = 0.12 - j * 0.3, on = 0.055; return geoCiocca([[x * 0.9, 0.1, z], [x + sg * on, -0.12, z], [x - sg * on * 0.6, -0.34, z + 0.02], [x + sg * on, -0.56, z + 0.02], [x - sg * on * 0.5, -0.74, z + 0.03], [x + sg * 0.03, -0.86, z + 0.03]], 0.2, 0.13, { su: V3(sg, 0, 0), sotto: 0.8, base: 0.8, m: 10 }); });
+        agg(unisciGeo(geo), sg > 0 ? cap : cap);
+      });
+      schiena(0.72, true);
     } else if (st === 12) {                                            // Rasato
       calotta(0.4);
       const ra = mesh(new T.SphereGeometry(0.455, 28, 16, 0, PI * 2, 0, PI * 0.36), capL, { l: 0.01 }); ra.position.set(0, 0.02, 0.0); capelli.add(ra);
     } else if (st === 13) {                                            // Coda alta
-      calotta(0.46); campana(1.05, 0.58, 0.468); frangia(0.16, 0.24, 6);
+      casco(1.05, 1.82); frangia(0.16, 0.24, 6);
       const cd = new T.Group(); cd.position.set(0, 0.4, -0.34); capelli.add(cd);
       cd.add(mesh(new T.SphereGeometry(0.075, 10, 8), trim, { l: 0.012 }));
-      const co = mesh(new T.CapsuleGeometry(0.12, 0.5, 4, 10), cap, { l: 0.018, y: -0.3, z: -0.16 }); co.rotation.x = 0.45; co.scale.x = 1.15; cd.add(co);
-      const cp = mesh(new T.ConeGeometry(0.13, 0.28, 8), capL, { l: 0.014, y: -0.66, z: -0.28 }); cp.rotation.x = PI + 0.45; cd.add(cp);
+      agg(geoCoda([[0, -0.02, 0.04], [0, 0.07, -0.12], [0, -0.1, -0.29], [0, -0.42, -0.34], [0, -0.7, -0.29], [0, -0.86, -0.22]], 0.28, 0.25, X1, V3(0, 0, 1)), cap, 0.018, cd);
       code.push(cd);
     } else if (st === 14) {                                            // Ciuffo
-      calotta(0.46); campana(1.1, 0.58, 0.466); frangia(0.1, 0.16, 6);
-      const ma = mesh(new T.SphereGeometry(0.28, 18, 14), cap, { l: 0.02, y: 0.36, z: 0.14 }); ma.scale.set(1.15, 0.6, 1.3); ma.rotation.x = -0.35; capelli.add(ma);
+      casco(1.1, 1.82, { amp: 0.1 });
+      const geo = [-0.3, -0.11, 0.09, 0.28].map((x, i) => { const h = i === 1 || i === 2 ? 0.05 : 0, z = h * 0.6; return geoCiocca([[x, 0.28, 0.33 + z * 0.5], [x * 1.05, 0.43 + h, 0.39 + z], [x * 1.02, 0.53 + h, 0.25 + z], [x * 0.95, 0.52 + h * 0.6, 0.04], [x * 0.85, 0.45, -0.16]], 0.25, 0.26, { su: V3(0, 0.5, 0.86), sotto: 1, base: 0.9, punta: 0.75, m: 9 }); });
+      agg(unisciGeo(geo), cap, 0.02);
+      basetta(-1, 0.22); basetta(1, 0.22);
     } else if (st === 15) {                                            // Undercut
-      calotta(0.38); campana(1.25, 0.5, 0.462); frangia(0.08, 0.13, 5);
-      const ma = mesh(new T.SphereGeometry(0.3, 18, 14), cap, { l: 0.02, x: 0.05, y: 0.4, z: 0.08 }); ma.scale.set(1.2, 0.7, 1.35); ma.rotation.z = -0.15; ma.rotation.x = -0.25; capelli.add(ma);
+      casco(1.25, 1.57, { r: 0.462, amp: 0.04, solco: 0.006 }); frangia(0.08, 0.13, 5);
+      const geo = [-0.26, -0.08, 0.1, 0.27].map((z, i) => { const k = 1 - Math.abs(z) * 0.5, f = i === 3 ? 0.07 : 0; return geoCiocca([[-0.33 * k, 0.3, z], [-0.2 * k, 0.45 * (0.9 + k * 0.1), z], [0.08, 0.5 * (0.88 + k * 0.12), z + f * 0.5], [0.34 * k, 0.4, z + f], [0.47 * k, 0.2, z + f * 1.3]], 0.25, 0.15, { su: V3(0, 1, 0), sotto: 0.5, base: 0.8, punta: 0.8, m: 9 }); });
+      agg(unisciGeo(geo), cap, 0.02);
     } else if (st === 16) {                                            // Afro
       calotta(0.42);
       for (let i = 0; i < 34; i++) {
