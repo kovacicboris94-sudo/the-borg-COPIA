@@ -102,6 +102,18 @@ for (const tipo of ['lascia', 'vendi_al_mercatino', 'butta']) {
 { const r = await prova([{ tipo: 'chiacchiera', id: 'ada' }], { prepara: (s, t, a) => { a.x = a.tx = t.x - 12; a.z = a.tz = t.z; } });
   riuscita(r, 'chiacchiera', /iniziato/); }
 
+// ---- il pane nel forno del Forno, da dentro il negozio ----
+// (1-2/12/2026: Ada e Teo hanno provato per due giorni a cuocere il pane DENTRO il Forno: "dentro gli edifici non si accendono fuochi")
+{ const r = await prova([{ tipo: 'accendi', nome: 'acciarino' }, { tipo: 'metti_sul_fuoco', nome: 'impasto' }], { passi: 12, prepara: (s, t) => {
+    assicuraVita(s, T0); t.stanza = 'forno'; t.dentroFino = T0 + 864e5; t.x = t.tx = 0; t.z = t.tz = 6; const z = s.vita.corpi.teo.zaino;
+    z.push(nuovaCosa(s.vita, 'acciarino', 0.1), nuovaCosa(s.vita, 'erba_secca', 0.3, { umid: 0.05 }), nuovaCosa(s.vita, 'legna', 3, { umid: 0.15 }), nuovaCosa(s.vita, 'impasto', 0.8, { T: 15, guasto: 0 })); } });
+  ok(!r.esiti.some(esitoFallito), 'accendere e infornare dentro il Forno riesce: ' + r.esiti.join(' | '));
+  const forno = r.s.vita.fuochi.find(f => f.id === 'forno');
+  ok(forno.acceso && forno.sopra.some(q => q.cosa === 'impasto' || q.cosa === 'pane'), 'il forno e\' acceso con l\'impasto dentro: ' + r.esiti.join(' | ') + ' stanza ' + r.t.stanza + ' sopra ' + JSON.stringify(forno.sopra.map(q => q.cosa)) + ' acceso ' + forno.acceso);
+  ok(r.t.stanza === 'forno', 'senza uscire dal negozio'); }
+{ const r = await prova([{ tipo: 'casa' }], { prepara: (s, t) => { assicuraVita(s, T0); t.stanza = 'casa_teo'; t.dentroFino = T0 + 864e5; } });
+  ok(!r.esiti.some(esitoFallito), '"casa" quando sei gia\' a casa non conta come fallimento: ' + r.esiti.join(' | ')); }
+
 // ---- IL FRENO: 3 fallimenti di fila uguali -> bloccata per un'ora ----
 { const az = { tipo: 'lascia', nome: 'Cornetto' };
   const r = await prova([az, az, az, az], { prepara: (s, t) => { t.zaino = { Cornetto: 1 }; } });
