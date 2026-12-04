@@ -49,10 +49,12 @@
     preparaEffetti();
   }
   // libera la memoria grafica della mappa di prima (geometrie e materiali condivisi si ricaricano da soli se servono ancora)
+  const butta = sc => sc.traverse(o => { if (o.geometry) o.geometry.dispose(); const m = o.material; if (m) (Array.isArray(m) ? m : [m]).forEach(x => { if (B.eCache && B.eCache(x)) return; if (x.map && x.map !== texL) x.map.dispose(); x.dispose(); }); });
   function liberaScena() {
     soldati.forEach(s => togliAvatar(s)); soldati = []; granate.length = 0; effetti.length = 0;
-    if (scena) scena.traverse(o => { if (o.geometry) o.geometry.dispose(); const m = o.material; if (m) (Array.isArray(m) ? m : [m]).forEach(x => { if (B.eCache && B.eCache(x)) return; if (x.map && x.map !== texL) x.map.dispose(); x.dispose(); }); });
-    scena = null;
+    if (scena) butta(scena);
+    if (scen && scen.libera) scen.libera();   // texture del terreno e del cielo
+    scena = null; scen = null;
   }
   let texL = null;
   function texLampo() {
@@ -844,6 +846,7 @@
     if (C) { const vis = stato === 'gara' && io.vivo; if (vis !== C.attivo) C.mostra(vis); }
     if (Math.abs(camFps.aspect - asp) > 0.001) { camFps.aspect = asp; camFps.updateProjectionMatrix(); }
     if (stato !== 'menu') aggHud(dt);
+    if (scen && scen.anim) scen.anim(t, dt, camFps);   // cielo e polvere seguono chi guarda
     renderer.render(scena, camFps);
     if (renderer.info) F._info = renderer.info.render;
   };
@@ -867,12 +870,13 @@
   }
 
   /* ---------- menu (lobby) ---------- */
-  let menuScena = null, menuCam = null;
+  let menuScena = null, menuScen = null, menuCam = null;
   function menuFrame(dt, t, renderer, asp) {
-    if (!menuScena) { menuScena = new T.Scene(); B.FronteScenario.costruisci(menuScena, RG.MAPPE.borgo); menuCam = new T.PerspectiveCamera(50, asp, 0.5, 300); }
+    if (!menuScena) { menuScena = new T.Scene(); menuScen = B.FronteScenario.costruisci(menuScena, RG.MAPPE.borgo); menuCam = new T.PerspectiveCamera(50, asp, 0.5, 900); }
     const a = t * 0.06; menuCam.position.set(Math.cos(a) * 34, 15, Math.sin(a) * 26); menuCam.lookAt(0, 2, 0);
     if (Math.abs(menuCam.aspect - asp) > 0.001) { menuCam.aspect = asp; menuCam.updateProjectionMatrix(); }
     tAmici -= dt; if (tAmici <= 0) { tAmici = 0.5; scriviAmici(); }
+    menuCam.updateMatrixWorld(); if (menuScen.anim) menuScen.anim(t, dt, menuCam);
     renderer.render(menuScena, menuCam);
   }
   function menu() {
@@ -1118,12 +1122,14 @@ body.fr-attivo #fr-hud{display:block}
   };
   F.esci = function () {
     F.attivo = false; gara = 0; stato = 'menu'; if (C) C.mostra(false); document.body.classList.remove('fr-attivo');
-    liberaScena(); io = null; ui.pausa.hidden = true; ui.imp.hidden = true; ui.azione.style.display = 'none';
+    liberaScena(); if (menuScena) { butta(menuScena); if (menuScen.libera) menuScen.libera(); menuScena = null; menuScen = null; }   // anche la scena del menu: si rifa' al prossimo ingresso
+    io = null; ui.pausa.hidden = true; ui.imp.hidden = true; ui.azione.style.display = 'none';
     try { screen.orientation.unlock(); } catch (e) { } orienta();
   };
   // per le prove automatiche
   F._s = () => ({ mirK, tCambio, azione, C, stato, modo: modo.id, soldati, io, punti, vinti, round, lampioni, sig, tGara, mp, bottino, sel, gara, cerchi });
   F._via = o => { Object.assign(sel, o || {}); via(); };
+  F._scen = () => scen;
   F._salta = () => { if (stato === 'conto') tStato = 0.01; };
   // simula 'sec' secondi senza disegnare (prove nel browser)
   F._simula = (sec, dt) => { dt = dt || 0.05; const r = { domElement: { width: 1280, height: 720 }, render() { } }; let t = 0; for (let i = 0; i < sec / dt && F.attivo; i++) { t += dt; F.frame(dt, t, r); if (stato === 'fine') break; } return stato; };
