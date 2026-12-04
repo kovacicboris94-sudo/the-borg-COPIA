@@ -198,7 +198,8 @@ console.log('Gioco: bottino a gruppi, schermo, niente nomi di altri giochi');
   prova('lo schermo di gioco ha ancora tutti i suoi pezzi', ['fr-top', 'fr-radar', 'fr-feed', 'fr-btn', 'fr-mir', 'fr-hit', 'fr-nome', 'fr-dirs', 'fr-anns', 'fr-punti', 'fr-grande', 'fr-morte', 'fr-vita', 'fr-azione', 'fr-scope', 'fr-serie', 'fr-rosso', 'fr-menu', 'fr-fine', 'fr-pausa', 'fr-imp'].every(c => sorgGioco.includes('class="' + c) || sorgGioco.includes(' ' + c + '"') || sorgGioco.includes('pann ' + c)));
   prova('i tasti condivisi con la Cripta si ritoccano solo dentro il Fronte', !/\n\.cf[ .{]/.test(sorgGioco) && /#fr-hud \.cf \.cf-t/.test(sorgGioco));
   prova('la pagina carica armi, effetti e soldati prima del gioco', pag.indexOf('fronte/armi.js') < pag.indexOf('fronte/effetti.js') && pag.indexOf('fronte/effetti.js') < pag.indexOf('fronte/soldato.js') && pag.indexOf('fronte/soldato.js') < pag.indexOf('fronte/gioco.js'));
-  prova('nessun nome di altri sparatutto nel Fronte', !/call of duty|\bcod\b|warzone|nuketown|modern warfare|black ops|\bak-?47\b|\bm4a1\b|destiny/i.test(sorgTutto));
+  // le armi vere (AKM, M4A1...) si possono nominare: vietati i nomi inventati dagli altri giochi, le loro mappe e i loro titoli
+  prova('nessun nome di altri sparatutto nel Fronte', !/call of duty|\bcod\b|warzone|nuketown|modern warfare|black ops|destiny|kilo ?141|\bgrau\b|fennec|\bkrig\b|man-o-war|dl ?q33|\bhs2126\b|\bqq9\b|\bmsmc\b|\bfr ?\.?556\b|\basm10\b|\bpeacekeeper\b|\bicr-1\b|\bswordfish\b|\bkn-44\b|\boden\b|\bhvk\b|\barctic ?\.?50\b|\blocus\b|\bkoshka\b|\bnatter\b/i.test(sorgTutto));
 }
 
 console.log('\n' + ok + ' prove riuscite, ' + ko + ' fallite');

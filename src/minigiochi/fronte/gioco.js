@@ -76,7 +76,7 @@
   function creaAvatar(s) {
     const tm = modo.squadre ? RG.SQUADRE[s.team] : null, colSq = tm ? tm.colore : '#c9b07a';
     if (F.soldatiVeri) {
-      const av = FS.crea({ look: s.look, squadra: tm, arma: s.armi[0] ? s.armi[0].id : 'falco' }); scena.add(av.root); s.av = av; s.gun = null; s.gunId = s.armi[0] ? s.armi[0].id : 'falco';
+      const av = FS.crea({ look: s.look, squadra: tm, arma: s.armi[0] ? s.armi[0].id : 'm4a1' }); scena.add(av.root); s.av = av; s.gun = null; s.gunId = s.armi[0] ? s.armi[0].id : 'm4a1';
       if (tm && io && s.team === io.team && !s.io) { s.et = B.etichetta(s.nome, { sfondo: tm.scuro, colore: '#fff', altezza: 0.19 }); s.et.position.y = 2.04; av.root.add(s.et); }
       return;
     }
@@ -89,8 +89,8 @@
     const gi = [P3(new T.BoxGeometry(0.56, 0.36, 0.46), '#4f5644', 0, 0.27, 0), P3(new T.BoxGeometry(0.18, 0.09, 0.02), colSq, -0.14, 0.36, 0.235), P3(new T.BoxGeometry(0.3, 0.13, 0.05), '#3f4537', 0, 0.2, 0.245)];
     [-1, 1].forEach(k => gi.push(P3(new T.BoxGeometry(0.1, 0.05, 0.4), colSq, k * 0.2, 0.47, 0)));
     av.parti.busto.add(new T.Mesh(AR.fondi(gi), matV)); [el, fa].concat(gi).forEach(m => m.geometry.dispose());
-    const gun = AR.sagoma(s.armi[0] ? s.armi[0].id : 'falco'); posaArma(gun); av.parti.busto.add(gun);
-    s.av = av; s.gun = gun; s.gunId = s.armi[0] ? s.armi[0].id : 'falco';
+    const gun = AR.sagoma(s.armi[0] ? s.armi[0].id : 'm4a1'); posaArma(gun); av.parti.busto.add(gun);
+    s.av = av; s.gun = gun; s.gunId = s.armi[0] ? s.armi[0].id : 'm4a1';
     if (tm && io && s.team === io.team && !s.io) { s.et = B.etichetta(s.nome, { sfondo: tm.scuro, colore: '#fff', altezza: 0.32 }); s.et.position.y = 2.45; av.root.add(s.et); }
   }
   // l'arma degli altri: imbracciata davanti al petto, tra le due manine (il davanti dell'arma e' -z, l'abitante guarda +z)
@@ -99,11 +99,12 @@
   function armaDi(id, rar) { const d = Object.assign({}, RG.ARMI[id]); return { id, rar: rar || 0, arma: CF.arma(d) }; }
   function equipaggia(s, classe) {
     const c = RG.CLASSI[clamp(classe | 0, 0, RG.CLASSI.length - 1)];
-    s.classe = classe; s.armi = c.armi.map(id => armaDi(id, 0)); s.ai = 0; s.granate = 2;
+    if (s.bot && !s.pr) { s.pr = c.primarie[Math.floor(Math.random() * c.primarie.length)]; s.se = RG.SECONDARIE[Math.floor(Math.random() * RG.SECONDARIE.length)]; }
+    s.classe = classe; s.armi = (s.io ? scelteDi(classe) : RG.armiClasse(classe, s.pr, s.se)).map(id => armaDi(id, 0)); s.ai = 0; s.granate = 2;
     cambiaSagoma(s);
   }
   function cambiaSagoma(s) {
-    if (!s.av) return; const id = s.armi[s.ai] ? s.armi[s.ai].id : 'grillo'; if (id === s.gunId) return;
+    if (!s.av) return; const id = s.armi[s.ai] ? s.armi[s.ai].id : 'm9'; if (id === s.gunId) return;
     if (s.av.vero) { s.av.arma(id); s.gunId = id; return; }
     s.av.parti.busto.remove(s.gun); s.gun = AR.sagoma(id); posaArma(s.gun); s.av.parti.busto.add(s.gun); s.gunId = id;
   }
@@ -355,7 +356,7 @@
     tFlash -= dt; vista.lampo.visible = tFlash > 0; vista.luce.intensity = tFlash > 0 ? 1.4 : 0;
     if (vista.lampo.visible) { vista.lampo.rotation.z = Math.random() * PI; const sc = 1.25 + Math.random() * 0.7; vista.lampo.scale.set(sc, sc, sc * (0.8 + Math.random() * 0.6)); }
     // col fucile di precisione e il mirino pieno si guarda nel cannocchiale
-    const cannocchiale = w.id === 'aquila' && mirK > 0.85; vista.g.visible = !cannocchiale; ui.scope.style.display = cannocchiale ? 'block' : 'none';
+    const cannocchiale = RG.ARMI[w.id].zoom >= 3 && mirK > 0.85; vista.g.visible = !cannocchiale; ui.scope.style.display = cannocchiale ? 'block' : 'none';
   }
 
   /* ---------- i bot ---------- */
@@ -377,7 +378,7 @@
     if (modo.id === 'ultima') {
       const z = RG.zona(cerchi, tGara), dz = Math.hypot(b.x - z.x, b.z - z.z), dentro = z.prossima ? Math.hypot(b.x - z.prossima.x, b.z - z.prossima.z) < z.prossima.r * 0.85 : true;
       if (dz > z.r * 0.8 || (!dentro && z.tra < 25)) { const zz = z.prossima || z, a = Math.random() * PI * 2, d = Math.random() * zz.r * 0.6; return { x: zz.x + Math.cos(a) * d, z: zz.z + Math.sin(a) * d }; }
-      const debole = b.armi.length < 2 || b.scudo < 50 || b.armi[0].id === 'grillo';
+      const debole = b.armi.length < 2 || b.scudo < 50 || RG.secondaria(b.armi[0].id);
       if (debole) { const it = bottino.filter(o => !o.preso).map(o => ({ o, d: Math.hypot(o.x - b.x, o.z - b.z) })).filter(q => q.d < 40).sort((a, c) => a.d - c.d)[0]; if (it) return { x: it.o.x, z: it.o.z, preso: it.o }; }
       const p = casuale(); return Math.hypot(p.x - z.x, p.z - z.z) < z.r * 0.8 ? p : { x: z.x, z: z.z };
     }
@@ -423,14 +424,14 @@
       const passo = L.segue * dt; b.yaw += clamp(angDiff(b.yaw, qy), -passo, passo); b.pitch += clamp(qp - b.pitch, -passo, passo);
       const allineato = Math.abs(angDiff(b.yaw, qy)) < 0.12 && Math.abs(qp - b.pitch) < 0.12;
       b.reaz -= dt;
-      spara_ = !fermo && b.reaz <= 0 && allineato && dh < Math.max(def.vicino * 2.4, 22) * (w.id === 'bufera' ? 0.5 : 1) && Math.random() < L.fuoco + 0.2;
+      spara_ = !fermo && b.reaz <= 0 && allineato && dh < Math.max(def.vicino * 2.4, 22) * (def.pallini ? 0.5 : 1) && Math.random() < L.fuoco + 0.2;
       if (!fermo && dh < 1.6 && tGara - (b.tCalcio || 0) > 1.2 && Math.random() < 0.5) { b.tCalcio = tGara; if (Math.abs(angDiff(b.yaw, qy)) < 0.6) colpisci(e, RG.CALCIO.danno, b, false, 'calcio'); }
       if (!urg) {
         // movimento in combattimento: di lato, avanti se l'arma e' corta, indietro se e' lunga
-        if ((b.tLato -= dt) <= 0) { b.tLato = 0.6 + Math.random() * 1.2; b.lato = Math.random() < 0.5 ? -1 : 1; b.giu = Math.random() < 0.18 && w.id !== 'bufera'; }
-        const vicino = def.vicino, fw = dh > vicino * 1.3 ? 0.6 : dh < vicino * 0.4 && w.id !== 'bufera' ? -0.5 : 0.1;
+        if ((b.tLato -= dt) <= 0) { b.tLato = 0.6 + Math.random() * 1.2; b.lato = Math.random() < 0.5 ? -1 : 1; b.giu = Math.random() < 0.18 && !def.pallini; }
+        const vicino = def.vicino, fw = dh > vicino * 1.3 ? 0.6 : dh < vicino * 0.4 && !def.pallini ? -0.5 : 0.1;
         const nx = dx / dh, nz = dz / dh; mx = -nz * b.lato + nx * fw; mz = nx * b.lato + nz * fw; vel *= 0.65;
-        if (w.id === 'aquila') { mx *= 0.3; mz *= 0.3; }
+        if (def.zoom >= 3) { mx *= 0.3; mz *= 0.3; }
         b.via = null;
       }
     }
@@ -616,7 +617,7 @@
   function modelloBottino(o) { if (!bot3) bot3 = gruppiBottino(); bot3.metti(o); return null; }
   function lasciaCadere(v) {
     if (gara) return;
-    const w = v.armi.find(a => a.id !== 'grillo'); if (!w) return;
+    const w = v.armi.find(a => !RG.secondaria(a.id)); if (!w) return;
     const o = { id: bottino.length, tipo: 'arma', arma: w.id, rar: w.rar, x: v.x, z: v.z, preso: false }; bottino.push(o); modelloBottino(o);
   }
   // cosa succede prendendo un oggetto: restituisce true se l'ha preso
@@ -626,7 +627,7 @@
       const w = armaDi(o.arma, o.rar), gia = s.armi.findIndex(a => a.id === o.arma);
       if (gia >= 0) { if (s.armi[gia].rar >= o.rar) { s.armi[gia].arma.ris = Math.min(s.armi[gia].arma.def.ris * 2, s.armi[gia].arma.ris + w.arma.def.cap * 2); o.preso = true; } else { s.armi[gia] = w; o.preso = true; } }
       else if (s.armi.length < 2) { s.armi.push(w); s.ai = s.armi.length - 1; o.preso = true; }
-      else if (scambia || s.bot) { const k = s.bot ? (s.armi[0].id === 'grillo' ? 0 : s.armi[1].id === 'grillo' ? 1 : s.armi[0].rar <= s.armi[1].rar ? 0 : 1) : s.ai; if (s.bot && s.armi[k].rar > o.rar && s.armi[k].id !== 'grillo') return false; const vecchia = s.armi[k]; s.armi[k] = w; s.ai = k; o.preso = true; if (!gara) { const n = { id: bottino.length, tipo: 'arma', arma: vecchia.id, rar: vecchia.rar, x: s.x + 0.6, z: s.z, preso: false }; bottino.push(n); modelloBottino(n); } }
+      else if (scambia || s.bot) { const k = s.bot ? (RG.secondaria(s.armi[0].id) ? 0 : RG.secondaria(s.armi[1].id) ? 1 : s.armi[0].rar <= s.armi[1].rar ? 0 : 1) : s.ai; if (s.bot && s.armi[k].rar > o.rar && !RG.secondaria(s.armi[k].id)) return false; const vecchia = s.armi[k]; s.armi[k] = w; s.ai = k; o.preso = true; if (!gara) { const n = { id: bottino.length, tipo: 'arma', arma: vecchia.id, rar: vecchia.rar, x: s.x + 0.6, z: s.z, preso: false }; bottino.push(n); modelloBottino(n); } }
       if (o.preso) { cambiaSagoma(s); if (s.io) aggVista(true); }
     } else if (o.tipo === 'corazza') { if (s.scudo >= RG.ULTIMA.corazza) return false; s.scudo = Math.min(RG.ULTIMA.corazza, s.scudo + o.n); o.preso = true; }
     else if (o.tipo === 'fiala') { if (s.hp >= RG.VITA) return false; s.hp = Math.min(RG.VITA, s.hp + o.n); o.preso = true; }
@@ -790,10 +791,10 @@
     limite = RG.limiteScontro(Math.max(...[0, 1].map(t => soldati.filter(s => s.team === t).length)));
     if (modo.id === 'dominio') preparaLampioni();
     if (modo.id === 'sigillo') preparaSiti();
-    if (modo.id === 'ultima') { preparaUltima(); const part = RG.partenzeUltima(mp, soldati.length, o.seme); soldati.forEach((s, i) => { s.armi = [armaDi('grillo', 0)]; s.ai = 0; s.granate = 0; s.scudo = 0; nasci(s, part[i % part.length]); s.y = 26 + Math.random() * 6; s.cade = true; cambiaSagoma(s); }); }
+    if (modo.id === 'ultima') { preparaUltima(); const part = RG.partenzeUltima(mp, soldati.length, o.seme); soldati.forEach((s, i) => { s.armi = [armaDi(s.io ? (sel.secondaria || 'm9') : RG.SECONDARIE[Math.floor(Math.random() * RG.SECONDARIE.length)], 0)]; s.ai = 0; s.granate = 0; s.scudo = 0; nasci(s, part[i % part.length]); s.y = 26 + Math.random() * 6; s.cade = true; cambiaSagoma(s); }); }
     else if (modo.id === 'sigillo') { nuovoRoundSigillo(); soldati.forEach(s => nasci(s)); }
     else soldati.forEach(s => nasci(s));
-    aggVista(true); hud.classList.remove('menu'); ui.fine.style.display = 'none'; ui.morte.style.display = 'none'; ui.azione.style.display = 'none'; ui.pausa.hidden = true; hudK = ''; ui.feed.innerHTML = ''; ui.ann.innerHTML = ''; aggSerieHud();
+    aggVista(true); hud.classList.remove('menu'); ui.fine.style.display = 'none'; ui.morte.style.display = 'none'; ui.azione.style.display = 'none'; ui.pausa.hidden = true; ui.arm.hidden = true; hudK = ''; ui.feed.innerHTML = ''; ui.ann.innerHTML = ''; aggSerieHud();
     hud.classList.toggle('ultima', modo.id === 'ultima');
     stato = 'conto'; tStato = 3.4; semOld = -1;
     tGara = modo.id === 'ultima' ? 0 : modo.tempo;
@@ -898,7 +899,7 @@
     if (Math.abs(camFps.aspect - asp) > 0.001) { camFps.aspect = asp; camFps.updateProjectionMatrix(); }
     if (stato !== 'menu') aggHud(dt);
     if (scen && scen.anim) scen.anim(t, dt, camFps);   // cielo e polvere seguono chi guarda
-    renderer.render(scena, camFps);
+    fotoArmi(renderer); renderer.render(scena, camFps);
     if (renderer.info) F._info = renderer.info.render;
   };
   function controllaFine() {
@@ -928,7 +929,7 @@
     if (Math.abs(menuCam.aspect - asp) > 0.001) { menuCam.aspect = asp; menuCam.updateProjectionMatrix(); }
     tAmici -= dt; if (tAmici <= 0) { tAmici = 0.5; scriviAmici(); }
     menuCam.updateMatrixWorld(); if (menuScen.anim) menuScen.anim(t, dt, menuCam);
-    renderer.render(menuScena, menuCam);
+    fotoArmi(renderer); renderer.render(menuScena, menuCam);
   }
   function menu() {
     stato = 'menu'; gara = 0; if (C) C.mostra(false); hud.classList.add('menu'); ui.fine.style.display = 'none'; ui.morte.style.display = 'none'; ui.grande.style.opacity = 0; pulsanteAzione && ui.azione && (ui.azione.style.display = 'none'); ui.scope.style.display = 'none';
@@ -943,26 +944,85 @@
       '<div class="modi">' + carte + '</div>' +
       (m.squadre ? '<div class="riga"><em>Mappa</em>' + scelta('mappa', [['borgo', 'Borgo Vecchio'], ['cava', 'Cava della Cometa'], ['caso', 'A caso']]) + '</div><div class="riga"><em>Squadre</em>' + scelta('n', [[3, '3 contro 3'], [4, '4 contro 4'], [5, '5 contro 5'], [6, '6 contro 6']]) + '</div>' : '<div class="riga"><em>Valle</em><span class="nota">Una valle nuova ogni partita, 16 soldati</span></div>') +
       '<div class="riga"><em>Avversari</em>' + scelta('liv', RG.LIVELLI.map((l, i) => [i, l.nome])) + '</div>' +
-      (m.id !== 'ultima' ? '<div class="riga"><em>Classe</em>' + scelta('classe', RG.CLASSI.map((c, i) => [i, c.nome])) + '<span class="nota">' + RG.CLASSI[sel.classe].desc + ' · ' + RG.CLASSI[sel.classe].armi.map(a => RG.ARMI[a].nome).join(' + ') + '</span></div>' : '<div class="riga"><em>Armi</em><span class="nota">Si parte con la pistola Grillo: il resto si trova nella valle</span></div>') +
-      '<p class="nota aiuto">' + (B.touch ? 'Telefono in orizzontale. Sinistra: muoviti (spingi in avanti per correre). Destra: trascina per guardare. Tasti: fuoco, mirino, salto, accovacciati, ricarica, granata, colpo col calcio, cambia arma.' : '<b>WASD</b> muoviti · <b>mouse</b> guarda · <b>clic</b> spara · <b>tasto destro</b> mirino · <b>R</b> ricarica · <b>G</b> granata · <b>V</b> colpo col calcio · <b>Q</b> cambia arma · <b>E</b> azione · <b>Maiusc</b> corri · <b>Esc</b> menu') + '</p>' +
+      (m.id !== 'ultima' ? (() => { const [p, q] = scelteDi(sel.classe | 0); return '<div class="riga equip"><em>Armi</em><button class="armeria" data-a="arm"><b>' + esc(RG.CLASSI[clamp(sel.classe | 0, 0, RG.CLASSI.length - 1)].nome) + '</b> · ' + esc(RG.ARMI[p].nome) + ' + ' + esc(RG.ARMI[q].nome) + ' <i>Armeria ▸</i></button></div>'; })() : '<div class="riga equip"><em>Armi</em><button class="armeria" data-a="arm">Pistola ' + esc(RG.ARMI[scelteDi(0)[1]].nome) + ' <i>Armeria ▸</i></button><span class="nota">Il resto si trova nella valle</span></div>') +
+'<p class="nota aiuto">' + (B.touch ? 'Telefono in orizzontale. Sinistra: muoviti (spingi in avanti per correre). Destra: trascina per guardare. Tasti: fuoco, mirino, salto, accovacciati, ricarica, granata, colpo col calcio, cambia arma.' : '<b>WASD</b> muoviti · <b>mouse</b> guarda · <b>clic</b> spara · <b>tasto destro</b> mirino · <b>R</b> ricarica · <b>G</b> granata · <b>V</b> colpo col calcio · <b>Q</b> cambia arma · <b>E</b> azione · <b>Maiusc</b> corri · <b>Esc</b> menu') + '</p>' +
       '<div id="fr-amici"></div><div class="piede"><button class="via" data-a="via">GIOCA</button><button class="s" data-a="cmd">Comandi</button><button class="s" data-a="esci">Esci</button></div>';
     ui.menu.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { sel.modo = b.dataset.m; salvaSel(); disegnaMenu(); });
     ui.menu.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { const v = b.dataset.v; sel[b.dataset.k] = isNaN(+v) ? v : +v; salvaSel(); disegnaMenu(); });
     ui.menu.querySelector('[data-a=via]').onclick = () => via();
     ui.menu.querySelector('[data-a=cmd]').onclick = () => apriComandi();
+    ui.menu.querySelector('[data-a=arm]').onclick = () => apriArmeria('menu');
     ui.menu.querySelector('[data-a=esci]').onclick = () => F.esci();
     ui.amici = ui.menu.querySelector('#fr-amici'); scriviAmici();
   }
+  /* ---------- armeria: classe, arma principale, pistola, statistiche e scheda vera dell'arma ---------- */
+  let armeriaDa = null, armaVista = null, fotoRT = null, fotoScena = null, fotoCam = null;
+  const fotoArma = {}, fotoDaFare = [];
+  const scelteDi = ci => RG.armiClasse(ci, (sel.prim || {})[ci], sel.secondaria);
+  function apriArmeria(da) { armeriaDa = da; armaVista = null; ui.pausa.hidden = true; ui.arm.hidden = false; if (C) C.libera(); disegnaArmeria(); }
+  function chiudiArmeria() { ui.arm.hidden = true; const da = armeriaDa; armeriaDa = null; if (da === 'pausa') apriPausa(); else disegnaMenu(); }
+  const barra = (nome, v) => '<div class="bar"><em>' + nome + '</em><u><i style="width:' + v + '%"></i></u><b>' + v + '</b></div>';
+  function disegnaArmeria() {
+    const ci = clamp(sel.classe | 0, 0, RG.CLASSI.length - 1), c = RG.CLASSI[ci], [p, s2] = scelteDi(ci);
+    if (!armaVista || !RG.ARMI[armaVista]) armaVista = p;
+    const a = RG.ARMI[armaVista], st = RG.statistiche(armaVista), sc = a.scheda, colpi = n => (n === Infinity ? '—' : n);
+    const carta = (id, on) => {
+      const w = RG.ARMI[id]; if (!fotoArma[id] && !fotoDaFare.includes(id)) fotoDaFare.push(id);
+      return '<button class="carta' + (on ? ' on' : '') + (id === armaVista ? ' vista' : '') + '" data-w="' + id + '"><img data-foto="' + id + '" alt=""' + (fotoArma[id] ? ' src="' + fotoArma[id] + '"' : '') + '><b>' + esc(w.nome) + '</b><small>' + esc(w.tipo) + '</small></button>';
+    };
+    ui.arm.innerHTML = '<h3>ARMERIA</h3>' +
+      (modo && modo.id === 'ultima' && armeriaDa === 'pausa' ? '' : '<div class="riga"><em>Classe</em>' + RG.CLASSI.map((k, i) => '<button class="' + (i === ci ? 'on' : '') + '" data-cl="' + i + '">' + k.nome + '</button>').join('') + '<span class="nota">' + esc(c.desc) + '</span></div>') +
+      '<div class="arm-corpo"><div class="arm-scelte">' +
+      '<em class="tit">Arma principale</em><div class="carte">' + c.primarie.map(id => carta(id, id === p)).join('') + '</div>' +
+      '<em class="tit">Pistola</em><div class="carte">' + RG.SECONDARIE.map(id => carta(id, id === s2)).join('') + '</div></div>' +
+      '<div class="arm-dati"><h4>' + esc(a.nome) + ' <small>' + esc(a.tipo) + '</small></h4>' +
+      barra('Danno', st.danno) + barra('Gittata', st.gittata) + barra('Cadenza', st.cadenza) + barra('Precisione', st.precisione) + barra('Mobilità', st.mobilita) + barra('Controllo', st.controllo) +
+      '<p class="colpi">Elimina con <b>' + colpi(st.vicino) + '</b> ' + (a.pallini ? 'colpo pieno' : 'colpi') + ' da vicino, <b>' + colpi(st.lontano) + '</b> da lontano</p>' +
+      '<p class="sch">' + esc(sc.nota) + '</p><dl>' + [['Paese', sc.paese + ', ' + sc.anno], ['Calibro', sc.calibro], ['Caricatore', sc.colpi + ' colpi'], ['Cadenza', sc.cadenza], ['Peso', sc.peso], ['Lunghezza', sc.lunghezza]].map(([k, v]) => '<dt>' + k + '</dt><dd>' + esc(v) + '</dd>').join('') + '</dl></div></div>' +
+      '<div class="piede"><button data-a="fatto">Fatto</button></div>' + (armeriaDa === 'pausa' ? '<p class="nota">Le armi nuove arrivano alla prossima rinascita.</p>' : '');
+    ui.arm.querySelectorAll('[data-cl]').forEach(b => b.onclick = () => { sel.classe = +b.dataset.cl; armaVista = null; salvaSel(); if (armeriaDa === 'pausa' && io) io.classeNuova = sel.classe; disegnaArmeria(); });
+    ui.arm.querySelectorAll('[data-w]').forEach(b => b.onclick = () => {
+      const id = b.dataset.w; if (!RG.ARMI[id]) return;
+      if (RG.secondaria(id)) sel.secondaria = id; else { sel.prim = sel.prim || {}; sel.prim[ci] = id; }
+      armaVista = id; salvaSel(); disegnaArmeria();
+    });
+    ui.arm.querySelector('[data-a=fatto]').onclick = chiudiArmeria;
+  }
+  /* la foto di ogni arma per le carte: una per fotogramma, disegnata di lato in una piccola immagine e poi tenuta */
+  function fotoArmi(renderer) {
+    if (!fotoDaFare.length || !ui.arm || ui.arm.hidden || !renderer.readRenderTargetPixels) return;
+    const id = fotoDaFare.shift(); if (fotoArma[id]) return;
+    const W = 240, H = 96;
+    if (!fotoRT) {
+      fotoRT = new T.WebGLRenderTarget(W, H); fotoScena = new T.Scene();
+      fotoScena.add(new T.HemisphereLight(0xffffff, 0x8090a0, 1.6)); const d = new T.DirectionalLight(0xffffff, 1.2); d.position.set(2, 3, 1); fotoScena.add(d);
+      fotoCam = new T.OrthographicCamera(-1, 1, 1, -1, 0.01, 20); fotoCam.position.set(5, 0, 0); fotoCam.lookAt(0, 0, 0);   // di lato: la canna verso destra
+    }
+    const m = AR.sagoma(id), box = new T.Box3().setFromObject(m), dim = box.getSize(new T.Vector3()), cen = box.getCenter(new T.Vector3());
+    m.position.sub(cen); const h = Math.max(dim.z * H / W, dim.y) * 0.56;
+    fotoCam.left = -h * W / H; fotoCam.right = h * W / H; fotoCam.top = h; fotoCam.bottom = -h; fotoCam.updateProjectionMatrix();
+    fotoScena.add(m);
+    const prima = renderer.getRenderTarget(), col = renderer.getClearColor(new T.Color()), al = renderer.getClearAlpha();
+    renderer.setRenderTarget(fotoRT); renderer.setClearColor(0x000000, 0); renderer.clear(); renderer.render(fotoScena, fotoCam);
+    const px = new Uint8Array(W * H * 4); renderer.readRenderTargetPixels(fotoRT, 0, 0, W, H, px);
+    renderer.setRenderTarget(prima); renderer.setClearColor(col, al); fotoScena.remove(m);
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const cx = cv.getContext('2d'), img = cx.createImageData(W, H);
+    for (let y = 0; y < H; y++) img.data.set(px.subarray((H - 1 - y) * W * 4, (H - y) * W * 4), y * W * 4);   // le righe arrivano dal basso
+    cx.putImageData(img, 0, 0); fotoArma[id] = cv.toDataURL();
+    hud.querySelectorAll('img[data-foto="' + id + '"]').forEach(i => { i.src = fotoArma[id]; });
+  }
+  function liberaFoto() { if (fotoRT) fotoRT.dispose(); fotoRT = fotoScena = fotoCam = null; }
   function apriComandi() { ui.imp.hidden = false; C.impostazioni(ui.imp, () => { ui.imp.hidden = true; if (stato === 'gara' && !B.touch) C.cattura(); }); }
   function apriPausa() {
     if (stato === 'menu' || stato === 'fine') return;
     ui.pausa.hidden = false; if (C) C.libera();
     ui.pausa.innerHTML = '<h3>' + modo.nome + '</h3><p>' + modo.desc + '</p><div class="riga"><em>Classe alla prossima rinascita</em>' + (modo.id === 'ultima' ? '<span class="nota">In Ultima Luce le armi si trovano</span>' : RG.CLASSI.map((c, i) => '<button class="' + ((io.classeNuova !== undefined ? io.classeNuova : io.classe) === i ? 'on' : '') + '" data-c="' + i + '">' + c.nome + '</button>').join('')) + '</div>' +
-      '<div class="piede"><button data-a="torna">Torna a giocare</button><button class="s" data-a="cmd">Comandi</button><button class="s" data-a="lascia">Abbandona</button></div><p class="nota">Il gioco non si ferma mentre il menu e\' aperto.</p>';
+      '<div class="piede"><button data-a="torna">Torna a giocare</button><button class="s" data-a="arm">Armeria</button><button class="s" data-a="cmd">Comandi</button><button class="s" data-a="lascia">Abbandona</button></div><p class="nota">Il gioco non si ferma mentre il menu e\' aperto.</p>';
     ui.pausa.querySelectorAll('[data-c]').forEach(b => b.onclick = () => { io.classeNuova = +b.dataset.c; sel.classe = +b.dataset.c; salvaSel(); apriPausa(); });
     const chiudi = () => { ui.pausa.hidden = true; if (!B.touch) C.cattura(); };
     ui.pausa.querySelector('[data-a=torna]').onclick = chiudi;
     ui.pausa.querySelector('[data-a=cmd]').onclick = () => { ui.pausa.hidden = true; apriComandi(); };
+    ui.pausa.querySelector('[data-a=arm]').onclick = () => apriArmeria('pausa');
     ui.pausa.querySelector('[data-a=lascia]').onclick = () => { ui.pausa.hidden = true; menu(); };
   }
 
@@ -985,7 +1045,7 @@
     if (!F.attivo) return null;
     const d = { id: mioId, st: stato, g: gara, m: (info && info.modo) || sel.modo };
     if (!gara || !io) return d;
-    Object.assign(d, { mp: info.mappa, sd: info.seme, n: round, ts: +tStato.toFixed(2), tg: +tGara.toFixed(1), pt: punti.map(v => +v.toFixed(1)), vn: vinti.slice(), t: io.team, x: +io.x.toFixed(2), z: +io.z.toFixed(2), y: +io.y.toFixed(2), r: +io.yaw.toFixed(3), p: +io.pitch.toFixed(3), v: +(io.vel || 0).toFixed(1), a: +io.alt.toFixed(2), vi: io.vivo ? 1 : 0, hp: Math.round(io.hp), w: (io.armi[io.ai] || {}).id, sp: mieiSpari.slice(), mo: mieMorti.slice(), gr: mieGranate.slice(), az: mieAzioni.slice(), pk: mieiPresi.slice(), cl: io.classe });
+    Object.assign(d, { mp: info.mappa, sd: info.seme, n: round, ts: +tStato.toFixed(2), tg: +tGara.toFixed(1), pt: punti.map(v => +v.toFixed(1)), vn: vinti.slice(), t: io.team, x: +io.x.toFixed(2), z: +io.z.toFixed(2), y: +io.y.toFixed(2), r: +io.yaw.toFixed(3), p: +io.pitch.toFixed(3), v: +(io.vel || 0).toFixed(1), a: +io.alt.toFixed(2), vi: io.vivo ? 1 : 0, hp: Math.round(io.hp), w: (io.armi[io.ai] || {}).id, sp: mieiSpari.slice(), mo: mieMorti.slice(), gr: mieGranate.slice(), az: mieAzioni.slice(), pk: mieiPresi.slice(), cl: io.classe, pr: (io.armi[0] || {}).id, se: (io.armi[1] || {}).id });
     if (capo()) {
       if (modo.id === 'dominio') d.lp = lampioni.map(l => [l.own, l.cap, +l.k.toFixed(2)]);
       if (modo.id === 'sigillo' && sig) d.sg = { c: sig.chi ? sig.chi.id : '', at: sig.aTerra ? 1 : 0, pz: sig.piazzato ? 1 : 0, s: sig.sito, x: +sig.x.toFixed(1), z: +sig.z.toFixed(1), mc: +sig.miccia.toFixed(1), es: sig.esploso ? 1 : 0, sp: sig.spento ? 1 : 0 };
@@ -1012,7 +1072,7 @@
     remoti.forEach(r => { r.s = null; r.pk = new Set(); r.nSp = maxN(r.d.sp); r.nMo = maxN(r.d.mo); r.nGr = maxN(r.d.gr); r.nAz = maxN(r.d.az); });
     mieiSpari.length = mieMorti.length = mieGranate.length = mieAzioni.length = mieiPresi.length = 0;
     preparaPartita({ modo: h.modo, mappa: h.mappa, seme: h.seme, giocatori: [{ id: mioId, nome: nick, look: B.app.io.av.look, io: true, team: h.modo === 'ultima' ? 0 : h.team }] });
-    sincronizza(); if (modo.id === 'ultima') soldati.forEach(s => { if (s.io) { const part = RG.partenzeUltima(mp, 16, h.seme); const p = part[ordineId(s.id) % part.length]; nasci(s, p); s.y = 28; s.cade = true; s.armi = [armaDi('grillo', 0)]; s.ai = 0; aggVista(true); } });
+    sincronizza(); if (modo.id === 'ultima') soldati.forEach(s => { if (s.io) { const part = RG.partenzeUltima(mp, 16, h.seme); const p = part[ordineId(s.id) % part.length]; nasci(s, p); s.y = 28; s.cade = true; s.armi = [armaDi(sel.secondaria || 'm9', 0)]; s.ai = 0; aggVista(true); } });
     if (h.ts) tStato = clamp(h.ts - 0.15, 0.3, 3.4);
   }
   const ordineId = id => [mioId, ...amiciQui().filter(inGara).map(r => String(r.d.id))].sort().indexOf(id);
@@ -1022,7 +1082,7 @@
       const dentro = inGara(r), team = modo.squadre ? (r.d.t ? 1 : 0) : 2 + ordineId(String(r.d.id));
       if (r.s && (!dentro || r.s.team !== team)) togliRemoto(r);
       if (!dentro || r.s) return;
-      r.s = nuovoSoldato({ id: String(r.d.id), nome: r.nick, look: r.look, remoto: true, team, classe: nn(r.d.cl, 0) });
+      r.s = nuovoSoldato({ id: String(r.d.id), nome: r.nick, look: r.look, remoto: true, team, classe: nn(r.d.cl, 0) }); r.s.pr = String(r.d.pr || ''); r.s.se = String(r.d.se || '');
       equipaggia(r.s, r.s.classe); r.s.x = nn(r.d.x, 0); r.s.z = nn(r.d.z, 0); r.s.vivo = !!r.d.vi; r.s.hp = nn(r.d.hp, 100); soldati.push(r.s);
       if (sig && modo.id === 'sigillo' && !sig.chi && stato === 'conto') nuovoRoundSigillo();
     });
@@ -1166,15 +1226,29 @@ body.fr-attivo #fr-hud{display:block}
 #fr-hud .fr-fine tr.io{background:rgba(226,178,79,.2);font-weight:800}#fr-hud .fr-fine tr.fuori td{opacity:.7}
 #fr-hud .fr-fine .premi{display:flex;gap:10px;justify-content:center;margin:8px 0;font-weight:900}#fr-hud .fr-fine .premi .su{color:#ffe9a8}#fr-hud .fr-fine p{text-align:center;font-size:12px}
 #fr-hud .fr-pausa h3{margin:0 0 4px;font:900 20px Georgia,serif}#fr-hud .fr-pausa p{margin:0 0 6px;font-size:12px}
+#fr-hud .fr-arm{width:min(96%,780px);z-index:5}#fr-hud .fr-arm h3{margin:0 0 4px;font:900 20px Georgia,serif;letter-spacing:.08em;color:#ffe9a8}
+#fr-hud .arm-corpo{display:flex;gap:12px;align-items:flex-start}#fr-hud .arm-scelte{flex:1.35;min-width:0}#fr-hud .arm-dati{flex:1;min-width:0;background:rgba(255,255,255,.04);border:1px solid rgba(244,236,216,.16);padding:8px 10px}
+#fr-hud .arm-scelte .tit{display:block;font-style:normal;font-weight:800;font-size:10px;letter-spacing:.12em;text-transform:uppercase;opacity:.75;margin:6px 0 4px}
+#fr-hud .carte{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:5px}
+#fr-hud .carta{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:1px;background:linear-gradient(180deg,rgba(255,255,255,.08),rgba(255,255,255,.02));border:1px solid rgba(244,236,216,.2);color:inherit;padding:4px 6px 5px;font:inherit;cursor:pointer;text-align:left}
+#fr-hud .carta img{width:100%;aspect-ratio:5/2;object-fit:contain;display:block;filter:drop-shadow(0 2px 2px rgba(0,0,0,.6))}#fr-hud .carta img:not([src]){visibility:hidden}
+#fr-hud .carta b{font-size:12px}#fr-hud .carta small{font-size:9px;opacity:.7}
+#fr-hud .carta.vista{border-color:rgba(255,233,168,.75)}#fr-hud .carta.on{border-color:var(--oro);background:rgba(226,178,79,.18);box-shadow:inset 0 -3px 0 var(--oro)}#fr-hud .carta.on::after{content:'✓';position:absolute;right:5px;top:3px;color:var(--oro);font-weight:900;font-size:12px}
+#fr-hud .arm-dati h4{margin:0 0 6px;font:900 17px Georgia,serif;color:#ffe9a8}#fr-hud .arm-dati h4 small{font:700 10px system-ui,sans-serif;letter-spacing:.1em;text-transform:uppercase;opacity:.75;color:#f4ecd8}
+#fr-hud .bar{display:flex;align-items:center;gap:6px;margin:3px 0;font-size:11px}#fr-hud .bar em{font-style:normal;width:70px;opacity:.85}#fr-hud .bar u{flex:1;height:7px;background:rgba(255,255,255,.12);text-decoration:none;display:block}#fr-hud .bar u i{display:block;height:100%;background:linear-gradient(90deg,#c98d2c,#ffe08a)}#fr-hud .bar b{width:22px;text-align:right;font-size:10px;opacity:.8}
+#fr-hud .arm-dati .colpi{margin:6px 0 3px;font-size:11px}#fr-hud .arm-dati .colpi b{color:#ffe08a;font-size:13px}#fr-hud .arm-dati .sch{margin:0 0 5px;font-size:11px;font-style:italic;opacity:.85}
+#fr-hud .arm-dati dl{display:grid;grid-template-columns:auto 1fr;gap:1px 8px;margin:0;font-size:10.5px}#fr-hud .arm-dati dt{opacity:.6}#fr-hud .arm-dati dd{margin:0;font-weight:700}
+#fr-hud .riga.equip .armeria{display:flex;align-items:center;gap:6px;background:rgba(226,178,79,.14);border:1px solid var(--oro);padding:7px 10px;font-size:13px}#fr-hud .riga.equip .armeria i{font-style:normal;color:#ffe08a;font-weight:900;margin-left:6px}
+@media (max-width:560px){#fr-hud .arm-corpo{flex-direction:column}#fr-hud .arm-dati{width:100%;box-sizing:border-box}}
 @media (max-height:430px){#fr-hud .modi .modo small{display:none}#fr-hud .fr-radar{width:100px;height:100px}#fr-hud .fr-rtac{width:113px;height:113px}#fr-hud .fr-serie{left:calc(env(safe-area-inset-left,0px) + 126px)}#fr-hud .fr-vita span{width:96px}#fr-hud .fr-grande{font-size:48px}}`;
     document.head.appendChild(st);
     hud = document.createElement('div'); hud.id = 'fr-hud'; hud.className = 'menu';
     hud.innerHTML = '<div class="fr-vig"></div><div class="fr-rosso"></div><div class="fr-scope"></div><div class="fr-top"></div><i class="fr-rtac"></i><canvas class="fr-radar" width="256" height="256"></canvas><div class="fr-serie"></div><div class="fr-feed"></div><button class="fr-btn">Menu</button>' +
       '<div class="fr-mir"><i></i><i></i><i></i><i></i><b></b></div><div class="fr-hit"></div><div class="fr-nome"></div><div class="fr-dirs"></div><div class="fr-anns"></div><div class="fr-punti"></div><div class="fr-grande"></div><div class="fr-morte"></div>' +
-      '<div class="fr-vita"><b></b><span><u></u><em></em></span></div><div class="fr-azione"><span></span></div><div class="pann fr-menu"></div><div class="pann fr-fine"></div><div class="pann fr-pausa" hidden></div><div class="pann fr-imp" hidden></div>';
+      '<div class="fr-vita"><b></b><span><u></u><em></em></span></div><div class="fr-azione"><span></span></div><div class="pann fr-menu"></div><div class="pann fr-fine"></div><div class="pann fr-pausa" hidden></div><div class="pann fr-imp" hidden></div><div class="pann fr-arm" hidden></div>';
     document.getElementById('hud').appendChild(hud);
     const q = s => hud.querySelector(s);
-    ui = { top: q('.fr-top'), radar: q('.fr-radar'), serie: q('.fr-serie'), feed: q('.fr-feed'), mir: q('.fr-mir'), hit: q('.fr-hit'), nome: q('.fr-nome'), dir: q('.fr-dirs'), ann: q('.fr-anns'), punti: q('.fr-punti'), grande: q('.fr-grande'), morte: q('.fr-morte'), vita: q('.fr-vita'), vitaN: q('.fr-vita b'), rosso: q('.fr-rosso'), azione: q('.fr-azione'), scope: q('.fr-scope'), menu: q('.fr-menu'), fine: q('.fr-fine'), pausa: q('.fr-pausa'), imp: q('.fr-imp') };
+    ui = { top: q('.fr-top'), radar: q('.fr-radar'), serie: q('.fr-serie'), feed: q('.fr-feed'), mir: q('.fr-mir'), hit: q('.fr-hit'), nome: q('.fr-nome'), dir: q('.fr-dirs'), ann: q('.fr-anns'), punti: q('.fr-punti'), grande: q('.fr-grande'), morte: q('.fr-morte'), vita: q('.fr-vita'), vitaN: q('.fr-vita b'), rosso: q('.fr-rosso'), azione: q('.fr-azione'), scope: q('.fr-scope'), menu: q('.fr-menu'), fine: q('.fr-fine'), pausa: q('.fr-pausa'), imp: q('.fr-imp'), arm: q('.fr-arm') };
     q('.fr-btn').addEventListener('click', () => apriPausa());
     ui.morte.addEventListener('pointerdown', () => { spettaI++; });
     const giu = e => { tastoGiu = true; e.preventDefault(); e.stopPropagation(); }, su = () => { tastoGiu = false; };
@@ -1196,7 +1270,7 @@ body.fr-attivo #fr-hud{display:block}
   F.esci = function () {
     F.attivo = false; gara = 0; stato = 'menu'; if (C) C.mostra(false); document.body.classList.remove('fr-attivo');
     liberaScena(); if (menuScena) { butta(menuScena); if (menuScen.libera) menuScen.libera(); menuScena = null; menuScen = null; }   // anche la scena del menu: si rifa' al prossimo ingresso
-    AR.libera(); FX.liberaTexture(); FS.libera();
+    AR.libera(); FX.liberaTexture(); FS.libera(); liberaFoto();
     io = null; ui.pausa.hidden = true; ui.imp.hidden = true; ui.azione.style.display = 'none';
     try { screen.orientation.unlock(); } catch (e) { } orienta();
   };
