@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="utf-8">
-  <meta name="versione" content="f81a7e1036bb">
+  <meta name="versione" content="dde5e16cf083">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
@@ -10104,7 +10104,7 @@ window.CONFIG = {
     }
     seme = 182301878;   // (come sopra)
 
-    /* ---------- pianeti: sfere lisce calcolate pixel per pixel, anelli veri ----------
+    /* ---------- pianeti: lontani e piccoli, sfere lisce calcolate pixel per pixel, anelli veri ----------
        Ogni pianeta e' una sfera con un materiale calcolato (niente disegni da ingrandire: resta nitido anche col telescopio):
        - la luce arriva dal sole del borgo (cambia con giorno, tramonto e notte): lato in luce, lato in ombra e in mezzo
          un passaggio morbido; il bordo del disco e' piu' scuro, come nelle sfere vere;
@@ -10127,13 +10127,33 @@ window.CONFIG = {
       // si veda sempre un po' piu' di mezzo disco in luce (mai un pianeta tutto buio perche' ha il sole dietro)
       soli.forEach(q => {
         vB.set(CX - q.g.position.x, 0, CZ - q.g.position.z).normalize();
-        const k = versoSole.dot(vB); q.u.value.copy(versoSole); if (k < 0.16) q.u.value.addScaledVector(vB, 0.16 - k); q.u.value.normalize();
+        const k = versoSole.dot(vB); q.u.value.copy(versoSole); if (k < 0.3) q.u.value.addScaledVector(vB, 0.3 - k); q.u.value.normalize();
       });
     };
+    /* Quanto sono grandi. Il telescopio ha la prospettiva: i pianeti sono lontani e piccoli (il Gigante, il piu' grosso, e' largo
+       meno di 8 gradi). La camera del gioco invece non ha prospettiva: li' una cosa lontana resta grande quanto e', e ingrandendo
+       cresce come le case (per questo il Gigante riempiva lo schermo). Allora con la camera del gioco ogni pianeta, coi suoi
+       anelli e le sue lune, si rimpicciolisce attorno al proprio centro: tiene circa la stessa grandezza sullo schermo a ogni zoom
+       (il Gigante un terzo della larghezza, poco di piu' ingrandendo), come fa una cosa lontana davvero.
+       riduci(m) = di quanto, se m e' la meta' del lato corto dello schermo in metri (15 a zoom minimo, 4,6 a zoom 1). */
+    const RID_K = 0.0565, RID_E = 0.78;
+    B.Cosmo.riduci = m => Math.min(1, RID_K * Math.pow(m, RID_E));
+    const GLSL_VISTA = [
+      'uniform vec3 centro;   // il centro del pianeta (anche per i suoi anelli e le sue lune)',
+      'vec4 inVista(vec4 pw){',
+      '  vec4 mv = viewMatrix * pw;',
+      '  if (projectionMatrix[3][3] > 0.5) {   // camera del gioco',
+      '    vec3 c = (viewMatrix * vec4(centro, 1.0)).xyz; float m = 1.0 / max(projectionMatrix[0][0], projectionMatrix[1][1]);',
+      '    mv.xyz = c + (mv.xyz - c) * min(1.0, ' + RID_K + ' * pow(m, ' + RID_E + '));',
+      '  }',
+      '  return projectionMatrix * mv;',
+      '}'
+    ].join('\n');
     // dal punto della sfera al sole e all'occhio, nel verso del pianeta (cosi' il disegno gira con lui e la luce resta ferma)
     const VS_PIANETA = [
       'uniform vec3 sole;',
       'varying vec3 vO; varying vec3 vL; varying vec3 vV;',
+      GLSL_VISTA,
       'void main(){',
       '  vO = normalize(position);',
       '  vec4 pw = modelMatrix * vec4(position, 1.0);',
@@ -10141,7 +10161,7 @@ window.CONFIG = {
       '  // camera del gioco (senza prospettiva): si guarda sempre nello stesso verso; telescopio: dal punto verso l\'occhio',
       '  vec3 occhio = projectionMatrix[3][3] > 0.5 ? vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]) : cameraPosition - pw.xyz;',
       '  vL = normalize(sole * giro); vV = normalize(occhio * giro);',
-      '  gl_Position = projectionMatrix * viewMatrix * pw;',
+      '  gl_Position = inVista(pw);',
       '}'
     ].join('\n');
     const FS_TESTA = [
@@ -10172,13 +10192,14 @@ window.CONFIG = {
     const VS_ANELLI = [
       'uniform vec3 sole;',
       'varying vec3 vP; varying vec3 vL; varying vec3 vV;',
+      GLSL_VISTA,
       'void main(){',
       '  vP = position;',
       '  vec4 pw = modelMatrix * vec4(position, 1.0);',
       '  mat3 giro = mat3(modelMatrix);',
       '  vec3 occhio = projectionMatrix[3][3] > 0.5 ? vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]) : cameraPosition - pw.xyz;',
       '  vL = normalize(sole * giro); vV = normalize(occhio * giro);',
-      '  gl_Position = projectionMatrix * viewMatrix * pw;',
+      '  gl_Position = inVista(pw);',
       '}'
     ].join('\n');
     const FS_ANELLI = [
@@ -10302,11 +10323,11 @@ window.CONFIG = {
             anelli: { da, a: raggio interno ed esterno (in raggi del pianeta), col: [3 colori] } } */
     function pianeta(x, y, z, o) {
       const g = new T.Group(); g.position.set(x, y, z); if (o.incl) g.rotation.set(o.incl[0], 0, o.incl[1]); g.userData.vivo = true; scene.add(g);
-      const soleP = { value: new T.Vector3() }; soli.push({ g, u: soleP });
+      const soleP = { value: new T.Vector3() }, centro = { value: g.position }; soli.push({ g, u: soleP });
       const tp = o.tempesta ? new T.Vector4(o.tempesta[1], o.tempesta[2], o.tempesta[3], 0).normalize().setW(o.tempesta[4]) : new T.Vector4(0, 0, 1, 0);
       const mat = new T.ShaderMaterial({
         uniforms: {
-          rum: { value: RUM.tex }, t: tempoP, sole: soleP, tinta: tintaP,
+          rum: { value: RUM.tex }, t: tempoP, sole: soleP, tinta: tintaP, centro,
           c0: { value: col3(o.col[0]) }, c1: { value: col3(o.col[1]) }, c2: { value: col3(o.col[2]) }, c3: { value: col3(o.col[3]) },
           cT: { value: col3(o.tempesta ? o.tempesta[0] : '#000000') }, cA: { value: col3(o.atmo || '#000000') },
           fa: { value: new T.Vector4(o.fasce, o.mosso, o.seme, o.atmo ? (o.forza || 1) : 0) }, tp: { value: tp },
@@ -10319,7 +10340,7 @@ window.CONFIG = {
       if (o.atmo && o.tipo !== 'roccia') {
         const ks = 1.17;
         guscio = new T.Mesh(new T.SphereGeometry(o.r * ks, 32, 16), new T.ShaderMaterial({
-          uniforms: { sole: soleP, cA: { value: col3(o.atmo) }, ks: { value: ks }, forza: { value: (o.forza || 1) * 0.62 } },
+          uniforms: { sole: soleP, centro, cA: { value: col3(o.atmo) }, ks: { value: ks }, forza: { value: (o.forza || 1) * 0.62 } },
           vertexShader: VS_PIANETA, fragmentShader: FS_GUSCIO, transparent: true, blending: T.AdditiveBlending, depthWrite: false, fog: false
         }));
         guscio.castShadow = guscio.receiveShadow = false; guscio.renderOrder = 1; g.add(guscio);
@@ -10329,12 +10350,12 @@ window.CONFIG = {
       if (o.anelli) {
         const q = o.anelli, ge = new T.RingGeometry(o.r * q.da, o.r * q.a, 128, 1); ge.rotateX(-PI / 2);
         anelli = new T.Mesh(ge, new T.ShaderMaterial({
-          uniforms: { rum: { value: RUM.tex }, sole: soleP, tinta: tintaP, c0: { value: col3(q.col[0]) }, c1: { value: col3(q.col[1]) }, c2: { value: col3(q.col[2]) }, an: { value: new T.Vector3(o.r * q.da, o.r * q.a, o.r) } },
+          uniforms: { rum: { value: RUM.tex }, sole: soleP, tinta: tintaP, centro, c0: { value: col3(q.col[0]) }, c1: { value: col3(q.col[1]) }, c2: { value: col3(q.col[2]) }, an: { value: new T.Vector3(o.r * q.da, o.r * q.a, o.r) } },
           vertexShader: VS_ANELLI, fragmentShader: FS_ANELLI, transparent: true, side: T.DoubleSide, depthWrite: false, fog: false
         }));
         anelli.castShadow = anelli.receiveShadow = false; anelli.renderOrder = 2; g.add(anelli);
       }
-      pianeti.push([p, o.vel]); B.Cosmo.pianeti.push({ gruppo: g, sfera: p, guscio, anelli, r: o.r });
+      pianeti.push([p, o.vel]); B.Cosmo.pianeti.push({ gruppo: g, sfera: p, guscio, anelli, r: o.r, lune: [] });
       return g;
     }
     // una luna che gira attorno al suo pianeta (non e' figlia del pianeta: non ruota con lui).
@@ -10342,39 +10363,40 @@ window.CONFIG = {
     function luna(p, r, dist, vel, col, incl, nome, seme) {
       const mat = new T.ShaderMaterial({
         uniforms: {
-          rum: { value: RUM.tex }, t: tempoP, sole: p.userData.sole, tinta: tintaP,
+          rum: { value: RUM.tex }, t: tempoP, sole: p.userData.sole, tinta: tintaP, centro: { value: p.position },
           c0: { value: col3(col[0]) }, c1: { value: col3(col[1]) }, c2: { value: col3(col[2]) }, c3: { value: col3(col[3]) }, cT: { value: col3('#000000') }, cA: { value: col3('#000000') },
           fa: { value: new T.Vector4(1.9, 0.85, seme, 0) }, tp: { value: new T.Vector4(0, 0, 1, 0) }, an: { value: new T.Vector2(0, 0) }
         },
         vertexShader: VS_PIANETA, fragmentShader: FS_ROCCIA, fog: false
       });
       const m = new T.Mesh(new T.SphereGeometry(r, 32, 16), mat); m.castShadow = m.receiveShadow = false; m.userData.vivo = true; nomina(m, nome); scene.add(m);
-      lune.push({ m, p, dist, vel, incl, f: lune.length * 2.1 });
+      m.frustumCulled = false;   // con la camera del gioco si disegna piu' vicina al pianeta di dove sta davvero
+      lune.push({ m, p, dist, vel, incl, f: lune.length * 2.1 }); B.Cosmo.pianeti.find(q => q.gruppo === p).lune.push(m);
     }
     // il gigante a strisce, a nord-ovest
-    const giga = nomina(pianeta(CX - 80, -14, CZ - 120, {
-      r: 24, tipo: 'gas', col: ['#edb974', '#b4522b', '#f6dfae', '#74331f'], tempesta: ['#c2331c', 0.72, -0.34, 0.6, 0.2], atmo: '#ffb46e',
+    const giga = nomina(pianeta(CX - 84, -3, CZ - 128, {
+      r: 10, tipo: 'gas', col: ['#edb974', '#b4522b', '#f6dfae', '#74331f'], tempesta: ['#c2331c', 0.72, -0.34, 0.6, 0.2], atmo: '#ffb46e',
       fasce: 6.5, mosso: 1, seme: 3.7, vel: 0.05, incl: [0.12, 0.25], seg: 96
     }), 'Il Gigante a strisce');
-    luna(giga, 2.1, 34, 0.11, ['#d9c9ae', '#a58b72', '#75604f', '#f4ead8'], 0.3, 'Una luna del Gigante', 2.4);       // sabbia
-    luna(giga, 1.3, 42, -0.07, ['#a9c4dc', '#6b8fb4', '#4a6a92', '#e6f3ff'], -0.5, 'Una luna del Gigante', 8.1);     // ghiaccio
+    luna(giga, 0.9, 15, 0.11, ['#d9c9ae', '#a58b72', '#75604f', '#f4ead8'], 0.3, 'Una luna del Gigante', 2.4);       // sabbia
+    luna(giga, 0.6, 19.5, -0.07, ['#a9c4dc', '#6b8fb4', '#4a6a92', '#e6f3ff'], -0.5, 'Una luna del Gigante', 8.1);     // ghiaccio
     // quello con gli anelli, a est
-    nomina(pianeta(CX + 112, -12, CZ - 40, {
-      r: 13, tipo: 'gas', col: ['#3d8fd6', '#1c4c9c', '#93dcf2', '#15357a'], atmo: '#7cc9ff',
+    nomina(pianeta(CX + 124, 0, CZ - 44, {
+      r: 6, tipo: 'gas', col: ['#3d8fd6', '#1c4c9c', '#93dcf2', '#15357a'], atmo: '#7cc9ff',
       fasce: 4.5, mosso: 0.75, seme: 11.2, vel: 0.08, incl: [0.22, 0.4],
       anelli: { da: 1.28, a: 2.3, col: ['#f6e6c2', '#d2ac7c', '#b99cb4'] }
     }), 'Il pianeta con gli anelli');
     // la luna piena di crateri, a sud-ovest
-    nomina(pianeta(CX - 108, -20, CZ + 70, {
-      r: 8, tipo: 'roccia', col: ['#d2cee4', '#8581ac', '#5d5884', '#f6f4ff'], atmo: '#b9c4ff', forza: 0.22,
+    nomina(pianeta(CX - 112, 2, CZ + 74, {
+      r: 4, tipo: 'roccia', col: ['#d2cee4', '#8581ac', '#5d5884', '#f6f4ff'], atmo: '#b9c4ff', forza: 0.22,
       fasce: 1.5, mosso: 1, seme: 5.3, vel: 0.03, incl: [0.2, -0.1]
     }), 'La Luna del Borgo');
     // un piccolo pianeta rosa, lontano a sud-est, con la sua lunetta
-    const rosa = nomina(pianeta(CX + 95, -40, CZ + 105, {
-      r: 10, tipo: 'gas', col: ['#ec6aa4', '#a52c78', '#ffb9d6', '#6a2a86'], tempesta: ['#fff1f7', -0.5, 0.42, 0.75, 0.16], atmo: '#ff8ccb',
+    const rosa = nomina(pianeta(CX + 98, -4, CZ + 110, {
+      r: 4.6, tipo: 'gas', col: ['#ec6aa4', '#a52c78', '#ffb9d6', '#6a2a86'], tempesta: ['#fff1f7', -0.5, 0.42, 0.75, 0.16], atmo: '#ff8ccb',
       fasce: 5, mosso: 1.5, seme: 21.9, vel: 0.06, incl: [-0.15, 0.3]
     }), 'Il pianetino rosa');
-    luna(rosa, 1.5, 17, 0.16, ['#e6d6f0', '#b095c8', '#806a9e', '#fbf4ff'], 0.45, 'La lunetta del pianetino rosa', 14.6);
+    luna(rosa, 0.62, 8.2, 0.16, ['#e6d6f0', '#b095c8', '#806a9e', '#fbf4ff'], 0.45, 'La lunetta del pianetino rosa', 14.6);
     B.Cosmo.atmosfera('giorno');
     anim.push((t, dt) => {
       tempoP.value = t % 3600;
