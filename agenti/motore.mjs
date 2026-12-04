@@ -308,7 +308,11 @@ export function normalizzaAzione(a, regole = REGOLE) {
   if (tipo === 'lavora') {
     const n = String(a.nome || a.luogo || a.testo || '').toLowerCase();
     if (/smett|basta|fine|stop/.test(n)) return { tipo, smetti: true };
-    const neg = negozioDi(n); if (!neg) return { errore: 'lavora: negozio sconosciuto (puoi lavorare a ' + NEGOZI.map(q => q.nome).join(', ') + ')' };
+    const neg = negozioDi(n);
+    // "lavora spazzino" / "lavora giardiniere": e' un mestiere, non un bancone. Prima veniva rifiutato ("negozio sconosciuto"); ora diventa un turno
+    const mest = !neg && regole.vita && (cercaMestiere(a.nome) || cercaMestiere(a.luogo));
+    if (mest) return normalizzaAzioneVita(Object.assign({}, a, { tipo: 'turno', nome: mest }));
+    if (!neg) return { errore: 'lavora: negozio sconosciuto (puoi lavorare a ' + NEGOZI.map(q => q.nome).join(', ') + '; per un mestiere come spazzino o fornaio usa "turno")' };
     return { tipo, negozio: neg.id, minuti: Math.round(lim(num(a.minuti, RN.turnoMin), 15, RN.turnoMaxMin)) };
   }
   if (tipo === 'vendi') {

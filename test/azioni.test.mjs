@@ -3,7 +3,7 @@
 // Nato dal 22/11/2026: Teo ha provato 114 volte a dare la cioccolata ad Ada (il gioco non poteva farlo).
 //   node test/azioni.test.mjs
 import assert from 'node:assert/strict';
-import { nuovoStato, passo, esitoFallito, firmaAzione, FRENO } from '../agenti/motore.mjs';
+import { nuovoStato, passo, esitoFallito, firmaAzione, FRENO, normalizzaAzione, REGOLE } from '../agenti/motore.mjs';
 import { assicuraVita } from '../agenti/vita/aggancio.mjs';
 import { nuovaCosa } from '../agenti/vita/mondo.mjs';
 
@@ -75,6 +75,13 @@ for (const tipo of ['lascia', 'vendi_al_mercatino', 'butta']) {
 // ---- LAVORO ----
 { const r = await prova([{ tipo: 'lavora', nome: 'Caffetteria', minuti: 30 }]); riuscita(r, 'lavora', /sei al bancone/); }
 { const r = await prova([{ tipo: 'turno', nome: 'barista', x: 1 }]); riuscita(r, 'turno', /iniziato/); }
+// "lavora" con un mestiere (Teo il 4/12: lavora spazzino, rifiutato 3 volte e bloccato dal freno): diventa un turno da dipendente
+{ const r = await prova([{ tipo: 'lavora', nome: 'giardiniere', luogo: 'Aiuole della piazza' }], { passi: 40 });
+  ok(!r.esiti.some(e => /negozio sconosciuto/.test(e)), 'lavora giardiniere non e\' piu\' un negozio sconosciuto: ' + r.esiti.join(' | '));
+  riuscita(r, 'turno', /iniziato/); ok(r.s.vita.corpi.teo.lavoro && r.s.vita.corpi.teo.lavoro.tipo === 'lavora', 'Teo sta facendo il turno'); }
+{ const v = normalizzaAzione({ tipo: 'lavora', nome: 'spazzino', luogo: 'Fontana' }, { ...REGOLE, vita: true });
+  ok(v.tipo === 'turno' && v.vita && v.nome === 'spazzino', 'lavora spazzino -> turno da spazzino: ' + JSON.stringify(v)); }
+{ const v = normalizzaAzione({ tipo: 'lavora', nome: 'Forno' }, { ...REGOLE, vita: true }); ok(v.tipo === 'lavora' && v.negozio, 'lavora Forno resta il bancone del Forno'); }
 
 // ---- TERRENI E BANCA (Teo ha 150 Starlight: troppo pochi) ----
 { const r = await prova([{ tipo: 'terreno', nome: 'lotto1' }]); rifiutata(r.di ? { di: t => r.di(t).filter(e => !/in cammino/.test(e)) } : r, 'terreno', /Costa .* Starlight/); }
