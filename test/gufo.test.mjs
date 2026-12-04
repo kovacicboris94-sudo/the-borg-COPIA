@@ -59,6 +59,14 @@ ok(r.ok && !r.sveglio && !sveglio(s5, T) && s5.gufo.errori === 1, 'errore 3036: 
 const s6 = nuovoStato(T);
 r = await giocatoreGufo(s6, 'Mara', { chiave: 'k', azione: 'chiedi', testo: 'ciao' }, T, async () => { throw new Error('rete'); }, MOD);
 ok(r.ok && !r.sveglio && sveglio(s6, T), 'errore di rete: il gufo resta sveglio');
+ok(!/dorme|energie/.test(r.risposta) && /nuvole/.test(r.risposta), 'errore di rete: non dice di aver finito le energie');
+ok(/dorme|energie/.test((await giocatoreGufo(nuovoStato(T), 'Mara', { chiave: 'k', azione: 'chiedi', testo: 'ciao' }, T, finiti, MOD)).risposta), 'neuroni finiti davvero: dice che dorme');
+// risposta tagliata o non in JSON (Gemma che ragiona troppo): non dice che dorme e lo scrive nel diario
+const sT = nuovoStato(T);
+r = await giocatoreGufo(sT, 'Mara', { chiave: 'k', azione: 'chiedi', testo: 'ciao come stai' }, T, async () => ({ testo: 'Allora, devo pensare a cosa rispondere {"tipo":"chiacch', usage: { prompt_tokens: 600, completion_tokens: 900 } }), MOD);
+ok(r.ok && !/dorme|energie/.test(r.risposta) && sveglio(sT, T) && vistaPubblica(sT, T).gufo.energia > 90, 'risposta tagliata: energia quasi piena e niente "dorme"');
+ok(sT.gufo.diario.some(x => /non leggibile/.test(x.s)), 'il diario dei moderatori dice che la risposta non era leggibile');
+ok(REGOLE_GUFO.maxUscita >= 900, 'spazio per la risposta anche se Gemma ragiona');
 
 // 6) la ronda: rilegge cosa dicono i giocatori agli abitanti e toglie gli insulti
 const s7 = nuovoStato(T);
