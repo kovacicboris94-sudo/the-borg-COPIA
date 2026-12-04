@@ -1,83 +1,524 @@
 /* =====================================================================
    THE BORG 3D - CORSA IN BARCA: il paesaggio intorno al canale
-   Rive (sabbia, erba, colline), montagne lontane, alberi, sassi, case.
+   Rive con l'erba vera (ciuffi, canne, fiori, cespugli), alberi a piu' masse
+   che si muovono piano col vento, sassi, case, montagne.
    Ogni mappa ha il suo tema (P.tema: lago, fiume, mare, gola), vedi TEMI.
-   B.BarcaPaesaggio.costruisci(g, P, { Z0, Z1, seme, anim }) aggiunge tutto al gruppo g.
+   B.BarcaPaesaggio.costruisci(g, P, { Z0, Z1, seme, anim, cam }) aggiunge tutto al gruppo g.
+
+   Come e' fatto per andare bene sul telefono:
+   - il percorso e' tagliato in PEZZI lunghi 120 m: si disegnano solo quelli davanti alla camera;
+   - da lontano gli alberi belli diventano la loro versione leggera (LONTANI), erba e fiori si spengono;
+   - in ogni pezzo la terra e' una geometria sola, le cose ferme (sassi, case, monti) un'altra,
+     e ogni tipo di pianta e' un InstancedMesh (un disegno solo per tutte);
+   - niente ombre, materiali semplici (Lambert), colori nei vertici.
+   Niente di solido entra nel canale: tutto sta a |x - P.cx(z)| >= P.mezza - 0.3.
    ===================================================================== */
 (function () {
   'use strict';
-  const B = window.B3, T = B.T, M = B.M, mesh = B.mesh;
-  const PI = Math.PI;
+  const B = window.B3, T = B.T;
+  const PI = Math.PI, TAU = PI * 2;
   const R = () => B.BarcaRegole;
-  const _m = new T.Matrix4(), _q = new T.Quaternion(), _e = new T.Euler(), _s = new T.Vector3(), _p = new T.Vector3();
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, t) => a + (b - a) * t;
+  const liscio = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+  const _m = new T.Matrix4(), _m2 = new T.Matrix4(), _q = new T.Quaternion(), _e = new T.Euler(), _s = new T.Vector3(), _p = new T.Vector3();
+  const _v = new T.Vector3(), _n = new T.Vector3(), _a = new T.Vector3(), _b = new T.Vector3(), _nm = new T.Matrix3(), _c = new T.Color(), _c2 = new T.Color();
+  const C = h => new T.Color(h);
+  const PEZZO = 120, PASSO = 4;
 
-  // quello che cambia da una mappa all'altra
-  const TEMI = {
-    lago:  { alberi: 0.65, pini: 0.45, case: 16, montagne: 0x8196c4, neve: true },
-    fiume: { alberi: 0.9,  pini: 0.6,  case: 6,  montagne: 0x6f8aa8, neve: false },
-    mare:  { alberi: 0.25, pini: 0.1,  case: 10, montagne: 0x9aaec8, neve: false },
-    gola:  { alberi: 0.3,  pini: 0.8,  case: 0,  montagne: 0x8a7a6a, neve: true }
-  };
+  // rumore morbido e ripetibile (0..1): serve per colline, macchie di colore, boschetti
+  function rumore(seme) {
+    const k = (seme % 9973) * 0.731;
+    const h = (i, j) => { const n = Math.sin(i * 127.1 + j * 311.7 + k) * 43758.5453; return n - Math.floor(n); };
+    return (x, y) => {
+      const i = Math.floor(x), j = Math.floor(y), fx = x - i, fy = y - j, u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy);
+      return lerp(lerp(h(i, j), h(i + 1, j), u), lerp(h(i, j + 1), h(i + 1, j + 1), u), v);
+    };
+  }
+  const sparso = (x, y, z) => { const n = Math.sin(x * 12.9898 + y * 78.233 + z * 37.719) * 43758.5453; return n - Math.floor(n); };
 
-  function costruisci(gr, P, o) {
-    const { Z0, Z1, seme } = o, g = gr, L = P.L, MZ = P.mezza, TM = TEMI[P.tema] || TEMI.lago;
-    /* ---- rive: due strisce di terra che seguono il canale (sabbia, erba, colline) ---- */
-    const OFF = [-MZ, -7, -2.5, 0.4, 2, 5, 10, 18, 30, 52, 85], ALT = [-4.2, -3.2, -1.0, -0.12, 0.35, 0.8, 1.6, 3.2, 6, 11, 19];   // dal fondo in mezzo al canale fino alle colline
-    const colRiva = (k, s) => { const c = new T.Color(k === 0 ? '#8f8a6a' : k <= 3 ? '#c9b48a' : k === 4 ? '#a9b468' : k < 7 ? '#6fae57' : k < 9 ? '#5f9e4f' : '#7d9a62'); c.offsetHSL(0, 0, (s - 0.5) * 0.05); return c; };
-    [-1, 1].forEach(sg => {
-      const passi = Math.round((Z1 - Z0) / 4), nv = OFF.length, v = [], col = [], idx = [];
-      let sem = R().caso(seme * 7 + (sg > 0 ? 3 : 5));
-      for (let j = 0; j <= passi; j++) {
-        const z = Z0 + j * 4, c = P.cx(z);
-        for (let k = 0; k < nv; k++) {
-          const ru = sem(), y = ALT[k] + (k >= 6 ? (ru - 0.5) * ALT[k] * 0.5 + Math.sin(z * 0.03 + k + sg) * (k - 2) * 0.4 : 0);
-          v.push(c + sg * (MZ + OFF[k] + (k >= 5 ? (ru - 0.5) * 2 : 0)), y, z); const cc = colRiva(k, ru); col.push(cc.r, cc.g, cc.b);
+  /* =====================================================================
+     MUCCHIO: tante forme unite in una geometria sola (posizioni, normali, colori)
+     v2 = [tinta, piega]: tinta 1 = prende il colore della pianta (foglie), 0 = no (tronco);
+     piega = quanto il vertice si sposta col vento.
+     ===================================================================== */
+  function mucchio() { return { p: [], n: [], c: [], v2: [], i: [], nv: 0 }; }
+  function punto(mu, x, y, z, nx, ny, nz, col, tinta, piega) {
+    mu.p.push(x, y, z); mu.n.push(nx, ny, nz); mu.c.push(col.r, col.g, col.b); mu.v2.push(tinta || 0, piega || 0); return mu.nv++;
+  }
+  // triangolo girato in modo che guardi lontano dal punto (ox, oy, oz)
+  function triFuori(mu, a, b, c, ox, oy, oz) {
+    const p = mu.p; _a.set(p[b * 3] - p[a * 3], p[b * 3 + 1] - p[a * 3 + 1], p[b * 3 + 2] - p[a * 3 + 2]); _b.set(p[c * 3] - p[a * 3], p[c * 3 + 1] - p[a * 3 + 1], p[c * 3 + 2] - p[a * 3 + 2]);
+    _a.cross(_b);
+    if (_a.x * (p[a * 3] - ox) + _a.y * (p[a * 3 + 1] - oy) + _a.z * (p[a * 3 + 2] - oz) >= 0) mu.i.push(a, b, c); else mu.i.push(a, c, b);
+  }
+  // una geometria di three.js dentro il mucchio, spostata con la matrice m4. col: colore fisso o funzione (x, y, z, ny, out) sui punti prima dello spostamento
+  function metti(mu, geo, m4, col) {
+    const pa = geo.attributes.position, na = geo.attributes.normal, ix = geo.index, base = mu.nv, fn = typeof col === 'function';
+    _nm.getNormalMatrix(m4);
+    for (let i = 0; i < pa.count; i++) {
+      _v.fromBufferAttribute(pa, i); _n.fromBufferAttribute(na, i);
+      if (fn) col(_v.x, _v.y, _v.z, _n.y, _c); else _c.copy(col);
+      _v.applyMatrix4(m4); _n.applyMatrix3(_nm).normalize();
+      punto(mu, _v.x, _v.y, _v.z, _n.x, _n.y, _n.z, _c, 0, 0);
+    }
+    if (ix) for (let i = 0; i < ix.count; i++) mu.i.push(base + ix.getX(i)); else for (let i = 0; i < pa.count; i++) mu.i.push(base + i);
+  }
+  function chiudi(mu, conV2) {
+    const g = new T.BufferGeometry();
+    g.setAttribute('position', new T.Float32BufferAttribute(mu.p, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(mu.n, 3)); g.setAttribute('color', new T.Float32BufferAttribute(mu.c, 3));
+    if (conV2) g.setAttribute('v2', new T.Float32BufferAttribute(mu.v2, 2));
+    g.setIndex(mu.i); return g;
+  }
+  const mat4 = (x, y, z, rx, ry, rz, sx, sy, sz) => new T.Matrix4().compose(new T.Vector3(x, y, z), new T.Quaternion().setFromEuler(new T.Euler(rx || 0, ry || 0, rz || 0)), new T.Vector3(sx == null ? 1 : sx, sy == null ? (sx == null ? 1 : sx) : sy, sz == null ? (sx == null ? 1 : sx) : sz));
+
+  /* ---------- i pezzi con cui si fanno le piante ---------- */
+  const _ico = {};
+  const ico = d => _ico[d] || (_ico[d] = new T.IcosahedronGeometry(1, d));
+  // massa di foglie: una palla un po' storta, scura sotto e chiara sopra. cn = centro di tutta la chioma (le masse si fondono in una)
+  function massa(mu, cx, cy, cz, rx, ry, rz, det, c0, c1, o) {
+    o = o || {};
+    const pa = ico(det).attributes.position, cn = o.cn || [cx, cy, cz], gr = o.grinza == null ? 0.22 : o.grinza, tinta = o.tinta == null ? 1 : o.tinta, kp = o.piega == null ? 0.004 : o.piega;
+    for (let i = 0; i < pa.count; i++) {
+      const dx = pa.getX(i), dy = pa.getY(i), dz = pa.getZ(i), r = 1 + (sparso(dx + cx, dy + cy, dz + cz) - 0.5) * gr;
+      const x = cx + dx * r * rx, y = cy + dy * r * ry, z = cz + dz * r * rz;
+      _n.set(x - cn[0], y - cn[1], z - cn[2]).normalize().multiplyScalar(0.55).add(_a.set(dx, dy, dz).multiplyScalar(0.45)).normalize();
+      const su = _n.y; _n.y += 0.75; _n.normalize();   // le foglie guardano un po' in su: prendono luce anche in controsole
+      _c.copy(c0).lerp(c1, liscio(-0.55, 0.85, su + (sparso(dz, dx, dy) - 0.5) * 0.3));
+      mu.i.push(punto(mu, x, y, z, _n.x, _n.y, _n.z, _c, tinta, y * y * kp));
+    }
+  }
+  // tronco o ramo: un tubo che segue i punti [x, y, z, raggio]
+  function tubo(mu, punti, seg, c0, c1, tinta, kp) {
+    const righe = [];
+    punti.forEach((pt, j) => {
+      const riga = []; _c.copy(c0).lerp(c1, j / (punti.length - 1));
+      for (let i = 0; i < seg; i++) { const a = i / seg * TAU, cs = Math.cos(a), sn = Math.sin(a); riga.push(punto(mu, pt[0] + cs * pt[3], pt[1], pt[2] + sn * pt[3], cs, 0.15, sn, _c, tinta || 0, Math.max(0, pt[1]) * Math.max(0, pt[1]) * (kp == null ? 0.004 : kp))); }
+      righe.push(riga);
+    });
+    for (let j = 0; j < punti.length - 1; j++) for (let i = 0; i < seg; i++) {
+      const a = righe[j][i], b = righe[j][(i + 1) % seg], c = righe[j + 1][i], d = righe[j + 1][(i + 1) % seg], pt = punti[j];
+      triFuori(mu, a, b, c, pt[0], pt[1], pt[2]); triFuori(mu, b, d, c, pt[0], pt[1], pt[2]);
+    }
+  }
+  // un giro di rami del pino: una gonna a punte, scura al bordo e chiara in cima, chiusa sotto
+  function gonna(mu, y0, h, r, seg, c0, c1, giro) {
+    const cima = punto(mu, 0, y0 + h, 0, 0, 1, 0, c1, 1, (y0 + h) * (y0 + h) * 0.004), bordo = [];
+    for (let i = 0; i < seg; i++) {
+      const a = i / seg * TAU + giro, rr = r * (i % 2 ? 1 : 0.74), yy = y0 - (i % 2 ? h * 0.1 : 0), cs = Math.cos(a), sn = Math.sin(a);
+      _c.copy(c0).lerp(c1, i % 2 ? 0.12 : 0.38);
+      bordo.push(punto(mu, cs * rr, yy, sn * rr, cs * 0.55, 0.83, sn * 0.55, _c, 1, yy * yy * 0.004));
+    }
+    _c.copy(c0).multiplyScalar(0.62);
+    const sotto = punto(mu, 0, y0 + h * 0.3, 0, 0, -1, 0, _c, 1, y0 * y0 * 0.004);
+    for (let i = 0; i < seg; i++) { const a = bordo[i], b = bordo[(i + 1) % seg]; triFuori(mu, cima, a, b, 0, y0 + h * 0.2, 0); triFuori(mu, sotto, a, b, 0, y0 + h, 0); }
+  }
+  // un filo d'erba o una foglia lunga: parte da (x, z), sale di h e si piega in fuori verso (dx, dz).
+  // Due triangoli e una faccia sola, girata in fuori: da ogni lato si vedono i fili davanti del ciuffo
+  function filo(mu, x, y, z, dx, dz, h, larg, fuori, c0, c1, tinta, kp) {
+    const px = -dz, pz = dx, nx = dx * 0.35, nz = dz * 0.35, k = kp == null ? 0.22 : kp;
+    _c.copy(c0).lerp(c1, 0.55);
+    const a = punto(mu, x - px * larg, y, z - pz * larg, nx, 0.9, nz, c0, tinta, 0), b = punto(mu, x + px * larg, y, z + pz * larg, nx, 0.9, nz, c0, tinta, 0);
+    const my = y + h * 0.6, m = punto(mu, x + dx * fuori * 0.35 + px * larg * 0.8, my, z + dz * fuori * 0.35 + pz * larg * 0.8, nx, 0.9, nz, _c, tinta, my * my * k);
+    const e = punto(mu, x + dx * fuori, y + h, z + dz * fuori, nx, 0.9, nz, c1, tinta, (y + h) * (y + h) * k);
+    const ox = x - dx * 9, oz = z - dz * 9;
+    triFuori(mu, a, b, m, ox, y + h * 0.5, oz); triFuori(mu, a, m, e, ox, y + h * 0.5, oz);
+  }
+
+  /* =====================================================================
+     LE PIANTE (una geometria per tipo, usata tante volte)
+     ===================================================================== */
+  const FOGLIA_GIU = C('#a3b3b3'), FOGLIA_SU = C('#fffbe0');   // grigi: il verde lo da' il colore di ogni pianta
+  const LEGNO0 = C('#4f3626'), LEGNO1 = C('#8a6444');
+  const TIPI = {
+    // pino a quattro giri di rami
+    pino() {
+      const mu = mucchio();
+      tubo(mu, [[0, -0.5, 0, 0.3], [0, 1.4, 0, 0.2], [0, 3, 0, 0.1]], 6, LEGNO0, LEGNO1);
+      [[1.1, 2.4, 2.0], [2.35, 2.2, 1.62], [3.5, 2.0, 1.24], [4.55, 1.9, 0.86]].forEach((s, i) => gonna(mu, s[0], s[1], s[2], 8, FOGLIA_GIU, FOGLIA_SU, i * 0.9));
+      return { geo: chiudi(mu, true), raggio: 2.0 };
+    },
+    // pino lontano: due giri soli
+    pinoL() {
+      const mu = mucchio();
+      tubo(mu, [[0, -0.5, 0, 0.26], [0, 2, 0, 0.14]], 4, LEGNO0, LEGNO1);
+      gonna(mu, 1.1, 3.2, 1.9, 6, FOGLIA_GIU, FOGLIA_SU, 0); gonna(mu, 3.1, 3.2, 1.25, 6, FOGLIA_GIU, FOGLIA_SU, 0.6);
+      return { geo: chiudi(mu, true), raggio: 1.9 };
+    },
+    // albero a foglia larga: tronco un po' storto con due rami, chioma a cinque masse
+    latifoglia() {
+      const mu = mucchio(), cn = [0, 3.9, 0];
+      tubo(mu, [[0, -0.5, 0, 0.4], [0.04, 0.5, 0, 0.26], [-0.08, 1.9, 0.05, 0.2], [0.02, 3.3, 0, 0.12]], 6, LEGNO0, LEGNO1);
+      tubo(mu, [[-0.06, 1.7, 0.04, 0.12], [-0.8, 2.7, 0.3, 0.06]], 3, LEGNO0, LEGNO1); tubo(mu, [[0, 2.0, 0, 0.11], [0.75, 2.9, -0.4, 0.06]], 3, LEGNO0, LEGNO1);
+      massa(mu, 0.1, 4.9, 0, 1.8, 1.7, 1.8, 1, FOGLIA_GIU, FOGLIA_SU, { cn });
+      massa(mu, -1.35, 3.75, 0.5, 1.25, 1.05, 1.25, 0, FOGLIA_GIU, FOGLIA_SU, { cn });
+      massa(mu, 1.25, 3.95, -0.65, 1.3, 1.1, 1.3, 0, FOGLIA_GIU, FOGLIA_SU, { cn });
+      massa(mu, 0.35, 3.55, 1.3, 1.0, 0.85, 1.0, 0, FOGLIA_GIU, FOGLIA_SU, { cn });
+      massa(mu, -0.25, 3.7, -1.35, 1.05, 0.9, 1.05, 0, FOGLIA_GIU, FOGLIA_SU, { cn });
+      return { geo: chiudi(mu, true), raggio: 2.6 };
+    },
+    // albero lontano: una massa sola
+    latifogliaL() {
+      const mu = mucchio();
+      tubo(mu, [[0, -0.5, 0, 0.3], [0, 2.6, 0, 0.14]], 4, LEGNO0, LEGNO1);
+      massa(mu, 0, 4.0, 0, 2.1, 1.75, 2.1, 1, FOGLIA_GIU, FOGLIA_SU, { grinza: 0.3 });
+      return { geo: chiudi(mu, true), raggio: 2.2 };
+    },
+    // cespuglio: tre masse basse
+    cespuglio() {
+      const mu = mucchio(), cn = [0, 0.2, 0];
+      massa(mu, 0, 0.6, 0, 0.95, 0.9, 0.95, 0, FOGLIA_GIU, FOGLIA_SU, { cn, piega: 0.02, grinza: 0.3 });
+      massa(mu, 0.7, 0.4, 0.25, 0.62, 0.6, 0.62, 0, FOGLIA_GIU, FOGLIA_SU, { cn, piega: 0.02 });
+      massa(mu, -0.55, 0.35, -0.4, 0.6, 0.58, 0.6, 0, FOGLIA_GIU, FOGLIA_SU, { cn, piega: 0.02 });
+      return { geo: chiudi(mu, true), raggio: 1.3 };
+    },
+    // ciuffo d'erba: otto fili che si aprono a ventaglio
+    ciuffo() {
+      const mu = mucchio(), c0 = C('#9aa894'), c1 = C('#ffffe6');
+      for (let i = 0; i < 8; i++) { const a = i / 8 * TAU + (i % 2) * 0.3, h = 0.5 + sparso(i, 1, 2) * 0.5; filo(mu, Math.cos(a) * 0.06, 0, Math.sin(a) * 0.06, Math.cos(a), Math.sin(a), i % 4 === 0 ? 0.95 : h, 0.085, i % 4 === 0 ? 0.1 : 0.22 + sparso(i, 3, 1) * 0.3, c0, c1, 1); }
+      return { geo: chiudi(mu, true), raggio: 0.5 };
+    },
+    // canne e tife sulla riva: foglie lunghe, steli dritti e le "pannocchie" marroni
+    canne() {
+      const mu = mucchio(), v0 = C('#6f9a44'), v1 = C('#c9dc7a'), m0 = C('#6a4426'), m1 = C('#8f5c32');
+      for (let i = 0; i < 6; i++) {
+        const a = i / 6 * TAU + 0.3, x = Math.cos(a) * 0.14, z = Math.sin(a) * 0.14, h = 1.4 + sparso(i, 5, 2) * 0.9, dx = Math.cos(a), dz = Math.sin(a);
+        filo(mu, x, -0.3, z, dx, dz, h + 0.3, 0.055, 0.15 + (i % 2) * 0.5, v0, v1, 0, 0.03);
+        if (i % 2 === 0) {   // lo stelo dritto con la pannocchia
+          const hh = h * 1.05, ox = x * 2.4, oz = z * 2.4;
+          tubo(mu, [[ox, -0.3, oz, 0.035], [ox, hh - 0.3, oz, 0.028]], 3, v0, v1, 0, 0.03);
+          tubo(mu, [[ox, hh - 0.3, oz, 0.085], [ox, hh + 0.14, oz, 0.085], [ox, hh + 0.42, oz, 0.012]], 3, m0, m1, 0, 0.03);
         }
       }
-      for (let j = 0; j < passi; j++) for (let k = 0; k < nv - 1; k++) {
+      return { geo: chiudi(mu, true), raggio: 0.6 };
+    },
+    // fiori: quattro steli con la testa colorata (il colore lo sceglie ogni macchia di fiori)
+    fiori() {
+      const mu = mucchio(), v0 = C('#4f7a3a'), v1 = C('#7fae4a'), bianco = C('#ffffff'), cuore = C('#ffd84a');
+      for (let i = 0; i < 4; i++) {
+        const a = i * 1.9, r = 0.1 + i * 0.12, x = Math.cos(a) * r, z = Math.sin(a) * r, h = 0.3 + sparso(i, 7, 3) * 0.22, k = h * h * 0.25;
+        const s0 = punto(mu, x - 0.02, 0, z, 0, 1, 0, v0, 0, 0), s1 = punto(mu, x + 0.02, 0, z, 0, 1, 0, v0, 0, 0), s2 = punto(mu, x, h, z, 0, 1, 0, v1, 0, k); mu.i.push(s0, s1, s2, s0, s2, s1);
+        const cc = punto(mu, x, h + 0.05, z, 0, 1, 0, cuore, 0, k), pet = [];
+        for (let q = 0; q < 5; q++) { const b = q / 5 * TAU; pet.push(punto(mu, x + Math.cos(b) * 0.14, h, z + Math.sin(b) * 0.14, Math.cos(b) * 0.3, 0.95, Math.sin(b) * 0.3, bianco, 1, k)); }
+        for (let q = 0; q < 5; q++) triFuori(mu, cc, pet[q], pet[(q + 1) % 5], x, -5, z);
+      }
+      return { geo: chiudi(mu, true), raggio: 0.5 };
+    }
+  };
+  const LONTANI = { pino: 'pinoL', latifoglia: 'latifogliaL' };   // la versione leggera, da lontano
+  const PICCOLE = { ciuffo: 1, canne: 1, fiori: 1, cespuglio: 1, felce: 1, agave: 1 };
+  const _tipi = {};
+  const tipo = n => _tipi[n] || (_tipi[n] = TIPI[n]());
+
+  /* ---------- materiali (fatti una volta sola) ---------- */
+  const uVento = { value: 0 };
+  let _mat = null;
+  function materiali() {
+    if (_mat) return _mat;
+    // piante: il colore di ogni pianta tinge solo le foglie, e il vento le piega (di piu' in alto)
+    const veg = () => {
+      const m = new T.MeshLambertMaterial({ vertexColors: true });
+      m.onBeforeCompile = sh => {
+        sh.uniforms.uVento = uVento;
+        sh.vertexShader = 'attribute vec2 v2;\nuniform float uVento;\n' + sh.vertexShader
+          .replace('#include <color_vertex>', 'vColor = color;\n#ifdef USE_INSTANCING_COLOR\n\tvColor.xyz *= mix( vec3( 1.0 ), instanceColor.xyz, v2.x );\n#endif')
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef USE_INSTANCING\n\tfloat fV = uVento + instanceMatrix[3].x * 0.23 + instanceMatrix[3].z * 0.17;\n\ttransformed.x += sin( fV ) * v2.y; transformed.z += cos( fV * 0.83 ) * v2.y * 0.7;\n#endif');
+      };
+      return m;
+    };
+    _mat = { veg: veg(), solidi: new T.MeshLambertMaterial({ vertexColors: true, flatShading: true }), terra: {} };
+    return _mat;
+  }
+  // la grana della terra: macchie morbide, puntini e trattini (va bene su erba, sabbia e roccia: il colore lo danno i vertici)
+  function matTerra(tipoT) {
+    const mt = materiali();
+    if (mt.terra[tipoT]) return mt.terra[tipoT];
+    const N = 256, [cv, x] = B.tela(N, N);
+    let s = 77; const r = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
+    const giro = fn => { for (let ox = -N; ox <= N; ox += N) for (let oy = -N; oy <= N; oy += N) fn(ox, oy); };   // disegna anche oltre i bordi: la texture si ripete senza righe
+    x.fillStyle = '#e4e4e4'; x.fillRect(0, 0, N, N);
+    for (let i = 0; i < 70; i++) { const px = r() * N, py = r() * N, rr = 14 + r() * 30, ch = r() < 0.5; giro((ox, oy) => { const g = x.createRadialGradient(px + ox, py + oy, 0, px + ox, py + oy, rr); g.addColorStop(0, ch ? 'rgba(255,255,255,.34)' : 'rgba(140,140,140,.3)'); g.addColorStop(1, 'rgba(200,200,200,0)'); x.fillStyle = g; x.fillRect(px + ox - rr, py + oy - rr, rr * 2, rr * 2); }); }
+    for (let i = 0; i < 2200; i++) {
+      const px = r() * N, py = r() * N, a = r() * TAU, l = 2 + r() * 5, ch = r() < 0.55;
+      x.strokeStyle = ch ? 'rgba(255,255,255,' + (0.3 + r() * 0.4) + ')' : 'rgba(100,100,100,' + (0.22 + r() * 0.3) + ')'; x.lineWidth = 1 + r() * 1.2;
+      giro((ox, oy) => { x.beginPath(); x.moveTo(px + ox, py + oy); x.lineTo(px + ox + Math.cos(a) * l, py + oy + Math.sin(a) * l); x.stroke(); });
+    }
+    const t = B.tex(cv, true);
+    return (mt.terra[tipoT] = new T.MeshLambertMaterial({ vertexColors: true, map: t }));
+  }
+
+  /* =====================================================================
+     I TEMI: quello che cambia da una mappa all'altra
+     off / alt = la riva in sezione: distanza dal bordo del canale e altezza (dal fondo fino alle colline)
+     ===================================================================== */
+  const SABBIA = C('#dccb9c'), FONDO = C('#7c8468');
+  const TEMI = {
+    lago: {
+      off: [-15, -7, -2.5, 0.3, 1.7, 3.6, 7, 12, 20, 32, 52, 85], alt: [-4.2, -3.2, -1.0, -0.12, 0.32, 0.62, 1.1, 2.0, 3.6, 6.5, 11, 19], colline: 6,
+      erba: ['#7dbb58', '#5aa24a', '#a2cf66'], lontano: '#6a9a66', sabbia: '#dccb9c', kSabbia: 4,
+      alberi: { passo: 4, quanti: 0.6, da: 5.5, a: 22, tipi: [['pino', 0.45], ['latifoglia', 0.55]] },
+      bosco: { passo: 5, quanti: 0.75, da: 22, a: 82, soglia: 0.46, tipi: [['pinoL', 0.5], ['latifogliaL', 0.5]] },
+      verdi: { pino: ['#2f7d4c', '#3a8f52', '#2a6e52', '#4a9a4e'], latifoglia: ['#4fa548', '#66b84a', '#3f9550', '#86c24e', '#6fb04a', '#e0a83a', '#d9823a'], cespuglio: ['#6fb555', '#84c45a', '#5aa552', '#9acb5e'] },
+      ciuffi: 1, canne: 0.36, fiori: 1, cespugli: 1, sassi: 120, case: 16, montagne: '#8196c4', neve: true
+    },
+    fiume: {
+      off: [-11, -6, -2.2, 0.3, 1.7, 3.6, 7, 12, 20, 32, 52, 85], alt: [-4.0, -3.0, -1.0, -0.12, 0.32, 0.62, 1.1, 2.0, 3.6, 6.5, 11, 19], colline: 6,
+      erba: ['#6aa650', '#4f9446', '#7fb556'], lontano: '#5a8a5c', sabbia: '#c9b889', kSabbia: 4,
+      alberi: { passo: 3, quanti: 0.8, da: 4.5, a: 24, tipi: [['pino', 0.4], ['latifoglia', 0.6]] },
+      bosco: { passo: 4, quanti: 0.9, da: 24, a: 82, soglia: 0.3, tipi: [['pinoL', 0.5], ['latifogliaL', 0.5]] },
+      verdi: { pino: ['#2a6e48', '#327d4c', '#25624a'], latifoglia: ['#3f9446', '#55a548', '#337f48', '#6fb04a'] },
+      ciuffi: 1.1, canne: 0.5, fiori: 0.5, cespugli: 1.4, sassi: 100, case: 4, montagne: '#6f8aa8', neve: false
+    },
+    mare: {
+      off: [-19, -7, -2.5, 0.3, 1.7, 3.6, 7, 12, 20, 32, 52, 85], alt: [-4.2, -3.2, -1.0, -0.12, 0.32, 0.62, 1.1, 2.0, 3.6, 6.5, 11, 19], colline: 6,
+      erba: ['#a9b36a', '#8fa85a', '#b9bd72'], lontano: '#8f9f6a', sabbia: '#ead9a6', kSabbia: 6,
+      alberi: { passo: 6, quanti: 0.4, da: 9, a: 30, tipi: [['pino', 0.3], ['latifoglia', 0.7]] },
+      bosco: { passo: 7, quanti: 0.6, da: 30, a: 82, soglia: 0.55, tipi: [['pinoL', 0.3], ['latifogliaL', 0.7]] },
+      verdi: { pino: ['#3a7d4c', '#4a8a4e'], latifoglia: ['#7f9a5a', '#8faa62', '#6f8f52'] },
+      ciuffi: 0.5, canne: 0, fiori: 0.4, cespugli: 0.8, sassi: 200, case: 10, montagne: '#9aaec8', neve: false
+    },
+    gola: {
+      off: [-12.5, -6, -2.2, 0.3, 1.7, 3.6, 7, 12, 20, 32, 52, 85], alt: [-4.5, -3.4, -1.0, -0.12, 0.4, 1.2, 3, 6, 10, 15, 21, 30], colline: 5,
+      erba: ['#7f9a62', '#6f8a5a', '#8fa56a'], lontano: '#7a8a6a', sabbia: '#b9ad94', kSabbia: 4,
+      alberi: { passo: 6, quanti: 0.35, da: 6, a: 26, tipi: [['pino', 0.85], ['latifoglia', 0.15]] },
+      bosco: { passo: 7, quanti: 0.6, da: 26, a: 82, soglia: 0.5, tipi: [['pinoL', 0.9], ['latifogliaL', 0.1]] },
+      verdi: { pino: ['#2a6650', '#2f7250', '#245c4c'], latifoglia: ['#5a9a4e', '#6aa552'] },
+      ciuffi: 0.6, canne: 0.1, fiori: 0.2, cespugli: 0.6, sassi: 220, case: 0, montagne: '#8a7a6a', neve: true
+    }
+  };
+
+  /* =====================================================================
+     COSTRUISCI
+     ===================================================================== */
+  function costruisci(gr, P, o) {
+    const { Z0, Z1, seme, anim } = o, L = P.L, MZ = P.mezza, tema = TEMI[P.tema] ? P.tema : 'lago', TM = TEMI[tema];
+    const rnd = R().caso((seme >>> 0) * 31 + 7), nz = rumore(seme >>> 0), mt = materiali();
+    const tra = (a, b) => a + rnd() * (b - a), scegli = l => l[Math.floor(rnd() * l.length) % l.length];
+    const nv = TM.off.length, S = { off: new Float32Array(nv), y: new Float32Array(nv) };
+
+    /* ---- i pezzi del percorso ---- */
+    const nP = Math.ceil((Z1 - Z0) / PEZZO), pezzi = [];
+    for (let i = 0; i < nP; i++) { const g = new T.Group(), gp = new T.Group(), gv = new T.Group(), gl = new T.Group(); g.userData.paesaggio = true; gr.add(g); g.add(gp, gv, gl); pezzi.push({ g, gp, gv, gl, z0: Z0 + i * PEZZO, z1: Z0 + (i + 1) * PEZZO, solidi: mucchio(), piante: {} }); }
+    const pezzo = (z, r) => { const pz = pezzi[clamp(Math.floor((z - Z0) / PEZZO), 0, nP - 1)]; if (r) { pz.z0 = Math.min(pz.z0, z - r); pz.z1 = Math.max(pz.z1, z + r); } return pz; };
+
+    /* ---- la riva in sezione a una certa z: riempie S.off e S.y ---- */
+    const sezione = TM.sezione ? (sg, z) => TM.sezione(ctx, sg, z, S) : (sg, z) => {
+      for (let k = 0; k < nv; k++) {
+        let off = TM.off[k], y = TM.alt[k];
+        if (k >= TM.colline) {   // colline: su e giu' morbidi, diversi sulle due rive
+          const a = nz(z / 58 + sg * 7.3, k * 0.37 + 3), b = nz(z / 19 + 31, k * 1.31 + sg);
+          y = y * (0.5 + a * 0.95) + (b - 0.5) * y * 0.3; off += (nz(z / 27 + 9, k + sg * 3.1) - 0.5) * (TM.off[k] - TM.off[k - 1]) * 0.5;
+        }
+        S.off[k] = off; S.y[k] = y;
+      }
+    };
+    // altezza della terra a distanza d dal bordo del canale
+    const quota = (sg, d, z) => {
+      sezione(sg, z);
+      for (let k = 3; k < nv - 1; k++) if (d < S.off[k + 1]) return lerp(S.y[k], S.y[k + 1], clamp((d - S.off[k]) / (S.off[k + 1] - S.off[k]), 0, 1));
+      return S.y[nv - 1];
+    };
+    const ERBA = TM.erba.map(C), LONT = C(TM.lontano), SAB = C(TM.sabbia);
+    // colore della terra in un punto (i vertici: la grana la aggiunge la texture)
+    const colore = TM.colore ? (sg, k, x, y, z) => TM.colore(ctx, sg, k, x, y, z, _c) : (sg, k, x, y, z) => {
+      const d = S.off[k];
+      if (k < 3) return _c.copy(SAB).lerp(FONDO, clamp(-y / 3.5, 0, 1));
+      if (k < TM.kSabbia) return _c.copy(SAB).offsetHSL(0, 0, (nz(x / 3, z / 3) - 0.5) * 0.06 - (k === 3 ? 0.07 : 0));
+      const a = nz(x / 13, z / 13), b = nz(x / 41 + 5, z / 41);
+      _c.copy(ERBA[0]).lerp(ERBA[1], liscio(0.3, 0.7, b)).lerp(ERBA[2], liscio(0.5, 0.85, a));
+      if (k === TM.kSabbia) _c.lerp(SAB, 0.45);
+      return _c.lerp(LONT, liscio(30, 85, d) * 0.7);
+    };
+    const ctx = { P, MZ, Z0, Z1, L, TM, S, nz, rnd, tra, scegli, pezzo, quota, anim, nv, pezzi };
+    ctx.sezione = sezione;
+
+    /* ---- la terra: due strisce che seguono il canale, poi tagliate nei pezzi ---- */
+    const nj = Math.round((Z1 - Z0) / PASSO), perPezzo = PEZZO / PASSO;
+    const terre = pezzi.map(() => ({ p: [], n: [], c: [], uv: [], i: [], nv: 0 }));
+    [-1, 1].forEach(sg => {
+      const tot = (nj + 1) * nv, pos = new Float32Array(tot * 3), col = new Float32Array(tot * 3), uv = new Float32Array(tot * 2), idx = [];
+      for (let j = 0; j <= nj; j++) {
+        const z = Z0 + j * PASSO, c = P.cx(z); sezione(sg, z);
+        for (let k = 0; k < nv; k++) {
+          const q = j * nv + k, x = c + sg * (MZ + S.off[k]), y = S.y[k];
+          pos[q * 3] = x; pos[q * 3 + 1] = y; pos[q * 3 + 2] = z;
+          const cc = colore(sg, k, x, y, z); col[q * 3] = cc.r; col[q * 3 + 1] = cc.g; col[q * 3 + 2] = cc.b;
+          if (TM.uv) TM.uv(ctx, sg, k, x, y, z, uv, q * 2); else { uv[q * 2] = x / 11; uv[q * 2 + 1] = z / 11; }
+        }
+      }
+      for (let j = 0; j < nj; j++) for (let k = 0; k < nv - 1; k++) {
         const a = j * nv + k, b = a + 1, c2 = a + nv, d = c2 + 1;
         if (sg > 0) idx.push(a, c2, b, b, c2, d); else idx.push(a, b, c2, b, d, c2);
       }
-      const ge = new T.BufferGeometry(); ge.setAttribute('position', new T.Float32BufferAttribute(v, 3)); ge.setAttribute('color', new T.Float32BufferAttribute(col, 3)); ge.setIndex(idx); ge.computeVertexNormals();
-      const riva = new T.Mesh(ge, new T.MeshLambertMaterial({ vertexColors: true })); g.add(riva);
+      const tmp = new T.BufferGeometry(); tmp.setAttribute('position', new T.BufferAttribute(pos, 3)); tmp.setIndex(idx); tmp.computeVertexNormals();
+      const nor = tmp.attributes.normal.array;
+      pezzi.forEach((pz, i) => {
+        const te = terre[i], ja = i * perPezzo, jb = Math.min(nj, ja + perPezzo), base = te.nv;
+        if (ja >= nj) return;
+        for (let q = ja * nv; q < (jb + 1) * nv; q++) { te.p.push(pos[q * 3], pos[q * 3 + 1], pos[q * 3 + 2]); te.n.push(nor[q * 3], nor[q * 3 + 1], nor[q * 3 + 2]); te.c.push(col[q * 3], col[q * 3 + 1], col[q * 3 + 2]); te.uv.push(uv[q * 2], uv[q * 2 + 1]); te.nv++; }
+        for (let j = 0; j < jb - ja; j++) for (let k = 0; k < nv - 1; k++) {
+          const a = base + j * nv + k, b = a + 1, c2 = a + nv, d = c2 + 1;
+          if (sg > 0) te.i.push(a, c2, b, b, c2, d); else te.i.push(a, b, c2, b, d, c2);
+        }
+      });
+      tmp.dispose();
     });
-    // montagne lontane, oltre le colline
-    const matMonte = new T.MeshLambertMaterial({ color: TM.montagne }), matNeve = new T.MeshLambertMaterial({ color: 0xf2f4fa });
-    for (let i = 0; i < 26; i++) {
-      const sg = i % 2 ? 1 : -1, z = Z0 + 60 + (i >> 1) * 140 + Math.random() * 60, h = 50 + Math.random() * 60, r = 55 + Math.random() * 40;
-      const m = new T.Mesh(new T.ConeGeometry(r, h, 7), matMonte); m.position.set(P.cx(z) + sg * (MZ + 150 + Math.random() * 60), h / 2 - 4, z); g.add(m);
-      const n = new T.Mesh(new T.ConeGeometry(r * 0.3, h * 0.3, 7), matNeve); n.position.set(m.position.x, h - h * 0.15 - 4, z); if (TM.neve) g.add(n);
+    const mTerra = matTerra(TM.parete ? 'parete' : 'terra');
+    terre.forEach((te, i) => {
+      if (!te.nv) return;
+      const ge = new T.BufferGeometry();
+      ge.setAttribute('position', new T.Float32BufferAttribute(te.p, 3)); ge.setAttribute('normal', new T.Float32BufferAttribute(te.n, 3)); ge.setAttribute('color', new T.Float32BufferAttribute(te.c, 3)); ge.setAttribute('uv', new T.Float32BufferAttribute(te.uv, 2)); ge.setIndex(te.i);
+      const m = new T.Mesh(ge, mTerra); m.frustumCulled = false; pezzi[i].g.add(m);
+    });
+
+    /* ---- piantare: ogni pianta finisce nell'elenco del suo pezzo ---- */
+    const pianta = (nome, x, y, z, s, colore2, sy, ry) => {
+      const pz = pezzo(z); (pz.piante[nome] || (pz.piante[nome] = [])).push(x, y, z, s, sy || s, ry == null ? rnd() * TAU : ry, colore2.r, colore2.g, colore2.b);
+    };
+    // sul bordo: mai dentro il canale (conta anche la chioma)
+    const lato = (sg, z, d) => P.cx(z) + sg * (MZ + d);
+    const pontile = (z, d) => z > -16 && z < 4 && d < 4;
+    const occupato = [];   // posti gia' presi (case): gli alberi stanno alla larga
+    const libero = (x, z, r) => !occupato.some(q => Math.abs(q[0] - x) < q[2] + r && Math.abs(q[1] - z) < q[2] + r);
+    ctx.pianta = pianta; ctx.lato = lato; ctx.occupato = occupato; ctx.libero = libero; ctx.pontile = pontile;
+    const tinta = (lista, forza) => _c2.set(scegli(lista)).offsetHSL((rnd() - 0.5) * 0.03, 0, (rnd() - 0.5) * (forza == null ? 0.08 : forza)).clone();
+    ctx.tinta = tinta;
+
+    /* ---- le cose ferme di ogni mappa (case, fari, pareti...) prima delle piante: prendono il posto ---- */
+    if (TM.case) for (let i = 0; i < TM.case; i++) {
+      const z = 40 + i * (L / TM.case) + rnd() * 30, sg = i % 2 ? 1 : -1, d = 13 + rnd() * 10, x = lato(sg, z, d);
+      casa(pezzo(z).solidi, x, quota(sg, d, z), z, rnd() * TAU, i);
+      occupato.push([x, z, 4.5]);
+    }
+    if (TM.prima) TM.prima(ctx);
+
+    /* ---- alberi vicini alla riva (belli) e bosco sulle colline (leggero) ---- */
+    const semina = (cfg, vicino) => {
+      if (!cfg) return;
+      for (let z = Z0 + 6; z < Z1 - 6; z += cfg.passo) [-1, 1].forEach(sg => {
+        if (cfg.lato && cfg.lato !== sg) return;
+        if (rnd() > cfg.quanti) return;
+        let u = rnd(), nome = cfg.tipi[cfg.tipi.length - 1][0];
+        for (const tp of cfg.tipi) { if (u < tp[1]) { nome = tp[0]; break; } u -= tp[1]; }
+        const tp = tipo(nome), s = vicino ? tra(0.85, 1.5) : tra(0.9, 1.7), zz = z + (rnd() - 0.5) * cfg.passo;
+        const d = Math.max(vicino ? lerp(cfg.da, cfg.a, Math.pow(rnd(), 1.5)) : tra(cfg.da, cfg.a), tp.raggio * s + 0.4), x = lato(sg, zz, d);
+        if (!vicino && nz(x / 34 + 50, zz / 34) < cfg.soglia) return;   // il bosco fa macchie, con i prati in mezzo
+        if (Math.abs(zz) < 30 && d < 14) return;                        // spazio per il pontile e la partenza
+        if (!libero(x, zz, 2)) return;
+        const base = nome.indexOf('pino') === 0 ? 'pino' : 'latifoglia';
+        pianta(nome, x, quota(sg, d, zz) - 0.1, zz, s, tinta(TM.verdi[base] || TM.verdi.latifoglia), s * tra(0.9, 1.2));
+      });
+    };
+    semina(TM.alberi, true); semina(TM.bosco, false);
+
+    /* ---- erba vera sulla riva: ciuffi, canne nell'acqua bassa, fiori a macchie, cespugli ---- */
+    const VERDE_ERBA = TM.erba.map(h => C(h).offsetHSL(0, 0.05, 0.04));
+    if (TM.ciuffi) for (let z = Z0 + 4; z < Z1 - 4; z += 1.25 / TM.ciuffi) [-1, 1].forEach(sg => {
+      if (TM.latoCiuffi && TM.latoCiuffi !== sg) return;
+      const zz = z + (rnd() - 0.5), d = TM.off[TM.kSabbia - 1] + 0.2 + Math.pow(rnd(), 1.4) * 9;
+      if (pontile(zz, d)) return;
+      const x = lato(sg, zz, d); if (!libero(x, zz, 0)) return;
+      pianta('ciuffo', x, quota(sg, d, zz) - 0.05, zz, tra(0.8, 1.6), _c2.copy(scegli(VERDE_ERBA)).offsetHSL(0, 0, (rnd() - 0.5) * 0.08).clone());
+    });
+    const VERDE_CANNE = [C('#ffffff'), C('#e9f0c8'), C('#d8e6b0')];
+    if (TM.canne) for (let z = Z0 + 4; z < Z1 - 4; z += 1.5) [-1, 1].forEach(sg => {
+      if (nz(z / 26 + sg * 40, 70) > TM.canne) return;                 // le canne stanno a gruppi (canneti)
+      const zz = z + (rnd() - 0.5) * 0.8, d = tra(-0.1, 1.5);
+      if (pontile(zz, d + 3)) return;
+      pianta('canne', lato(sg, zz, d), 0.05, zz, tra(0.8, 1.35), scegli(VERDE_CANNE));
+    });
+    const PETALI = ['#ffffff', '#ffe36a', '#ff8fb0', '#c89cff', '#ff6a4a', '#8fd0ff'].map(C);
+    if (TM.fiori) for (let z = Z0 + 4; z < Z1 - 4; z += 1.1 / TM.fiori) [-1, 1].forEach(sg => {
+      const zz = z + (rnd() - 0.5), d = TM.off[TM.kSabbia] + rnd() * 16, x = lato(sg, zz, d), m = nz(x / 8 + 20, zz / 8 + sg * 9);
+      if (m < 0.62 || pontile(zz, d) || !libero(x, zz, 0)) return;   // a macchie: ogni macchia ha il suo colore
+      pianta('fiori', x, quota(sg, d, zz) - 0.03, zz, tra(1.2, 2.0), PETALI[Math.floor(nz(x / 30, zz / 30 + 7) * 5.99) % 6]);
+    });
+    if (TM.cespugli) for (let z = Z0 + 6; z < Z1 - 6; z += 9 / TM.cespugli) [-1, 1].forEach(sg => {
+      if (TM.latoCespugli && TM.latoCespugli !== sg) return;
+      const zz = z + (rnd() - 0.5) * 6, s = tra(0.8, 1.7), d = Math.max(TM.off[TM.kSabbia] - 0.5 + rnd() * 14, 1.3 * s + 0.2), x = lato(sg, zz, d);
+      if (pontile(zz, d - 2) || !libero(x, zz, 1)) return;
+      pianta('cespuglio', x, quota(sg, d, zz) - 0.05, zz, s, tinta(TM.verdi.cespuglio || TM.verdi.latifoglia, 0.1), s * tra(0.9, 1.25));
+    });
+
+    /* ---- sassi sul bordo dell'acqua ---- */
+    for (let i = 0; i < (TM.sassi || 0); i++) {
+      const z = Z0 + 20 + rnd() * (Z1 - Z0 - 40), sg = rnd() < 0.5 ? -1 : 1, s = tra(0.4, 1.1), d = s * 0.9 + rnd() * 2.4;
+      if (TM.latoSassi && TM.latoSassi !== sg) continue;
+      if (pontile(z, d)) continue;
+      sasso(pezzo(z).solidi, lato(sg, z, d), quota(sg, d, z) - s * 0.15, z, s, s * tra(0.5, 0.8), s, TM.sasso || '#8f8a7c', rnd);
     }
 
-    /* ---- alberi e sassi sulle rive (instanced: pochi disegni anche se sono tanti) ---- */
-    const alberi = [];
-    for (let z = Z0 + 10; z < Z1 - 10; z += 5) [-1, 1].forEach(sg => {
-      if (Math.random() > TM.alberi) return;
-      const d = 7 + Math.pow(Math.random(), 1.6) * 40, x = P.cx(z) + sg * (MZ + d);
-      if (Math.abs(z) < 30 && d < 14) return;   // spazio per il pontile
-      alberi.push({ x, z: z + (Math.random() - 0.5) * 4, s: 0.8 + Math.random() * 0.9, pino: Math.random() < TM.pini, y: d < 10 ? 0.6 : d < 18 ? 1.3 : 2.4 });
-    });
-    const tronchi = new T.InstancedMesh(new T.CylinderGeometry(0.22, 0.32, 2.4, 6), new T.MeshLambertMaterial({ color: 0x7a5232 }), alberi.length);
-    const pini = alberi.filter(a => a.pino), tondi = alberi.filter(a => !a.pino);
-    const chiomeP = new T.InstancedMesh(new T.ConeGeometry(1.7, 4.6, 7), new T.MeshLambertMaterial({ color: 0xffffff }), pini.length);
-    const chiomeT = new T.InstancedMesh(new T.IcosahedronGeometry(1.9, 1), new T.MeshLambertMaterial({ color: 0xffffff }), tondi.length);
-    const VERDI = ['#2f8a4f', '#3a9a58', '#4aaa52', '#5cc05a', '#7bd05a', '#e0a23a'];
-    alberi.forEach((a, i) => { _m.compose(_p.set(a.x, a.y + 1.2 * a.s, a.z), _q.identity(), _s.set(a.s, a.s, a.s)); tronchi.setMatrixAt(i, _m); });
-    pini.forEach((a, i) => { _m.compose(_p.set(a.x, a.y + 4.2 * a.s, a.z), _q.identity(), _s.set(a.s, a.s * 1.1, a.s)); chiomeP.setMatrixAt(i, _m); chiomeP.setColorAt(i, new T.Color(VERDI[i % 3])); });
-    tondi.forEach((a, i) => { _m.compose(_p.set(a.x, a.y + 3.4 * a.s, a.z), _q.setFromEuler(_e.set(0, i, 0)), _s.set(a.s * 1.1, a.s * 0.95, a.s * 1.1)); chiomeT.setMatrixAt(i, _m); chiomeT.setColorAt(i, new T.Color(VERDI[2 + (i % 4)])); });
-    [tronchi, chiomeP, chiomeT].forEach(m => { m.frustumCulled = false; g.add(m); });
-    const sassi = new T.InstancedMesh(new T.DodecahedronGeometry(0.8, 0), new T.MeshLambertMaterial({ color: 0x8a8578 }), 160);
-    for (let i = 0; i < 160; i++) { const z = Z0 + 20 + Math.random() * (Z1 - Z0 - 40), sg = Math.random() < 0.5 ? -1 : 1, s = 0.5 + Math.random() * 1.1; _m.compose(_p.set(P.cx(z) + sg * (MZ + 0.2 + Math.random() * 2.2), -0.1, z), _q.setFromEuler(_e.set(Math.random() * 3, Math.random() * 3, 0)), _s.set(s, s * 0.6, s)); sassi.setMatrixAt(i, _m); }
-    sassi.frustumCulled = false; g.add(sassi);
-    // casette sulle colline (con il tetto rosso, come nel borgo)
-    for (let i = 0; i < TM.case; i++) {
-      const z = 40 + i * (L / TM.case) + Math.random() * 30, sg = i % 2 ? 1 : -1, x = P.cx(z) + sg * (MZ + 13 + Math.random() * 10), cs = new T.Group();
-      cs.position.set(x, 1.7, z); cs.rotation.y = Math.random() * PI; gr.add(cs);
-      cs.add(mesh(new T.BoxGeometry(4, 3, 3.4), M(['#f1e4cc', '#e9d2b0', '#f4ecdf'][i % 3]), { y: 1.5, lb: 0.04, cast: false, recv: false }));
-      const tetto = mesh(new T.ConeGeometry(3.4, 2, 4), M('#c4453b'), { y: 4, cast: false, recv: false }); tetto.rotation.y = PI / 4; tetto.scale.set(1.05, 1, 0.9); cs.add(tetto);
-      cs.add(mesh(new T.BoxGeometry(0.9, 1.5, 0.1), M('#6b4326'), { y: 0.75, z: 1.72, cast: false, recv: false }));
+    /* ---- montagne lontane, oltre le colline ---- */
+    if (TM.montagne) for (let i = 0; i < 26; i++) {
+      const sg = i % 2 ? 1 : -1, z = Z0 + 60 + (i >> 1) * 140 + rnd() * 60, h = 50 + rnd() * 60, r = 55 + rnd() * 40;
+      if (TM.latoMonti && TM.latoMonti !== sg) continue;
+      monte(pezzo(z, r).solidi, P.cx(z) + sg * (MZ + 150 + rnd() * 60), -4, z, r, h, TM.montagne, TM.neve, rnd);
     }
+    if (TM.dopo) TM.dopo(ctx);
+
+    /* ---- tutto negli oggetti 3D: per ogni pezzo una geometria di cose ferme e un InstancedMesh per tipo di pianta ---- */
+    const conti = {}; API.conti = conti;   // quante piante per tipo e quanti triangoli ha ognuna (per controllare il peso)
+    pezzi.forEach(pz => {
+      if (pz.solidi.nv) { const m = new T.Mesh(chiudi(pz.solidi), mt.solidi); m.frustumCulled = false; pz.g.add(m); }
+      Object.keys(pz.piante).forEach(nome => {
+        const l = pz.piante[nome], n = l.length / 9;
+        const fai = (nm, dove) => {
+          const tp = tipo(nm), im = new T.InstancedMesh(tp.geo, mt.veg, n);
+          for (let i = 0; i < n; i++) {
+            const q = i * 9;
+            _m.compose(_p.set(l[q], l[q + 1], l[q + 2]), _q.setFromEuler(_e.set(0, l[q + 5], 0)), _s.set(l[q + 3], l[q + 4], l[q + 3])); im.setMatrixAt(i, _m);
+            im.setColorAt(i, _c.setRGB(l[q + 6], l[q + 7], l[q + 8]));
+          }
+          im.frustumCulled = false; dove.add(im);
+          const ct = conti[nm] || (conti[nm] = [0, tp.geo.index.count / 3]); ct[0] += n;
+        };
+        if (LONTANI[nome]) { fai(nome, pz.gv); fai(LONTANI[nome], pz.gl); } else fai(nome, PICCOLE[nome] ? pz.gp : pz.g);
+      });
+      pz.solidi = null; pz.piante = null;
+    });
+
+    /* ---- ogni fotogramma: il vento, e si accendono solo i pezzi davanti alla camera ---- */
+    const lontano = (TM.nebbia || 620) - 30, cam = o.cam;
+    anim.push(t => {
+      uVento.value = t * 1.5;
+      if (!cam) return;
+      cam.getWorldDirection(_v);
+      const zc = cam.position.z, a = zc - (_v.z > 0.3 ? 50 : lontano), b = zc + (_v.z < -0.3 ? 50 : lontano);
+      for (let i = 0; i < pezzi.length; i++) { const pz = pezzi[i]; pz.g.visible = pz.z1 > a && pz.z0 < b; pz.gp.visible = pz.z1 > zc - 30 && pz.z0 < zc + 170; pz.gv.visible = pz.z0 < zc + 270; pz.gl.visible = !pz.gv.visible; }   // erba e fiori solo vicino, alberi leggeri da lontano
+    });
   }
 
-  B.BarcaPaesaggio = { costruisci, TEMI };
+  /* =====================================================================
+     LE COSE FERME (finiscono nel mucchio "solidi" del loro pezzo)
+     ===================================================================== */
+  const _box = new T.BoxGeometry(1, 1, 1), _dod = new T.DodecahedronGeometry(1, 0), _pir = new T.ConeGeometry(1, 1, 4, 1);
+  // sasso: scuro sotto e chiaro sopra, un po' schiacciato e storto
+  function sasso(mu, x, y, z, sx, sy, sz, col, rnd) {
+    const base = C(col), sc = base.clone().multiplyScalar(0.62), ch = base.clone().lerp(C('#ffffff'), 0.25), k = rnd() * 9;
+    _m.compose(_p.set(x, y, z), _q.setFromEuler(_e.set(rnd() * 0.6, rnd() * TAU, rnd() * 0.6)), _s.set(sx, sy, sz));
+    metti(mu, _dod, _m, (px, py, pz, ny, out) => { out.copy(sc).lerp(ch, liscio(-0.5, 0.8, py + (sparso(px + k, py, pz) - 0.5) * 0.5)); });
+  }
+  // casetta del borgo: muri chiari, tetto rosso, porta, finestre e camino
+  const MURI = ['#f1e4cc', '#e9d2b0', '#f4ecdf', '#ead9c0'].map(C), TETTI = ['#c4453b', '#b8503a', '#cf5a44'].map(C);
+  function casa(mu, x, y, z, ry, i) {
+    const base = mat4(x, y, z, 0, ry, 0), muro = MURI[i % MURI.length], tetto = TETTI[i % TETTI.length], scuro = tetto.clone().multiplyScalar(0.8);
+    const pz = (px, py, pzz, sx, sy, sz, col, rr) => metti(mu, _box, _m2.copy(base).multiply(_m.compose(_p.set(px, py, pzz), _q.setFromEuler(_e.set(0, rr || 0, 0)), _s.set(sx, sy, sz))), col);
+    pz(0, -0.4, 0, 4.3, 2.2, 3.7, C('#a39a8a'));                          // basamento di pietra (sta anche sul pendio)
+    pz(0, 2.0, 0, 4, 3, 3.4, (a, b, c, ny, out) => out.copy(muro).multiplyScalar(0.92 + (b + 0.5) * 0.1));
+    metti(mu, _pir, _m2.copy(base).multiply(_m.compose(_p.set(0, 4.5, 0), _q.setFromEuler(_e.set(0, PI / 4, 0)), _s.set(3.5, 2, 3.0))), (a, b, c, ny, out) => out.copy(scuro).lerp(tetto, b + 0.5));
+    pz(0, 1.25, 1.72, 0.9, 1.5, 0.12, C('#6b4326'));
+    [-1.25, 1.25].forEach(xx => { pz(xx, 2.3, 1.72, 0.75, 0.8, 0.1, C('#5f7f9a')); pz(xx, 2.3, -1.72, 0.75, 0.8, 0.1, C('#5f7f9a')); });
+    pz(2.02, 2.3, 0, 0.1, 0.8, 0.75, C('#5f7f9a')); pz(1.0, 5.0, -0.6, 0.55, 1.3, 0.55, C('#b9a48c'));
+  }
+  // montagna: tre giri di punti storti e la cima, con la neve in alto se serve
+  function monte(mu, x, y, z, r, h, col, neve, rnd) {
+    const roccia = C(col), piede = roccia.clone().lerp(C('#6f8f62'), 0.35), bianco = C('#f4f6fb'), N = 8, giri = [[1, 0, piede], [0.62, 0.42, roccia], [0.3, 0.74, neve ? bianco : roccia.clone().multiplyScalar(1.1)]], righe = [];
+    const dx = (rnd() - 0.5) * r * 0.25, dz = (rnd() - 0.5) * r * 0.25;
+    giri.forEach((gi, j) => { const riga = []; for (let i = 0; i < N; i++) { const a = i / N * TAU + j * 0.3, rr = r * gi[0] * (0.8 + rnd() * 0.4); _c.copy(gi[2]).offsetHSL(0, 0, (rnd() - 0.5) * 0.05); riga.push(punto(mu, x + dx * gi[1] + Math.cos(a) * rr, y + h * gi[1] * (0.9 + rnd() * 0.2), z + dz * gi[1] + Math.sin(a) * rr, 0, 1, 0, _c)); } righe.push(riga); });
+    const cima = punto(mu, x + dx, y + h, z + dz, 0, 1, 0, neve ? bianco : roccia);
+    for (let j = 0; j < 2; j++) for (let i = 0; i < N; i++) { const a = righe[j][i], b = righe[j][(i + 1) % N], c = righe[j + 1][i], d = righe[j + 1][(i + 1) % N]; triFuori(mu, a, b, c, x, y + h * 0.3, z); triFuori(mu, b, d, c, x, y + h * 0.3, z); }
+    for (let i = 0; i < N; i++) triFuori(mu, righe[2][i], righe[2][(i + 1) % N], cima, x, y + h * 0.3, z);
+  }
+
+  const API = { costruisci, TEMI, conti: {} };
+  B.BarcaPaesaggio = API;
 })();

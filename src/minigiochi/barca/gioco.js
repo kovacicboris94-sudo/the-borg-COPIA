@@ -96,7 +96,7 @@
     });
 
     /* ---- rive, colline, alberi, sassi, case: il paesaggio della mappa (paesaggio.js) ---- */
-    B.BarcaPaesaggio.costruisci(gPerc, P, { Z0, Z1, seme, anim });
+    B.BarcaPaesaggio.costruisci(gPerc, P, { Z0, Z1, seme, anim, cam });
 
     /* ---- pontile di partenza e archi (partenza e arrivo) ---- */
     const legno = M('#a96f44'), legnoS = M('#6b4326');
@@ -598,6 +598,7 @@ body.pc #bc-sterzo,body.pc #bc-tb,body.pc #bc-og{display:none}
   BA._s = () => ({ stato, io: io && { x: io.x, y: io.y, z: io.z, v: io.v, monete: io.monete, colpi: io.colpi, arrivo: io.arrivo, volo: io.volo }, barche: barche.map(b => ({ nome: b.nome, z: b.z, arrivo: b.arrivo })), P });
   BA._via = () => { cd = 0.39; };
   BA._gara = m => nuovaGara(m);
+  BA._scena = () => scena;
   BA._tasti = tasti; BA._bt = bt;
   BA._cam = (p, l) => { camP.copy(p); camL.copy(l); };
   BA._io = () => io;

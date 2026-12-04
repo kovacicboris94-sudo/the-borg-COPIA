@@ -237,4 +237,14 @@ for (const seme of [3, 17, 44, 91]) {
   ok(!/barca/i.test(leggi('agenti/borgo-cose.mjs')) && !/barca/.test(leggi('agenti/giochi/index.mjs')), 'la Corsa in barca non e\' tra le cose di Ada e Teo');
 }
 
+// 11) il paesaggio: e' nella pagina (dopo le regole, prima del gioco), ogni mappa ha il suo tema, niente ombre e tutto a mucchi
+{
+  const pag = leggi('src/pagina.html'), pa = leggi('src/minigiochi/barca/paesaggio.js'), ip = pag.indexOf('src/minigiochi/barca/paesaggio.js');
+  ok(ip > pag.indexOf('src/minigiochi/barca/regole.js') && ip < pag.indexOf('src/minigiochi/barca/gioco.js'), 'paesaggio.js e\' nella pagina, tra regole.js e gioco.js');
+  const temi = pa.slice(pa.indexOf('const TEMI = {'), pa.indexOf('COSTRUISCI'));
+  MAPPE.forEach(m => ok(new RegExp('\\n    ' + R.MAPPE[m].tema + ': \\{').test(temi), `la mappa ${m} ha il suo tema "${R.MAPPE[m].tema}" nel paesaggio`));
+  ok(/B\.BarcaPaesaggio = API/.test(pa) && /B\.BarcaPaesaggio\.costruisci\(gPerc, P, \{ Z0, Z1, seme, anim, cam \}\)/.test(leggi('src/minigiochi/barca/gioco.js')), 'il gioco chiama il paesaggio e gli passa la camera');
+  ok(/InstancedMesh/.test(pa) && !/castShadow|receiveShadow|MeshStandardMaterial|MeshPhysicalMaterial/.test(pa), 'piante a mucchi (InstancedMesh), niente ombre ne\' materiali pesanti');
+}
+
 console.log(`ok  corsa in barca: ${n} controlli`);
