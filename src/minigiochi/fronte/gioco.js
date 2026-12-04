@@ -11,7 +11,7 @@
    ===================================================================== */
 (function () {
   'use strict';
-  const B = window.B3, T = B.T, PI = Math.PI, RG = B.FronteRegole, CF = B.ComandiFPS, AR = B.FronteArmi, SN = AR.suoni;
+  const B = window.B3, T = B.T, PI = Math.PI, RG = B.FronteRegole, CF = B.ComandiFPS, AR = B.FronteArmi, SN = AR.suoni, FX = B.FronteEffetti, FS = B.FronteSoldato;
   if (!RG || !CF || !AR) return;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), rnd = (a, b) => a + Math.random() * (b - a);
   const angDiff = (a, b) => ((b - a + PI) % (2 * PI) + 2 * PI) % (2 * PI) - PI;
@@ -28,7 +28,7 @@
   const VEL = 5.0, GRAV = 17, SALTO = 5.4, RAGGIO = 0.38, GITTATA = 160;
 
   /* ---------- stato della partita ---------- */
-  let scena = null, camFps = null, scen = null, mp = null, lista = [], grid = null, mini = null;
+  let scena = null, camFps = null, scen = null, fx = null, ombre = null, mp = null, lista = [], grid = null, mini = null;
   let stato = 'menu', tStato = 0, tGara = 0, modo = RG.MODALITA.scontro, soldati = [], io = null, punti = [0, 0], limite = 0;
   let lampioni = [], sig = null, round = 0, vinti = [0, 0], cerchi = null, bottino = [], gufo = [0, 0], fineInfo = null, nPartita = 0;
   let C = null, corpo = null, vista = null, mirK = 0, tCambio = 0, tCalcio = 0, scossa = 0, tColpo = 0, tFlash = 0, azione = null, spettaI = 0, tZonaDanno = 0;
@@ -43,50 +43,24 @@
     grid = RG.griglia(mp, mp.id === 'ultima' ? 1.5 : 1, 0.45);
     mini = scen.minimappa(512);
     camFps = new T.PerspectiveCamera(75, 2, 0.05, 420); camFps.rotation.order = 'YXZ'; scena.add(camFps);
-    vista = { g: new T.Group(), m: null, id: '' }; camFps.add(vista.g);
-    vista.lampo = new T.Mesh(new T.PlaneGeometry(0.16, 0.16), new T.MeshBasicMaterial({ map: texLampo(), transparent: true, depthWrite: false, blending: T.AdditiveBlending })); vista.lampo.visible = false;
+    vista = { g: new T.Group(), m: null, id: '', fatte: {}, oy: 0, op: 0, yaw: 0, pitch: 0 }; camFps.add(vista.g);
     vista.luce = new T.PointLight(0xffd59a, 0, 6); camFps.add(vista.luce); vista.luce.position.set(0.2, -0.1, -0.8);
-    preparaEffetti();
+    ombre = FS.ombre(scena, 24);
+    fx = FX.crea(scena); vista.lampo = fx.lampoArma();   // fiammate, scie, colpi sui muri, esplosioni: una chiamata sola
   }
   // libera la memoria grafica della mappa di prima (geometrie e materiali condivisi si ricaricano da soli se servono ancora)
+  const butta = sc => sc.traverse(o => { if (o.geometry) o.geometry.dispose(); const m = o.material; if (m) (Array.isArray(m) ? m : [m]).forEach(x => { if (B.eCache && B.eCache(x)) return; if (x.map) x.map.dispose(); x.dispose(); }); });
   function liberaScena() {
     soldati.forEach(s => togliAvatar(s)); soldati = []; granate.length = 0; effetti.length = 0;
-    if (scena) scena.traverse(o => { if (o.geometry) o.geometry.dispose(); const m = o.material; if (m) (Array.isArray(m) ? m : [m]).forEach(x => { if (B.eCache && B.eCache(x)) return; if (x.map && x.map !== texL) x.map.dispose(); x.dispose(); }); });
-    scena = null;
+    if (fx) { fx.libera(); fx = null; }
+    if (scena) butta(scena);
+    if (scen && scen.libera) scen.libera();   // texture del terreno e del cielo
+    scena = null; scen = null;
   }
-  let texL = null;
-  function texLampo() {
-    if (texL) return texL; const [cv, x] = B.tela(64, 64), g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
-    g.addColorStop(0, 'rgba(255,250,220,1)'); g.addColorStop(0.3, 'rgba(255,200,120,.9)'); g.addColorStop(1, 'rgba(255,140,40,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64);
-    x.strokeStyle = 'rgba(255,240,200,.9)'; x.lineWidth = 3; for (let i = 0; i < 6; i++) { const a = i / 6 * PI * 2; x.beginPath(); x.moveTo(32, 32); x.lineTo(32 + Math.cos(a) * 31, 32 + Math.sin(a) * 31); x.stroke(); }
-    return (texL = B.tex(cv));
-  }
-
-  /* ---------- effetti: scie dei colpi, sbuffi, esplosioni, scintille ---------- */
-  const pool = {};
-  function preparaEffetti() {
-    const traccia = new T.MeshBasicMaterial({ color: 0xffe6a0, transparent: true, opacity: 0.8, depthWrite: false, blending: T.AdditiveBlending });
-    pool.scie = []; for (let i = 0; i < 40; i++) { const m = new T.Mesh(new T.BoxGeometry(0.025, 0.025, 1), traccia.clone()); m.visible = false; scena.add(m); pool.scie.push({ m, t: 0 }); }
-    pool.sbuffi = []; for (let i = 0; i < 30; i++) { const m = new T.Mesh(new T.SphereGeometry(0.12, 6, 5), new T.MeshBasicMaterial({ color: 0xd8cbb6, transparent: true, depthWrite: false })); m.visible = false; scena.add(m); pool.sbuffi.push({ m, t: 0 }); }
-    pool.botti = []; for (let i = 0; i < 6; i++) { const m = new T.Mesh(new T.SphereGeometry(1, 16, 12), new T.MeshBasicMaterial({ color: 0xffb347, transparent: true, depthWrite: false })); m.visible = false; scena.add(m); pool.botti.push({ m, t: 0, r: 1 }); }
-    const sc = new T.SphereGeometry(0.07, 6, 4); pool.scintille = []; for (let i = 0; i < 80; i++) { const m = new T.Mesh(sc, new T.MeshBasicMaterial({ color: 0xfff1b0, transparent: true, depthWrite: false })); m.visible = false; scena.add(m); pool.scintille.push({ m, t: 0, vx: 0, vy: 0, vz: 0 }); }
-    pool.lampi = []; for (let i = 0; i < 12; i++) { const m = new T.Sprite(new T.SpriteMaterial({ map: texLampo(), transparent: true, depthWrite: false, blending: T.AdditiveBlending })); m.scale.set(0.5, 0.5, 1); m.visible = false; scena.add(m); pool.lampi.push({ m, t: 0 }); }
-  }
-  const prendi = l => l.reduce((a, b) => (a.t <= b.t ? a : b));
-  function scia(x0, y0, z0, x1, y1, z1, forte) {
-    const p = prendi(pool.scie), L = Math.hypot(x1 - x0, y1 - y0, z1 - z0); if (L < 0.5) return;
-    p.t = 0.07; p.m.visible = true; p.m.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); p.m.lookAt(x1, y1, z1); p.m.scale.set(forte ? 1.4 : 1, forte ? 1.4 : 1, L); p.m.material.opacity = forte ? 0.9 : 0.55;
-  }
-  function sbuffo(x, y, z) { const p = prendi(pool.sbuffi); p.t = 0.35; p.m.visible = true; p.m.position.set(x, y, z); p.m.scale.setScalar(0.5); }
-  function botto(x, y, z, r) { const p = prendi(pool.botti); p.t = 0.6; p.r = r; p.m.visible = true; p.m.position.set(x, y, z); p.m.scale.setScalar(0.3); }
-  function lampo(x, y, z) { const p = prendi(pool.lampi); p.t = 0.05; p.m.visible = true; p.m.position.set(x, y, z); }
-  function scintille(x, y, z, n, col) { for (let i = 0; i < n; i++) { const p = prendi(pool.scintille); p.t = 0.8 + Math.random() * 0.6; p.m.visible = true; p.m.position.set(x + rnd(-0.3, 0.3), y + rnd(0, 1.4), z + rnd(-0.3, 0.3)); p.vx = rnd(-1, 1); p.vy = rnd(1.5, 3.5); p.vz = rnd(-1, 1); p.m.material.color.set(col || '#fff1b0'); } }
+  /* ---------- effetti: li fa effetti.js (una sola maglia); qui restano solo le serie (pioggia, cometa, gufo) ---------- */
+  const scintille = (x, y, z, n, col) => fx.scintille(x, y, z, n, col), botto = (x, y, z, r) => fx.botto(x, y, z, r);
   function aggEffetti(dt) {
-    pool.scie.forEach(p => { if (p.t > 0 && (p.t -= dt) <= 0) p.m.visible = false; });
-    pool.lampi.forEach(p => { if (p.t > 0 && (p.t -= dt) <= 0) p.m.visible = false; });
-    pool.sbuffi.forEach(p => { if (p.t <= 0) return; p.t -= dt; const k = 1 - p.t / 0.35; p.m.scale.setScalar(0.5 + k * 1.6); p.m.material.opacity = 0.7 * (1 - k); p.m.position.y += dt * 0.6; if (p.t <= 0) p.m.visible = false; });
-    pool.botti.forEach(p => { if (p.t <= 0) return; p.t -= dt; const k = 1 - p.t / 0.6; p.m.scale.setScalar(p.r * (0.3 + k)); p.m.material.opacity = 0.85 * (1 - k); p.m.material.color.setHSL(0.08 - k * 0.06, 1, 0.6 - k * 0.3); if (p.t <= 0) p.m.visible = false; });
-    pool.scintille.forEach(p => { if (p.t <= 0) return; p.t -= dt; p.m.position.x += p.vx * dt; p.m.position.y += p.vy * dt; p.m.position.z += p.vz * dt; p.vy -= dt * 1.2; p.m.material.opacity = Math.min(1, p.t * 2); if (p.t <= 0) p.m.visible = false; });
+    fx.aggiorna(dt, camFps);
     for (let i = effetti.length - 1; i >= 0; i--) if (effetti[i](dt) === false) effetti.splice(i, 1);
   }
 
@@ -97,18 +71,31 @@
     if (!s.io && o.conAvatar !== false) creaAvatar(s);
     return s;
   }
+  // in campo ci sono gli abitanti del borgo cosi' come sono (pelle, capelli e vestiti di chi gioca), con elmetto, giubbetto e arma.
+  // (soldato.js, i soldati "veri", resta spento: si accende solo con F.soldatiVeri = true)
   function creaAvatar(s) {
-    const tm = modo.squadre ? RG.SQUADRE[s.team] : null, look = Object.assign({}, s.look || {}, tm ? { giacca: tm.giacca } : {});
-    const av = B.unisciAvatar(B.creaAvatar(look)); av.root.scale.setScalar(0.9); scena.add(av.root);
-    // elmetto e giubbetto: grigio-verde, con la fascia del colore della squadra
-    const el = new T.Mesh(new T.SphereGeometry(0.5, 16, 10, 0, PI * 2, 0, PI * 0.52), B.M('#5f6650')); el.position.set(0, 0.06, -0.01); el.scale.set(1.04, 0.92, 1.06); av.testa.add(el);
-    const fa = new T.Mesh(new T.TorusGeometry(0.5, 0.045, 6, 24), B.M(tm ? tm.colore : '#c9b07a')); fa.rotation.x = PI / 2; fa.position.y = 0.1; fa.scale.set(1.04, 1.06, 1); av.testa.add(fa);
-    const gi = new T.Mesh(new T.BoxGeometry(0.62, 0.42, 0.5), B.M('#4f5644')); gi.position.set(0, 0.28, 0); av.parti.busto.add(gi);
-    const gun = AR.sagoma(s.armi[0] ? s.armi[0].id : 'falco'); gun.position.set(-0.16, 0.36, 0.38); av.parti.busto.add(gun);
+    const tm = modo.squadre ? RG.SQUADRE[s.team] : null, colSq = tm ? tm.colore : '#c9b07a';
+    if (F.soldatiVeri) {
+      const av = FS.crea({ look: s.look, squadra: tm, arma: s.armi[0] ? s.armi[0].id : 'falco' }); scena.add(av.root); s.av = av; s.gun = null; s.gunId = s.armi[0] ? s.armi[0].id : 'falco';
+      if (tm && io && s.team === io.team && !s.io) { s.et = B.etichetta(s.nome, { sfondo: tm.scuro, colore: '#fff', altezza: 0.19 }); s.et.position.y = 2.04; av.root.add(s.et); }
+      return;
+    }
+    const av = B.unisciAvatar(B.creaAvatar(s.look || {})); av.root.scale.setScalar(0.9); scena.add(av.root);
+    // elmetto con la fascia della squadra (una maglia sola) e giubbetto con spalline e toppa della squadra (un'altra)
+    const P3 = (geo, c, x, y, z) => { const m = new T.Mesh(geo, { color: new T.Color(c) }); m.position.set(x, y, z); return m; }, matV = B.M('#ffffff', { vertexColors: true });
+    const el = P3(new T.SphereGeometry(0.5, 16, 10, 0, PI * 2, 0, PI * 0.52), '#5f6650', 0, 0.06, -0.01); el.scale.set(1.04, 0.92, 1.06);
+    const fa = P3(new T.TorusGeometry(0.5, 0.045, 6, 24), colSq, 0, 0.1, 0); fa.rotation.x = PI / 2; fa.scale.set(1.04, 1.06, 1);
+    av.testa.add(new T.Mesh(AR.fondi([el, fa]), matV));
+    const gi = [P3(new T.BoxGeometry(0.56, 0.36, 0.46), '#4f5644', 0, 0.27, 0), P3(new T.BoxGeometry(0.18, 0.09, 0.02), colSq, -0.14, 0.36, 0.235), P3(new T.BoxGeometry(0.3, 0.13, 0.05), '#3f4537', 0, 0.2, 0.245)];
+    [-1, 1].forEach(k => gi.push(P3(new T.BoxGeometry(0.1, 0.05, 0.4), colSq, k * 0.2, 0.47, 0)));
+    av.parti.busto.add(new T.Mesh(AR.fondi(gi), matV)); [el, fa].concat(gi).forEach(m => m.geometry.dispose());
+    const gun = AR.sagoma(s.armi[0] ? s.armi[0].id : 'falco'); posaArma(gun); av.parti.busto.add(gun);
     s.av = av; s.gun = gun; s.gunId = s.armi[0] ? s.armi[0].id : 'falco';
     if (tm && io && s.team === io.team && !s.io) { s.et = B.etichetta(s.nome, { sfondo: tm.scuro, colore: '#fff', altezza: 0.32 }); s.et.position.y = 2.45; av.root.add(s.et); }
   }
-  function togliAvatar(s) { if (!s.av) return; if (scena) scena.remove(s.av.root); B.liberaAvatar(s.av); s.av = null; }
+  // l'arma degli altri: imbracciata davanti al petto, tra le due manine (il davanti dell'arma e' -z, l'abitante guarda +z)
+  function posaArma(gun) { gun.rotation.y = PI; gun.position.set(-0.13, 0.33, 0.3); gun.scale.setScalar(1.05); }
+  function togliAvatar(s) { if (!s.av) return; if (scena) scena.remove(s.av.root); if (s.av.vero) { s.av.libera(); if (s.et) { if (s.et.material.map) s.et.material.map.dispose(); s.et.material.dispose(); } } else B.liberaAvatar(s.av); s.av = null; s.et = null; }
   function armaDi(id, rar) { const d = Object.assign({}, RG.ARMI[id]); return { id, rar: rar || 0, arma: CF.arma(d) }; }
   function equipaggia(s, classe) {
     const c = RG.CLASSI[clamp(classe | 0, 0, RG.CLASSI.length - 1)];
@@ -117,7 +104,8 @@
   }
   function cambiaSagoma(s) {
     if (!s.av) return; const id = s.armi[s.ai] ? s.armi[s.ai].id : 'grillo'; if (id === s.gunId) return;
-    s.av.parti.busto.remove(s.gun); s.gun = AR.sagoma(id); s.gun.position.set(-0.16, 0.36, 0.38); s.av.parti.busto.add(s.gun); s.gunId = id;
+    if (s.av.vero) { s.av.arma(id); s.gunId = id; return; }
+    s.av.parti.busto.remove(s.gun); s.gun = AR.sagoma(id); posaArma(s.gun); s.av.parti.busto.add(s.gun); s.gunId = id;
   }
   function muovi(s, dx, dz) {
     const n = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dz)) / 0.18)), sx = dx / n, sz = dz / n; let mosso = false;
@@ -161,12 +149,17 @@
     for (let k = 0; k < pall; k++) {
       const cono = def.pallini ? def.cono : 0, sy = dirYaw + (Math.random() - 0.5) * 2 * (disp + cono), sp = dirPitch + (Math.random() - 0.5) * 2 * (disp + cono) * 0.8;
       const d = RG.direzione(sy, sp), h = RG.colpo(lista, o, d, GITTATA, bersagli);
-      const ex = o.x + d.x * h.t, ey = o.y + d.y * h.t, ez = o.z + d.z * h.t;
-      if (k < 3 && (!s.io || Math.random() < 0.5)) scia(bx, by, bz, ex, ey, ez, false);
-      if (h.chi) { const c = colpiti.get(h.chi) || { d: 0, testa: false }; c.d += RG.danno(w.id, h.t, h.testa, w.rar); c.testa = c.testa || h.testa; colpiti.set(h.chi, c); }
-      else if (h.muro) sbuffo(ex - d.x * 0.1, ey, ez - d.z * 0.1);
+      // solo per l'occhio: il colpo che non trova niente si ferma a terra (polvere e segno), le regole non cambiano
+      let tt = h.t, suolo = false; if (!h.chi && d.y < -0.001) { const tg = (o.y - 0.02) / -d.y; if (tg < tt) { tt = tg; suolo = true; } }
+      const ex = o.x + d.x * tt, ey = o.y + d.y * tt, ez = o.z + d.z * tt;
+      if (k < 3 && (!s.io || Math.random() < 0.7)) fx.scia(bx, by, bz, ex, ey, ez, def.suono !== 'leggero');
+      if (h.chi) { const c = colpiti.get(h.chi) || { d: 0, testa: false }; c.d += RG.danno(w.id, h.t, h.testa, w.rar); c.testa = c.testa || h.testa; colpiti.set(h.chi, c); if (k < 2) fx.impatto(ex, ey, ez, -d.x, -d.y, -d.z, 'soldato'); }
+      else if ((h.muro || suolo) && k < 5) { const q = FX.superficie(lista, mp, ex, ey, ez, d.x, d.y, d.z); fx.impatto(ex, ey, ez, q.nx, q.ny, q.nz, q.sup); }
     }
-    if (!s.io) lampo(bx, by, bz);
+    const dv = RG.direzione(dirYaw, dirPitch);
+    if (!s.io) fx.lampo(bx, by, bz, dv.x, dv.y, dv.z);
+    // il bossolo salta fuori a destra dell'arma (solo se sono vicino)
+    if (s.io || (io && Math.hypot(s.x - io.x, s.z - io.z) < 28)) { const rx = -Math.cos(s.yaw), rz = Math.sin(s.yaw); fx.bossolo(bx - dv.x * 0.25 + rx * 0.04, by + 0.02, bz - dv.z * 0.25 + rz * 0.04, rx * rnd(1.6, 2.6) - dv.x * 0.5, rnd(1.4, 2.4), rz * rnd(1.6, 2.6) - dv.z * 0.5); }
     s.tRadar = def.suono === 'leggero' && def.cap > 20 ? 1.2 : 2;   // chi spara compare sul radar degli avversari
     // il suono: forte per me, piu' piano e smorzato da lontano
     if (s.io) SN.sparo(def.suono, 0.9);
@@ -225,7 +218,7 @@
     }
   }
   function esplodi(x, y, z, r, dmax, da, arma, copertura) {
-    botto(x, y + 0.5, z, r * 0.55); scintille(x, y, z, 8, '#ffb347');
+    botto(x, y + 0.5, z, r * 0.55);
     if (io) { const d = Math.hypot(x - io.x, z - io.z), rel = angDiff(io.yaw, Math.atan2(x - io.x, z - io.z)); SN.esplosione(clamp(1.2 - d / 60, 0, 1), -Math.sin(rel) * 0.7); if (d < r * 2) scossa = Math.min(1, scossa + (1 - d / (r * 2)) * 0.8); }
     soldati.forEach(v => {
       if (!v.vivo) return; const d = Math.hypot(v.x - x, v.z - z, (v.y + 0.8) - y); if (d >= r) return;
@@ -326,9 +319,19 @@
   const mirinoSu = () => { const z = aiuto(io.yaw, io.pitch, 0.03); return z.y !== io.yaw; };
 
   /* ---------- l'arma in mano (prima persona) ---------- */
+  // i colori delle braccia come li fa avatar.js: manica dell'abito, avambraccio nudo o coperto, guanti di certi abiti
+  function bracciaMie() {
+    const p = B.paletteDa(io.look || {}), ab = p.abito, guanti = ab === 0 || ab === 3, manica = ab === 4 ? p.trim : p.giacca;
+    return { mano: guanti ? '#2b2030' : p.pelleT, avamb: guanti ? '#6b4326' : ab === 1 ? p.giacca : p.pelleT, polso: guanti || ab === 6 ? p.trim : ab === 7 ? p.camicia : manica, manica };
+  }
   function aggVista(subito) {
     const w = io && (io.armi[io.ai] || io.armi[0]); if (!w || !vista) return;
-    if (vista.id !== w.id) { if (vista.m) vista.g.remove(vista.m.root); vista.m = AR.inMano(w.id); vista.g.add(vista.m.root); vista.id = w.id; vista.m.root.add(vista.lampo); vista.lampo.position.set(0, 0.012, vista.m.bocca - 0.04); }
+    if (vista.id !== w.id) {
+      // ogni arma si costruisce una volta sola per partita; le braccia sono quelle del mio abitante (pelle, maniche, guanti)
+      if (vista.m) vista.g.remove(vista.m.root);
+      vista.m = vista.fatte[w.id] || (vista.fatte[w.id] = AR.inMano(w.id, { braccia: bracciaMie() }));
+      vista.g.add(vista.m.root); vista.id = w.id; vista.m.root.add(vista.lampo); vista.lampo.position.set(0, 0.012, vista.m.bocca - 0.04);
+    }
     if (subito) tCambio = 0.3;
   }
   function camPrimaPersona(dt, t) {
@@ -341,12 +344,16 @@
     const ric = w.arma.progresso(), cambio = tCambio > 0 ? Math.sin(Math.min(1, tCambio / 0.45) * PI) : 0, cal = vista.calcio > 0 ? Math.sin(vista.calcio / 0.3 * PI) : 0;
     const k = ps.s, r = vista.m.root;
     r.scale.setScalar(k);
+    // l'arma respira e resta un filo indietro quando giro lo sguardo (quasi niente mentre miro)
+    const molla = Math.min(1, dt * 9), fermo = 1 - mirK * 0.85;
+    const kv = 0.022 / Math.max(dt, 0.008); vista.oy += (clamp(angDiff(vista.yaw, io.yaw) * kv, -0.09, 0.09) - vista.oy) * molla; vista.op += (clamp((io.pitch - vista.pitch) * kv, -0.07, 0.07) - vista.op) * molla; vista.yaw = io.yaw; vista.pitch = io.pitch;
+    const rx_ = Math.sin(t * 1.5) * 0.0035 * fermo, ry_ = Math.sin(t * 0.85 + 1) * 0.003 * fermo;
     const miraY = -ps.mira * k - 0.004;
-    r.position.set(ps.x * (1 - mirK) - corsa * 0.05 + cal * -0.1, ps.y + (miraY - ps.y) * mirK - corsa * 0.05 + passo * 0.012 * (1 - mirK) - cambio * 0.3 - (ric > 0 ? Math.sin(ric * PI) * 0.06 : 0), ps.z + 0.08 * mirK + vista.rinc * 0.05 + cal * -0.2);
-    r.rotation.set(-vista.rinc * 0.05 + cal * 0.5 + (ric > 0 ? Math.sin(ric * PI) * 0.35 : 0), corsa * 0.55 + cal * 0.6, corsa * 0.15 + (ric > 0 ? Math.sin(ric * PI) * 0.25 : 0));
+    r.position.set(ps.x * (1 - mirK) - corsa * 0.05 + cal * -0.1 + ry_ - vista.oy * 0.25 * fermo, ps.y + (miraY - ps.y) * mirK - corsa * 0.05 + passo * 0.012 * (1 - mirK) - cambio * 0.3 - (ric > 0 ? Math.sin(ric * PI) * 0.06 : 0) + rx_ + vista.op * 0.2 * fermo, ps.z + 0.08 * mirK + vista.rinc * 0.05 + cal * -0.2);
     vista.m.anim(t, dt, { colpo: tFlash > 0.049, ric });
+    r.rotation.set(-vista.rinc * 0.05 + cal * 0.5 + (ric > 0 ? Math.sin(ric * PI) * 0.35 : 0) + rx_ * 2 - vista.op * 0.5 * fermo, corsa * 0.55 + cal * 0.6 + vista.oy * 0.6 * fermo, r.rotation.z + corsa * 0.15 + (ric > 0 ? Math.sin(ric * PI) * 0.25 : 0) + vista.oy * 0.5 * fermo);
     tFlash -= dt; vista.lampo.visible = tFlash > 0; vista.luce.intensity = tFlash > 0 ? 1.4 : 0;
-    if (vista.lampo.visible) { vista.lampo.rotation.z = Math.random() * PI; const sc = 1.6 + Math.random() * 0.8; vista.lampo.scale.set(sc, sc, sc); }
+    if (vista.lampo.visible) { vista.lampo.rotation.z = Math.random() * PI; const sc = 1.25 + Math.random() * 0.7; vista.lampo.scale.set(sc, sc, sc * (0.8 + Math.random() * 0.6)); }
     // col fucile di precisione e il mirino pieno si guarda nel cannocchiale
     const cannocchiale = w.id === 'aquila' && mirK > 0.85; vista.g.visible = !cannocchiale; ui.scope.style.display = cannocchiale ? 'block' : 'none';
   }
@@ -553,27 +560,64 @@
   /* ---------- Ultima Luce: bottino e zona ---------- */
   let zonaMesh = null, zonaProx = null;
   function preparaUltima() {
-    cerchi = RG.cerchiZona(mp); bottino = RG.bottinoUltima(mp).map(o => Object.assign(o, { preso: false, g: modelloBottino(o) }));
-    const mat = new T.MeshBasicMaterial({ color: 0x3a1f5a, transparent: true, opacity: 0.38, side: T.DoubleSide, depthWrite: false });
-    zonaMesh = new T.Mesh(new T.CylinderGeometry(1, 1, 80, 64, 1, true), mat); zonaMesh.position.y = 30; scena.add(zonaMesh);
+    cerchi = RG.cerchiZona(mp); bottino = RG.bottinoUltima(mp).map(o => Object.assign(o, { preso: false })); bot3 = null; bottino.forEach(modelloBottino);
+    // il muro del buio: fitto in basso, sfuma verso l'alto (non tinge piu' di viola tutto il cielo)
+    const [cvB, xB] = B.tela(64, 128), gB = xB.createLinearGradient(0, 128, 0, 0); gB.addColorStop(0, 'rgba(255,255,255,.95)'); gB.addColorStop(0.16, 'rgba(255,255,255,.6)'); gB.addColorStop(0.5, 'rgba(255,255,255,.2)'); gB.addColorStop(1, 'rgba(255,255,255,0)'); xB.fillStyle = gB; xB.fillRect(0, 0, 64, 128);
+    for (let i = 0; i < 26; i++) { const x0 = (i * 37) % 64, a = 0.05 + ((i * 13) % 7) * 0.012; const g2 = xB.createLinearGradient(0, 128, 0, 30 + (i * 29) % 60); g2.addColorStop(0, 'rgba(255,255,255,' + a + ')'); g2.addColorStop(1, 'rgba(255,255,255,0)'); xB.fillStyle = g2; xB.fillRect(x0, 0, 2 + i % 3, 128); }
+    const txB = B.tex(cvB); txB.wrapS = T.RepeatWrapping; txB.repeat.set(48, 1);
+    const mat = new T.MeshBasicMaterial({ color: 0x4a2a78, map: txB, transparent: true, opacity: 0.62, side: T.DoubleSide, depthWrite: false, fog: false });
+    zonaMesh = new T.Mesh(new T.CylinderGeometry(1, 1, 46, 64, 1, true), mat); zonaMesh.position.y = 23; scena.add(zonaMesh);
     zonaProx = new T.Mesh(new T.RingGeometry(0.985, 1, 96), new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.6, side: T.DoubleSide, depthWrite: false })); zonaProx.rotation.x = -PI / 2; zonaProx.position.y = 0.08; scena.add(zonaProx);
   }
-  function modelloBottino(o) {
-    const g = new T.Group(); g.position.set(o.x, 0, o.z); scena.add(g);
-    const col = o.tipo === 'arma' ? RG.RARITA[o.rar].colore : o.tipo === 'corazza' ? '#4aa3ff' : o.tipo === 'fiala' ? '#7dffb0' : '#ffb347';
-    const an = new T.Mesh(new T.RingGeometry(0.42, 0.55, 24), new T.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.9, side: T.DoubleSide, depthWrite: false })); an.rotation.x = -PI / 2; an.position.y = 0.05; g.add(an);
-    const raggio = new T.Mesh(new T.CylinderGeometry(0.06, 0.06, 2.2, 6, 1, true), new T.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.5, depthWrite: false })); raggio.position.y = 1.1; g.add(raggio);
-    const p = new T.Group(); p.position.y = 0.6; g.add(p); g.userData.p = p;
-    if (o.tipo === 'arma') { const s = AR.sagoma(o.arma); s.rotation.y = PI / 2; p.add(s); }
-    else if (o.tipo === 'corazza') { p.add(B.mesh(new T.BoxGeometry(0.5, 0.55, 0.25), B.M('#3c6bb0'), { cast: false })); p.add(B.mesh(new T.BoxGeometry(0.52, 0.08, 0.27), B.M('#ffd36a'), { y: 0.1, cast: false })); }
-    else if (o.tipo === 'fiala') { p.add(B.mesh(new T.CylinderGeometry(0.12, 0.15, 0.32, 10), new T.MeshBasicMaterial({ color: 0x7dffb0 }), { cast: false })); p.add(B.mesh(new T.CylinderGeometry(0.05, 0.05, 0.12, 8), B.M('#8a5a36'), { y: 0.21, cast: false })); }
-    else p.add(B.mesh(new T.SphereGeometry(0.14, 10, 8), B.M('#3d4a32'), { cast: false }));
-    return g;
+  /* il bottino si disegna a gruppi: un colpo solo per tutti gli anelli, uno per i fasci di luce, uno per ogni tipo di oggetto
+     (prima erano tre o piu' chiamate per ognuno dei 130 e passa oggetti). Ogni oggetto ha un posto nel suo gruppo. */
+  let bot3 = null;
+  function gruppiBottino() {
+    const M4 = new T.Matrix4(), Q = new T.Quaternion(), V = new T.Vector3(), UNO = new T.Vector3(1, 1, 1), SU = new T.Vector3(0, 1, 0), NIENTE = new T.Matrix4().makeScale(0, 0, 0), col = new T.Color(), gr = {};
+    const nuovo = (geo, mat, cap) => { const im = new T.InstancedMesh(geo, mat, cap); im.name = 'fronte:bottino'; im.frustumCulled = false; im.count = 0; scena.add(im); return { im, liberi: [], cap }; };
+    const posto = g => { if (g.liberi.length) return g.liberi.pop(); if (g.im.count >= g.cap) return -1; return g.im.count++; };
+    const an = new T.RingGeometry(0.42, 0.55, 24); an.rotateX(-PI / 2);
+    const [cv, cx] = B.tela(32, 128), gv = cx.createLinearGradient(0, 128, 0, 0); gv.addColorStop(0, 'rgba(255,255,255,.95)'); gv.addColorStop(0.35, 'rgba(255,255,255,.5)'); gv.addColorStop(1, 'rgba(255,255,255,0)'); cx.fillStyle = gv; cx.fillRect(0, 0, 32, 128);
+    cx.globalCompositeOperation = 'destination-in'; const go = cx.createLinearGradient(0, 0, 32, 0); go.addColorStop(0, 'rgba(0,0,0,0)'); go.addColorStop(0.5, 'rgba(0,0,0,1)'); go.addColorStop(1, 'rgba(0,0,0,0)'); cx.fillStyle = go; cx.fillRect(0, 0, 32, 128);
+    const fa = AR.fondi([0, PI / 2].map(ry => { const m = new T.Mesh(new T.PlaneGeometry(0.5, 2.8), null); m.position.y = 1.4; m.rotation.y = ry; return m; }));
+    const cap = bottino.length + 56;
+    gr.anello = nuovo(an, new T.MeshBasicMaterial({ transparent: true, opacity: 0.9, side: T.DoubleSide, depthWrite: false }), cap);
+    gr.fascio = nuovo(fa, new T.MeshBasicMaterial({ map: B.tex(cv), transparent: true, opacity: 0.75, side: T.DoubleSide, depthWrite: false, blending: T.AdditiveBlending }), cap);
+    const matO = new T.MeshLambertMaterial({ vertexColors: true, emissive: 0x1c1c1c }), conta = {};
+    bottino.forEach(o => { const k = o.tipo === 'arma' ? o.arma : o.tipo; conta[k] = (conta[k] || 0) + 1; });
+    const forma = k => {
+      const g = new T.Group();
+      if (RG.ARMI[k]) { const ga = AR.geoSagoma(k).clone(); ga.rotateY(PI / 2); return ga; }
+      if (k === 'corazza') { g.add(B.mesh(new T.BoxGeometry(0.5, 0.55, 0.25), B.M('#3c6bb0'), { cast: false })); g.add(B.mesh(new T.BoxGeometry(0.52, 0.08, 0.27), B.M('#ffd36a'), { y: 0.1, cast: false })); }
+      else if (k === 'fiala') { g.add(B.mesh(new T.CylinderGeometry(0.12, 0.15, 0.32, 10), B.M('#7dffb0'), { cast: false })); g.add(B.mesh(new T.CylinderGeometry(0.05, 0.05, 0.12, 8), B.M('#8a5a36'), { y: 0.21, cast: false })); }
+      else g.add(B.mesh(new T.SphereGeometry(0.14, 10, 8), B.M('#3d4a32'), { cast: false }));
+      const geo = AR.fondi(g); g.traverse(m => { if (m.geometry) m.geometry.dispose(); }); return geo;
+    };
+    const gruppo = k => gr[k] || (gr[k] = nuovo(forma(k), matO, (conta[k] || 0) + (RG.ARMI[k] ? 22 : 4)));
+    return {
+      metti(o) {
+        const k = o.tipo === 'arma' ? o.arma : o.tipo, g = gruppo(k);
+        col.set(o.tipo === 'arma' ? RG.RARITA[o.rar].colore : o.tipo === 'corazza' ? '#4aa3ff' : o.tipo === 'fiala' ? '#7dffb0' : '#ffb347');
+        o.p3 = { k, i: posto(g), a: posto(gr.anello), f: posto(gr.fascio) };
+        M4.makeTranslation(o.x, 0.05, o.z); if (o.p3.a >= 0) { gr.anello.im.setMatrixAt(o.p3.a, M4); gr.anello.im.setColorAt(o.p3.a, col); gr.anello.im.instanceColor.needsUpdate = true; gr.anello.im.instanceMatrix.needsUpdate = true; }
+        M4.makeTranslation(o.x, 0, o.z); if (o.p3.f >= 0) { gr.fascio.im.setMatrixAt(o.p3.f, M4); gr.fascio.im.setColorAt(o.p3.f, col); gr.fascio.im.instanceColor.needsUpdate = true; gr.fascio.im.instanceMatrix.needsUpdate = true; }
+      },
+      togli(o) {
+        const p = o.p3; if (!p) return; o.p3 = null;
+        [[gr[p.k], p.i], [gr.anello, p.a], [gr.fascio, p.f]].forEach(([g, i]) => { if (i < 0) return; g.im.setMatrixAt(i, NIENTE); g.im.instanceMatrix.needsUpdate = true; g.liberi.push(i); });
+      },
+      gira(t) {   // gli oggetti girano e dondolano piano
+        bottino.forEach(o => { const p = o.p3; if (!p || p.i < 0) return; Q.setFromAxisAngle(SU, t * 1.5 + o.id); V.set(o.x, 0.6 + Math.sin(t * 2 + o.id) * 0.08, o.z); M4.compose(V, Q, UNO); gr[p.k].im.setMatrixAt(p.i, M4); });
+        Object.keys(gr).forEach(k => { if (k !== 'anello' && k !== 'fascio') gr[k].im.instanceMatrix.needsUpdate = true; });
+      },
+      gruppi: gr
+    };
   }
+  function modelloBottino(o) { if (!bot3) bot3 = gruppiBottino(); bot3.metti(o); return null; }
   function lasciaCadere(v) {
     if (gara) return;
     const w = v.armi.find(a => a.id !== 'grillo'); if (!w) return;
-    const o = { id: bottino.length, tipo: 'arma', arma: w.id, rar: w.rar, x: v.x, z: v.z, preso: false }; o.g = modelloBottino(o); bottino.push(o);
+    const o = { id: bottino.length, tipo: 'arma', arma: w.id, rar: w.rar, x: v.x, z: v.z, preso: false }; bottino.push(o); modelloBottino(o);
   }
   // cosa succede prendendo un oggetto: restituisce true se l'ha preso
   function raccogli(s, o, scambia) {
@@ -582,20 +626,20 @@
       const w = armaDi(o.arma, o.rar), gia = s.armi.findIndex(a => a.id === o.arma);
       if (gia >= 0) { if (s.armi[gia].rar >= o.rar) { s.armi[gia].arma.ris = Math.min(s.armi[gia].arma.def.ris * 2, s.armi[gia].arma.ris + w.arma.def.cap * 2); o.preso = true; } else { s.armi[gia] = w; o.preso = true; } }
       else if (s.armi.length < 2) { s.armi.push(w); s.ai = s.armi.length - 1; o.preso = true; }
-      else if (scambia || s.bot) { const k = s.bot ? (s.armi[0].id === 'grillo' ? 0 : s.armi[1].id === 'grillo' ? 1 : s.armi[0].rar <= s.armi[1].rar ? 0 : 1) : s.ai; if (s.bot && s.armi[k].rar > o.rar && s.armi[k].id !== 'grillo') return false; const vecchia = s.armi[k]; s.armi[k] = w; s.ai = k; o.preso = true; if (!gara) { const n = { id: bottino.length, tipo: 'arma', arma: vecchia.id, rar: vecchia.rar, x: s.x + 0.6, z: s.z, preso: false }; n.g = modelloBottino(n); bottino.push(n); } }
+      else if (scambia || s.bot) { const k = s.bot ? (s.armi[0].id === 'grillo' ? 0 : s.armi[1].id === 'grillo' ? 1 : s.armi[0].rar <= s.armi[1].rar ? 0 : 1) : s.ai; if (s.bot && s.armi[k].rar > o.rar && s.armi[k].id !== 'grillo') return false; const vecchia = s.armi[k]; s.armi[k] = w; s.ai = k; o.preso = true; if (!gara) { const n = { id: bottino.length, tipo: 'arma', arma: vecchia.id, rar: vecchia.rar, x: s.x + 0.6, z: s.z, preso: false }; bottino.push(n); modelloBottino(n); } }
       if (o.preso) { cambiaSagoma(s); if (s.io) aggVista(true); }
     } else if (o.tipo === 'corazza') { if (s.scudo >= RG.ULTIMA.corazza) return false; s.scudo = Math.min(RG.ULTIMA.corazza, s.scudo + o.n); o.preso = true; }
     else if (o.tipo === 'fiala') { if (s.hp >= RG.VITA) return false; s.hp = Math.min(RG.VITA, s.hp + o.n); o.preso = true; }
     else { if (s.granate >= 3) return false; s.granate++; o.preso = true; }
-    if (o.preso) { o.g.visible = false; if (s.io) { SN.raccogli(); if (gara) { mieiPresi.push(o.id); if (mieiPresi.length > 12) mieiPresi.shift(); } } }
+    if (o.preso) { bot3.togli(o); if (s.io) { SN.raccogli(); if (gara) { mieiPresi.push(o.id); if (mieiPresi.length > 12) mieiPresi.shift(); } } }
     return o.preso;
   }
   function raccogliVicino(s) { bottino.forEach(o => { if (!o.preso && o.tipo !== 'arma' && Math.hypot(s.x - o.x, s.z - o.z) < 1.2) raccogli(s, o); }); }
   function aggUltima(dt) {
     const z = RG.zona(cerchi, tGara);
-    zonaMesh.scale.set(Math.max(0.5, z.r), 1, Math.max(0.5, z.r)); zonaMesh.position.x = z.x; zonaMesh.position.z = z.z;
+    zonaMesh.scale.set(Math.max(0.5, z.r), 1, Math.max(0.5, z.r)); zonaMesh.position.x = z.x; zonaMesh.position.z = z.z; zonaMesh.material.map.offset.x += dt * 0.004;
     const p = z.prossima; zonaProx.visible = !!p && p.r > 0; if (p) { zonaProx.scale.set(p.r, p.r, 1); zonaProx.position.x = p.x; zonaProx.position.z = p.z; }
-    bottino.forEach(o => { if (!o.preso) { o.g.userData.p.rotation.y += dt * 1.5; o.g.userData.p.position.y = 0.6 + Math.sin(tGara * 2 + o.id) * 0.08; } });
+    if (bot3) bot3.gira(tGara);
     tZonaDanno -= dt; const tick = tZonaDanno <= 0; if (tick) tZonaDanno = 1;
     soldati.forEach(s => { if (!s.vivo || s.remoto) return; if (RG.fuoriZona(z, s.x, s.z) && tick) { s.hp -= z.danno; s.tDanno = 0; if (s.io) { SN.buio(); scossa = Math.min(1, scossa + 0.25); } if (s.hp <= 0) elimina(s, null, false, 'buio'); } });
     if (io && io.vivo) {
@@ -636,7 +680,7 @@
     const col = s => modo.squadre ? RG.SQUADRE[s.team].colore : s.io ? '#7fd0ff' : '#ff8a7a';
     const nm = s => '<b style="color:' + col(s) + '">' + esc(s.io ? 'Tu' : s.nome) + '</b>';
     const ico = arma === 'granata' ? '💥' : arma === 'calcio' ? '👊' : arma === 'buio' ? '🌑' : arma === 'pioggia' ? '🌠' : arma === 'cometa' ? '☄️' : arma === 'sigillo' ? '💠' : '<i>' + esc((RG.ARMI[arma] || {}).nome || '') + '</i>';
-    const d = document.createElement('div'); d.innerHTML = (da ? nm(da) + ' ' : '') + ico + (testa ? ' 🎯' : '') + ' ' + nm(v); ui.feed.appendChild(d);
+    const d = document.createElement('div'); if ((da && da.io) || v.io) d.className = 'io'; d.innerHTML = (da ? nm(da) + ' ' : '') + ico + (testa ? ' 🎯' : '') + ' ' + nm(v); ui.feed.appendChild(d);
     while (ui.feed.children.length > 5) ui.feed.firstChild.remove(); setTimeout(() => d.remove(), 5000);
   }
   function segnaColpo(testa) { tColpo = 0.18; ui.hit.className = 'fr-hit on' + (testa ? ' testa' : ''); if (testa) SN.testa(); else SN.colpito(); }
@@ -674,6 +718,7 @@
     // vita (e corazza in Ultima Luce)
     const hp = clamp(io.hp / RG.VITA, 0, 1);
     ui.vita.style.setProperty('--v', (hp * 100) + '%'); ui.vita.style.setProperty('--s', (io.scudo / RG.ULTIMA.corazza * 100) + '%'); ui.vita.classList.toggle('scudo', modo.id === 'ultima');
+    const nv = Math.max(0, Math.ceil(io.hp)); if (ui.vitaN._n !== nv) { ui.vitaN._n = nv; ui.vitaN.textContent = nv; ui.vita.classList.toggle('media', hp <= 0.6 && hp > 0.3); ui.vita.classList.toggle('poca', hp <= 0.3); }
     ui.rosso.style.opacity = io.vivo ? clamp((0.7 - hp) * 1.4, 0, 0.85) : 0;
     // mirino che si allarga sparando e muovendosi
     const w = io.armi[io.ai] || io.armi[0];
@@ -687,10 +732,10 @@
   }
   function radar() {
     const c = ui.radar.getContext('2d'), S = ui.radar.width, R = S / 2, vista_ = mp.id === 'ultima' ? 55 : 32, k = R / vista_;
-    c.save(); c.clearRect(0, 0, S, S); c.beginPath(); c.arc(R, R, R - 1, 0, 7); c.clip();
-    c.fillStyle = '#1a1622'; c.fillRect(0, 0, S, S);
+    c.save(); c.clearRect(0, 0, S, S);
+    c.fillStyle = '#14161b'; c.fillRect(0, 0, S, S);
     c.translate(R, R); c.rotate(io.yaw - PI);
-    const mk = mini.k, sc = k / mk; c.save(); c.scale(sc, sc); c.globalAlpha = 0.92; c.drawImage(mini.cv, -mini.ox - io.x * mk, -mini.oz - io.z * mk); c.restore();
+    const mk = mini.k, sc = k / mk; c.save(); c.scale(sc, sc); c.globalAlpha = 0.9; c.drawImage(mini.cv, -mini.ox - io.x * mk, -mini.oz - io.z * mk); c.restore();
     const P = (x, z) => [(x - io.x) * k, (z - io.z) * k];
     if (modo.id === 'dominio') lampioni.forEach(l => { const [x, y] = P(l.x, l.z); c.fillStyle = colSq(l.own); c.beginPath(); c.arc(x, y, 7, 0, 7); c.fill(); c.save(); c.translate(x, y); c.rotate(PI - io.yaw); c.fillStyle = '#1a1622'; c.font = 'bold 9px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(l.nome, 0, 0.5); c.restore(); });
     if (modo.id === 'sigillo') { mp.siti.forEach(st => { const [x, y] = P(st.x, st.z); c.strokeStyle = '#ffd36a'; c.lineWidth = 2; c.beginPath(); c.arc(x, y, RG.SIGILLO.raggio * k, 0, 7); c.stroke(); c.save(); c.translate(x, y); c.rotate(PI - io.yaw); c.fillStyle = '#ffd36a'; c.font = 'bold 10px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(st.id, 0, 0); c.restore(); }); if (sig.aTerra || sig.piazzato) { const [x, y] = P(sig.x, sig.z); c.fillStyle = sig.piazzato ? '#ff6a5a' : '#9fe9ff'; c.beginPath(); c.moveTo(x, y - 5); c.lineTo(x + 4, y); c.lineTo(x, y + 5); c.lineTo(x - 4, y); c.fill(); } }
@@ -698,22 +743,29 @@
     const vedeTutti = modo.squadre ? gufo[io.team] > tGara : (io.gufo || 0) > tGara;
     soldati.forEach(s => {
       if (!s.vivo || s === io) return; const amico = !nemici(io, s); if (!amico && !(s.tRadar > 0 || vedeTutti)) return;
-      const [x, y] = P(s.x, s.z); c.fillStyle = amico ? '#7fd0ff' : '#ff5a4a'; c.beginPath(); c.arc(x, y, 3.2, 0, 7); c.fill();
+      const [x, y] = P(s.x, s.z); c.fillStyle = amico ? '#7fd0ff' : '#ff5a4a'; c.strokeStyle = 'rgba(12,14,18,.85)'; c.lineWidth = 1.5; c.beginPath(); c.arc(x, y, 4, 0, 7); c.fill(); c.stroke();
     });
     c.restore();
-    c.fillStyle = '#ffe9a8'; c.beginPath(); c.moveTo(R, R - 7); c.lineTo(R + 5, R + 5); c.lineTo(R, R + 2); c.lineTo(R - 5, R + 5); c.closePath(); c.fill();
+    // cornice: anello di distanza, cono di vista, bordo scuro e la mia freccia
+    c.strokeStyle = 'rgba(244,236,216,.16)'; c.lineWidth = 1; c.beginPath(); c.arc(R, R, R * 0.5, 0, 7); c.stroke(); c.beginPath(); c.arc(R, R, R * 0.98, 0, 7); c.stroke();
+    const cono = c.createRadialGradient(R, R, 0, R, R, R * 0.8); cono.addColorStop(0, 'rgba(255,233,168,.34)'); cono.addColorStop(1, 'rgba(255,233,168,0)'); c.fillStyle = cono; c.beginPath(); c.moveTo(R, R); c.arc(R, R, R * 0.8, -PI / 2 - 0.62, -PI / 2 + 0.62); c.closePath(); c.fill();
+    const bordo = c.createRadialGradient(R, R, R * 0.8, R, R, R * 1.42); bordo.addColorStop(0, 'rgba(12,14,18,0)'); bordo.addColorStop(1, 'rgba(12,14,18,.7)'); c.fillStyle = bordo; c.fillRect(0, 0, S, S);
+    c.fillStyle = '#ffe9a8'; c.strokeStyle = 'rgba(12,14,18,.9)'; c.lineWidth = 2; c.beginPath(); c.moveTo(R, R - 9); c.lineTo(R + 6.5, R + 6); c.lineTo(R, R + 2.5); c.lineTo(R - 6.5, R + 6); c.closePath(); c.stroke(); c.fill();
   }
 
   /* ---------- avatar degli altri ---------- */
   function aggAvatar(dt, t) {
+    let nOmbre = 0;
     soldati.forEach(s => {
-      if (!s.av) return; const r = s.av.root;
+      if (!s.av) return; const r = s.av.root, sc0 = s.av.vero ? 1 : 0.9;
       if (!s.vivo) {
-        if (s.morto > 0) { s.morto += dt; r.rotation.x = -Math.min(1, s.morto * 3) * PI / 2 * 0.9; const k = clamp(1.4 - s.morto, 0, 1); r.scale.setScalar(0.9 * (0.3 + 0.7 * k)); if (s.morto > 1.4) r.visible = false; }
+        if (s.morto > 0) { s.morto += dt; r.rotation.x = -Math.min(1, s.morto * 3) * PI / 2 * 0.9; const k = clamp(1.4 - s.morto, 0, 1); r.scale.setScalar(sc0 * (0.3 + 0.7 * k)); if (s.morto > 1.4) r.visible = false; }
         return;
       }
-      r.visible = !(spetta && spetta === s); r.scale.setScalar(0.9);
+      r.visible = !(spetta && spetta === s); r.scale.setScalar(sc0);
       r.position.set(s.x, s.y, s.z); r.rotation.y = s.yaw; r.rotation.x = 0;
+      if (r.visible && s.y < 3) ombre.metti(nOmbre++, s.x, s.z, 1.15 - Math.min(0.5, s.y * 0.2));
+      if (s.av.vero) { s.av.aggiorna(dt, s, t); if (s.et) s.et.visible = true; return; }
       s.av.aggiorna(dt, s.vel, t);
       // posa con l'arma: braccia avanti, il busto segue lo sguardo
       const P_ = s.av.parti, p = s.pitch || 0;
@@ -721,6 +773,7 @@
       s.gun.rotation.x = -p; s.av.corpo.position.y -= (1.8 - s.alt) * 0.42;
       if (s.et) s.et.visible = s.vivo;
     });
+    ombre.fine(nOmbre);
   }
 
   /* ---------- flusso della partita ---------- */
@@ -730,7 +783,7 @@
     modo = RG.MODALITA[o.modo]; nPartita++;
     const mappa = o.modo === 'ultima' ? RG.mappaUltima(o.seme) : RG.MAPPE[o.mappa];
     preparaMappa(mappa);
-    punti = [0, 0]; vinti = [0, 0]; round = 0; gufo = [0, 0]; xpPartita = 0; granate.length = 0; effetti.length = 0; serieIo.length = 0; lampioni = []; sig = null; bottino = []; cerchi = null; zonaMesh = null; spetta = null; fineInfo = null; azione = null;
+    punti = [0, 0]; vinti = [0, 0]; round = 0; gufo = [0, 0]; xpPartita = 0; granate.length = 0; effetti.length = 0; serieIo.length = 0; lampioni = []; sig = null; bottino = []; bot3 = null; cerchi = null; zonaMesh = null; spetta = null; fineInfo = null; azione = null;
     soldati = o.giocatori.map((g, i) => nuovoSoldato(Object.assign({ conAvatar: false, idx: i, lvl: RG.LIVELLI[sel.liv], tVede: Math.random() * 0.2, classe: g.io ? sel.classe : g.classe !== undefined ? g.classe : Math.floor(Math.random() * RG.CLASSI.length) }, g)));
     io = soldati.find(s => s.io);
     soldati.forEach(s => { if (!s.io) creaAvatar(s); });
@@ -844,6 +897,7 @@
     if (C) { const vis = stato === 'gara' && io.vivo; if (vis !== C.attivo) C.mostra(vis); }
     if (Math.abs(camFps.aspect - asp) > 0.001) { camFps.aspect = asp; camFps.updateProjectionMatrix(); }
     if (stato !== 'menu') aggHud(dt);
+    if (scen && scen.anim) scen.anim(t, dt, camFps);   // cielo e polvere seguono chi guarda
     renderer.render(scena, camFps);
     if (renderer.info) F._info = renderer.info.render;
   };
@@ -867,12 +921,13 @@
   }
 
   /* ---------- menu (lobby) ---------- */
-  let menuScena = null, menuCam = null;
+  let menuScena = null, menuScen = null, menuCam = null;
   function menuFrame(dt, t, renderer, asp) {
-    if (!menuScena) { menuScena = new T.Scene(); B.FronteScenario.costruisci(menuScena, RG.MAPPE.borgo); menuCam = new T.PerspectiveCamera(50, asp, 0.5, 300); }
+    if (!menuScena) { menuScena = new T.Scene(); menuScen = B.FronteScenario.costruisci(menuScena, RG.MAPPE.borgo); menuCam = new T.PerspectiveCamera(50, asp, 0.5, 900); }
     const a = t * 0.06; menuCam.position.set(Math.cos(a) * 34, 15, Math.sin(a) * 26); menuCam.lookAt(0, 2, 0);
     if (Math.abs(menuCam.aspect - asp) > 0.001) { menuCam.aspect = asp; menuCam.updateProjectionMatrix(); }
     tAmici -= dt; if (tAmici <= 0) { tAmici = 0.5; scriviAmici(); }
+    menuCam.updateMatrixWorld(); if (menuScen.anim) menuScen.anim(t, dt, menuCam);
     renderer.render(menuScena, menuCam);
   }
   function menu() {
@@ -992,7 +1047,7 @@
       if (Array.isArray(d.gr)) d.gr.forEach(q => { if (Array.isArray(q) && nn(q[0], 0) > r.nGr) { r.nGr = q[0]; if (stato === 'gara') lancia(s, { x: nn(q[1], 0), y: nn(q[2], 1), z: nn(q[3], 0), vx: nn(q[4], 0), vy: nn(q[5], 0), vz: nn(q[6], 0) }); } });
       if (Array.isArray(d.mo)) d.mo.forEach(q => { if (Array.isArray(q) && nn(q[0], 0) > r.nMo) { r.nMo = q[0]; if (s.vivo) { const da = soldati.find(x => x.id === String(q[1])) || null; elimina(s, da, !!q[2], String(q[3] || '')); } } });
       if (Array.isArray(d.az)) d.az.forEach(q => { if (Array.isArray(q) && nn(q[0], 0) > r.nAz) { r.nAz = q[0]; if (q[1] === 'serie' && RG.SERIE.some(x => x.id === q[2])) usaSerie(s, q[2]); else if (sig && capo() && (q[1] === 'piazza' || q[1] === 'spegni')) completaAzione(s, { tipo: q[1], sito: clamp(nn(q[2], 0), 0, 1) }); } });
-      if (Array.isArray(d.pk)) d.pk.forEach(id => { if (!r.pk.has(id)) { r.pk.add(id); const o = bottino.find(x => x.id === id); if (o && !o.preso) { o.preso = true; o.g.visible = false; } } });
+      if (Array.isArray(d.pk)) d.pk.forEach(id => { if (!r.pk.has(id)) { r.pk.add(id); const o = bottino.find(x => x.id === id); if (o && !o.preso) { o.preso = true; if (bot3) bot3.togli(o); } } });
       if (!s.vivo && d.vi && stato !== 'fine' && modo.rinascita) { s.vivo = true; s.hp = RG.VITA; s.morto = 0; if (s.av) { s.av.root.visible = true; s.av.root.rotation.x = 0; } }
       s.hp = s.vivo ? nn(d.hp, s.hp) : 0;
     });
@@ -1021,36 +1076,58 @@ body.fr-attivo #toast,body.fr-attivo #barra-alto,body.fr-attivo #controlli,body.
 body.fr-attivo #app{--h-tab:0px;transition:none}
 #fr-hud{position:absolute;inset:0;z-index:12;pointer-events:none;font-family:system-ui,sans-serif;color:#f4ecd8;display:none;-webkit-user-select:none;user-select:none;--oro:#e2b24f;--fondo:rgba(16,14,22,.82)}
 body.fr-attivo #fr-hud{display:block}
-#fr-hud .fr-top{position:absolute;left:50%;top:calc(env(safe-area-inset-top,0px) + 6px);transform:translateX(-50%);display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:center;max-width:62%}
-#fr-hud .fr-top .sq{display:flex;align-items:center;gap:6px;background:var(--fondo);border-bottom:3px solid var(--c);padding:3px 9px;font-weight:900;font-size:20px;font-variant-numeric:tabular-nums}
-#fr-hud .fr-top .sq i{font-style:normal;font-size:10px;letter-spacing:.12em;text-transform:uppercase;opacity:.85}
-#fr-hud .fr-top .tm{background:var(--fondo);padding:3px 10px;font-weight:800;font-size:17px;text-align:center;font-variant-numeric:tabular-nums;line-height:1.05}
-#fr-hud .fr-top .tm small{display:block;font-size:9px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;opacity:.75}
-#fr-hud .fr-top .lp{display:flex;gap:5px;flex-basis:100%;justify-content:center}
-#fr-hud .fr-top .lp em{font-style:normal;width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:12px;color:#1a1622;background:conic-gradient(var(--cc) var(--k),var(--c) 0);border:2px solid rgba(255,255,255,.7)}
-#fr-hud .fr-top .vv{display:flex;gap:3px;flex-basis:100%;justify-content:center;align-items:center}#fr-hud .fr-top .vv i{width:9px;height:9px;border-radius:2px}#fr-hud .fr-top .vv u{width:10px}
-#fr-hud .fr-radar{position:absolute;left:calc(env(safe-area-inset-left,0px) + 10px);top:calc(env(safe-area-inset-top,0px) + 8px);width:118px;height:118px;border-radius:50%;border:2px solid rgba(244,236,216,.55);box-shadow:0 2px 10px rgba(0,0,0,.4)}
-#fr-hud .fr-feed{position:absolute;right:calc(env(safe-area-inset-right,0px) + 96px);top:calc(env(safe-area-inset-top,0px) + 8px);display:flex;flex-direction:column;align-items:flex-end;gap:3px;font-size:12px}
-#fr-hud .fr-feed div{background:rgba(16,14,22,.62);padding:2px 7px}#fr-hud .fr-feed i{font-style:normal;font-size:10px;opacity:.8;padding:0 3px}
-#fr-hud .fr-btn{position:absolute;right:calc(env(safe-area-inset-right,0px) + 10px);top:calc(env(safe-area-inset-top,0px) + 8px);pointer-events:auto;padding:7px 12px;background:var(--fondo);border:1px solid rgba(244,236,216,.35);color:#f4ecd8;font:inherit;font-weight:800;font-size:13px;cursor:pointer}
+#fr-hud{--pan:linear-gradient(180deg,rgba(12,14,18,.84),rgba(12,14,18,.62));--osso:#f4ecd8}
+#fr-hud .fr-vig{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 46%,transparent 50%,rgba(8,6,4,.2) 78%,rgba(8,6,4,.46) 100%),linear-gradient(180deg,rgba(255,176,96,.05),rgba(18,40,72,.08))}
+#fr-hud .fr-top{position:absolute;left:50%;top:calc(env(safe-area-inset-top,0px) + 6px);transform:translateX(-50%);display:flex;align-items:stretch;gap:3px;flex-wrap:wrap;justify-content:center;max-width:62%;filter:drop-shadow(0 2px 3px rgba(0,0,0,.45))}
+#fr-hud .fr-top .sq{display:flex;align-items:center;gap:8px;min-width:78px;justify-content:flex-end;background:var(--pan);box-shadow:inset 0 -3px 0 var(--c);padding:3px 16px 5px 12px;font-weight:900;font-size:23px;line-height:1;font-variant-numeric:tabular-nums;clip-path:polygon(0 0,100% 0,calc(100% - 9px) 100%,0 100%)}
+#fr-hud .fr-top .sq~.sq{justify-content:flex-start;padding:3px 12px 5px 16px;clip-path:polygon(9px 0,100% 0,100% 100%,0 100%)}
+#fr-hud .fr-top .sq i{font-style:normal;font-size:9.5px;font-weight:800;letter-spacing:.16em;text-transform:uppercase;color:var(--c);filter:brightness(1.35)}
+#fr-hud .fr-top .tm{background:var(--pan);min-width:58px;padding:3px 10px 4px;font-weight:900;font-size:18px;text-align:center;font-variant-numeric:tabular-nums;line-height:1.05;box-shadow:inset 0 2px 0 rgba(244,236,216,.55)}
+#fr-hud .fr-top .tm small{display:block;font-size:8.5px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--oro)}
+#fr-hud .fr-top .lp{display:flex;gap:6px;flex-basis:100%;justify-content:center;margin-top:3px}
+#fr-hud .fr-top .lp em{font-style:normal;width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:12px;color:#14161b;background:conic-gradient(var(--cc) var(--k),var(--c) 0);border:2px solid rgba(12,14,18,.85);box-shadow:0 0 0 1.5px rgba(244,236,216,.8)}
+#fr-hud .fr-top .vv{display:flex;gap:3px;flex-basis:100%;justify-content:center;align-items:center;margin-top:3px}#fr-hud .fr-top .vv i{width:10px;height:10px;transform:skewX(-12deg);box-shadow:0 0 0 1px rgba(0,0,0,.5)}#fr-hud .fr-top .vv u{width:10px}
+#fr-hud .fr-radar{position:absolute;left:calc(env(safe-area-inset-left,0px) + 10px);top:calc(env(safe-area-inset-top,0px) + 8px);width:128px;height:128px;border-radius:9px;border:1.5px solid rgba(244,236,216,.7);box-shadow:0 0 0 3px rgba(12,14,18,.6),0 4px 12px rgba(0,0,0,.45)}
+#fr-hud .fr-rtac{position:absolute;left:calc(env(safe-area-inset-left,0px) + 5px);top:calc(env(safe-area-inset-top,0px) + 3px);width:141px;height:141px;background:linear-gradient(var(--oro),var(--oro)) 0 0/16px 2px,linear-gradient(var(--oro),var(--oro)) 0 0/2px 16px,linear-gradient(var(--oro),var(--oro)) 100% 100%/16px 2px,linear-gradient(var(--oro),var(--oro)) 100% 100%/2px 16px;background-repeat:no-repeat}
+#fr-hud .fr-feed{position:absolute;right:calc(env(safe-area-inset-right,0px) + 10px);top:calc(env(safe-area-inset-top,0px) + 46px);display:flex;flex-direction:column;align-items:flex-end;gap:3px;font-size:12.5px;font-weight:600}
+#fr-hud .fr-feed div{background:linear-gradient(90deg,transparent,rgba(12,14,18,.72) 22px);padding:3px 9px 3px 26px;border-right:3px solid rgba(244,236,216,.35);animation:frentra .18s ease-out}#fr-hud .fr-feed div.io{border-right-color:var(--oro);background:linear-gradient(90deg,transparent,rgba(58,44,16,.82) 22px)}
+#fr-hud .fr-feed i{font-style:normal;font-size:9.5px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;opacity:.75;padding:0 5px}@keyframes frentra{from{opacity:0;transform:translateX(14px)}}
+#fr-hud .fr-btn{position:absolute;right:calc(env(safe-area-inset-right,0px) + 10px);top:calc(env(safe-area-inset-top,0px) + 8px);pointer-events:auto;padding:7px 14px;background:var(--pan);border:0;box-shadow:inset 0 0 0 1px rgba(244,236,216,.45);color:#f4ecd8;font:inherit;font-weight:800;font-size:11px;letter-spacing:.14em;text-transform:uppercase;cursor:pointer;clip-path:polygon(7px 0,100% 0,100% 100%,0 100%)}
 #fr-hud .fr-mir{position:absolute;left:50%;top:50%;width:0;height:0;--g:8px;transition:opacity .1s}
-#fr-hud .fr-mir i{position:absolute;background:#fff;box-shadow:0 0 2px #000}
-#fr-hud .fr-mir i:nth-child(1){width:2px;height:8px;left:-1px;top:calc(-8px - var(--g))}#fr-hud .fr-mir i:nth-child(2){width:2px;height:8px;left:-1px;top:var(--g)}
-#fr-hud .fr-mir i:nth-child(3){height:2px;width:8px;top:-1px;left:calc(-8px - var(--g))}#fr-hud .fr-mir i:nth-child(4){height:2px;width:8px;top:-1px;left:var(--g)}
-#fr-hud .fr-mir b{position:absolute;left:-1.5px;top:-1.5px;width:3px;height:3px;background:#fff;border-radius:50%}
-#fr-hud .fr-hit{position:absolute;left:50%;top:50%;width:26px;height:26px;margin:-13px;opacity:0;transition:opacity .08s}
-#fr-hud .fr-hit.on{opacity:1}#fr-hud .fr-hit::before,#fr-hud .fr-hit::after{content:"";position:absolute;left:50%;top:0;width:2px;height:100%;margin-left:-1px;background:linear-gradient(#fff 0 35%,transparent 35% 65%,#fff 65%);transform:rotate(45deg)}#fr-hud .fr-hit::after{transform:rotate(-45deg)}
-#fr-hud .fr-hit.testa::before,#fr-hud .fr-hit.testa::after{background:linear-gradient(#ffd36a 0 35%,transparent 35% 65%,#ffd36a 65%)}
-#fr-hud .fr-nome{position:absolute;left:50%;top:calc(50% + 26px);transform:translateX(-50%);font-size:12px;text-shadow:0 1px 2px #000}#fr-hud .fr-nome .nem{color:#ff8a7a}
+#fr-hud .fr-mir i{position:absolute;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.55)}
+#fr-hud .fr-mir i:nth-child(1){width:2px;height:9px;left:-1px;top:calc(-9px - var(--g))}#fr-hud .fr-mir i:nth-child(2){width:2px;height:9px;left:-1px;top:var(--g)}
+#fr-hud .fr-mir i:nth-child(3){height:2px;width:9px;top:-1px;left:calc(-9px - var(--g))}#fr-hud .fr-mir i:nth-child(4){height:2px;width:9px;top:-1px;left:var(--g)}
+#fr-hud .fr-mir b{position:absolute;left:-1.5px;top:-1.5px;width:3px;height:3px;background:#fff;border-radius:50%;box-shadow:0 0 0 1px rgba(0,0,0,.5)}
+#fr-hud .fr-hit{position:absolute;left:50%;top:50%;width:38px;height:38px;margin:-19px;opacity:0;--h:#fff;filter:drop-shadow(0 0 1.5px rgba(0,0,0,.9))}
+#fr-hud .fr-hit.on{opacity:1;animation:frhit .18s ease-out}#fr-hud .fr-hit::before,#fr-hud .fr-hit::after{content:"";position:absolute;left:50%;top:0;width:3px;height:100%;margin-left:-1.5px;background:linear-gradient(var(--h) 0 30%,transparent 30% 70%,var(--h) 70%);transform:rotate(45deg)}#fr-hud .fr-hit::after{transform:rotate(-45deg)}
+#fr-hud .fr-hit.testa{--h:#ffcf4a}@keyframes frhit{from{transform:scale(1.55)}}
 #fr-hud .fr-dirs{position:absolute;left:50%;top:50%;width:0;height:0}
-#fr-hud .fr-dir{position:absolute;left:-60px;top:-60px;width:120px;height:120px;animation:frdir 1.1s forwards}
-#fr-hud .fr-dir::before{content:"";position:absolute;left:35px;top:-8px;width:50px;height:16px;border-radius:50% 50% 0 0;border-top:5px solid rgba(255,70,50,.9)}
-@keyframes frdir{from{opacity:1}to{opacity:0}}
-#fr-hud .fr-rosso{position:absolute;inset:0;background:radial-gradient(ellipse at center,transparent 45%,rgba(160,10,10,.85));opacity:0;transition:opacity .2s}
-#fr-hud .fr-vita{position:absolute;left:calc(env(safe-area-inset-left,0px) + 12px);bottom:calc(env(safe-area-inset-bottom,0px) + 10px);width:150px;height:7px;background:rgba(0,0,0,.45);--v:100%;--s:0%}
-#fr-hud .fr-vita::before{content:"";position:absolute;left:0;top:0;bottom:0;width:var(--v);background:#f4ecd8}
-#fr-hud .fr-vita.scudo::after{content:"";position:absolute;left:0;bottom:9px;height:5px;width:var(--s);background:#4aa3ff;box-shadow:0 0 0 1px rgba(0,0,0,.4)}
-#fr-hud .fr-serie{position:absolute;left:calc(env(safe-area-inset-left,0px) + 136px);top:calc(env(safe-area-inset-top,0px) + 10px);display:flex;flex-direction:column;gap:5px}
+#fr-hud .fr-dir{position:absolute;left:-118px;top:-118px;width:236px;height:236px;animation:frdir 1.1s forwards}
+#fr-hud .fr-dir::before{content:"";position:absolute;left:50px;top:0;width:136px;height:34px;background:radial-gradient(ellipse 68px 118px at 50% 118px,transparent 88%,rgba(255,64,40,.95) 91%,rgba(255,64,40,.0) 106%);-webkit-mask:linear-gradient(90deg,transparent,#000 30%,#000 70%,transparent);mask:linear-gradient(90deg,transparent,#000 30%,#000 70%,transparent)}
+@keyframes frdir{from{opacity:1}60%{opacity:.9}to{opacity:0}}
+#fr-hud .fr-rosso{position:absolute;inset:0;background:radial-gradient(ellipse at center,transparent 42%,rgba(150,8,8,.5) 80%,rgba(120,0,0,.9));opacity:0;transition:opacity .2s}
+#fr-hud .fr-vita{position:absolute;left:calc(env(safe-area-inset-left,0px) + 12px);bottom:calc(env(safe-area-inset-bottom,0px) + 10px);display:flex;align-items:center;gap:8px;padding:5px 14px 5px 9px;background:linear-gradient(90deg,rgba(12,14,18,.78),rgba(12,14,18,.5) 70%,transparent);border-left:3px solid var(--osso);--v:100%;--s:0%;--cv:#f4ecd8}
+#fr-hud .fr-vita::before{content:"";width:13px;height:13px;background:linear-gradient(var(--cv),var(--cv)) 50% 50%/100% 34% no-repeat,linear-gradient(var(--cv),var(--cv)) 50% 50%/34% 100% no-repeat}
+#fr-hud .fr-vita b{min-width:34px;font-weight:900;font-size:22px;line-height:1;font-variant-numeric:tabular-nums;color:var(--cv)}
+#fr-hud .fr-vita span{position:relative;width:128px;height:8px;background:rgba(244,236,216,.16);transform:skewX(-14deg)}
+#fr-hud .fr-vita span u{position:absolute;left:0;top:0;bottom:0;width:var(--v);background:var(--cv);transition:width .15s}
+#fr-hud .fr-vita span::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 11px,rgba(12,14,18,.85) 11px 13px)}
+#fr-hud .fr-vita span em{display:none;position:absolute;left:0;bottom:11px;height:4px;width:var(--s);background:#4aa3ff;box-shadow:0 0 0 1px rgba(0,0,0,.45)}#fr-hud .fr-vita.scudo span em{display:block}
+#fr-hud .fr-vita.media{--cv:#ffc35a;border-left-color:#ffc35a}#fr-hud .fr-vita.poca{--cv:#ff6a55;border-left-color:#ff6a55}
+#fr-hud .fr-serie{position:absolute;left:calc(env(safe-area-inset-left,0px) + 154px);top:calc(env(safe-area-inset-top,0px) + 10px);display:flex;flex-direction:column;gap:5px}
+#fr-hud .cf .cf-t{background:rgba(12,14,18,.5);border:2px solid rgba(244,236,216,.8);box-shadow:0 2px 8px rgba(0,0,0,.4),inset 0 0 0 1px rgba(0,0,0,.4);color:#fff}
+#fr-hud .cf .cf-t svg{width:50%;height:50%;filter:drop-shadow(0 1px 1px rgba(0,0,0,.6))}
+#fr-hud .cf .cf-t.on{background:rgba(244,236,216,.4);border-color:#fff}
+#fr-hud .cf .cf-fuoco,#fr-hud .cf .cf-fuocoSx{background:radial-gradient(circle,rgba(236,84,62,.8),rgba(168,40,30,.62));border-color:#ffe1da;box-shadow:0 0 0 4px rgba(236,84,62,.24),0 3px 10px rgba(0,0,0,.45)}
+#fr-hud .cf .cf-fuoco.on,#fr-hud .cf .cf-fuocoSx.on{background:radial-gradient(circle,rgba(255,120,96,.98),rgba(214,58,42,.92))}
+#fr-hud .cf .cf-mira.attivo,#fr-hud .cf .cf-giu.attivo{background:rgba(226,178,79,.85);color:#1b1407;border-color:#ffe9a8}
+#fr-hud .cf .cf-base{border:2px solid rgba(244,236,216,.6);background:radial-gradient(circle,rgba(12,14,18,.12) 40%,rgba(12,14,18,.42));box-shadow:0 2px 8px rgba(0,0,0,.3)}
+#fr-hud .cf .cf-base i{background:rgba(244,236,216,.9);box-shadow:0 2px 6px rgba(0,0,0,.45)}
+#fr-hud .cf .cf-mun{right:calc(12px + env(safe-area-inset-right,0px));bottom:calc(8px + env(safe-area-inset-bottom,0px));font:900 32px/1 system-ui,sans-serif;padding:5px 12px 5px 30px;background:linear-gradient(270deg,rgba(12,14,18,.8),rgba(12,14,18,.5) 70%,transparent);border-right:3px solid var(--oro);text-shadow:0 1px 2px rgba(0,0,0,.7)}
+#fr-hud .cf .cf-mun small{font-size:14px;opacity:.8;font-weight:800;margin-left:4px}#fr-hud .cf .cf-mun.poco{color:#ff6a55;border-right-color:#ff6a55}
+#fr-hud .cf .cf-mun em{font-size:9.5px;font-weight:800;letter-spacing:.16em;margin-bottom:3px}
+#fr-hud .cf .cf-ric{font-weight:800;font-size:10px;letter-spacing:.18em;color:var(--oro)}#fr-hud .cf .cf-ric i{height:4px;background:rgba(12,14,18,.7);box-shadow:0 0 0 1px rgba(244,236,216,.35)}#fr-hud .cf .cf-ric i u{background:var(--oro)}
+#fr-hud .fr-nome{position:absolute;left:50%;top:calc(50% + 26px);transform:translateX(-50%);font-size:12px;text-shadow:0 1px 2px #000}#fr-hud .fr-nome .nem{color:#ff8a7a}
 #fr-hud .fr-serie button{pointer-events:auto;display:flex;align-items:center;gap:6px;background:rgba(226,178,79,.92);color:#1b1407;border:0;padding:5px 9px;font:inherit;font-weight:900;font-size:16px;cursor:pointer;animation:frpulsa 1s infinite alternate}
 #fr-hud .fr-serie span{font-size:11px}@keyframes frpulsa{to{box-shadow:0 0 14px rgba(255,210,110,.9)}}
 #fr-hud .fr-anns{position:absolute;left:50%;top:22%;transform:translateX(-50%);width:max-content;max-width:80%;display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center}
@@ -1089,15 +1166,15 @@ body.fr-attivo #fr-hud{display:block}
 #fr-hud .fr-fine tr.io{background:rgba(226,178,79,.2);font-weight:800}#fr-hud .fr-fine tr.fuori td{opacity:.7}
 #fr-hud .fr-fine .premi{display:flex;gap:10px;justify-content:center;margin:8px 0;font-weight:900}#fr-hud .fr-fine .premi .su{color:#ffe9a8}#fr-hud .fr-fine p{text-align:center;font-size:12px}
 #fr-hud .fr-pausa h3{margin:0 0 4px;font:900 20px Georgia,serif}#fr-hud .fr-pausa p{margin:0 0 6px;font-size:12px}
-@media (max-height:430px){#fr-hud .modi .modo small{display:none}#fr-hud .fr-radar{width:96px;height:96px}#fr-hud .fr-serie{left:calc(env(safe-area-inset-left,0px) + 114px)}#fr-hud .fr-grande{font-size:48px}}`;
+@media (max-height:430px){#fr-hud .modi .modo small{display:none}#fr-hud .fr-radar{width:100px;height:100px}#fr-hud .fr-rtac{width:113px;height:113px}#fr-hud .fr-serie{left:calc(env(safe-area-inset-left,0px) + 126px)}#fr-hud .fr-vita span{width:96px}#fr-hud .fr-grande{font-size:48px}}`;
     document.head.appendChild(st);
     hud = document.createElement('div'); hud.id = 'fr-hud'; hud.className = 'menu';
-    hud.innerHTML = '<div class="fr-rosso"></div><div class="fr-scope"></div><div class="fr-top"></div><canvas class="fr-radar" width="236" height="236"></canvas><div class="fr-serie"></div><div class="fr-feed"></div><button class="fr-btn">Menu</button>' +
+    hud.innerHTML = '<div class="fr-vig"></div><div class="fr-rosso"></div><div class="fr-scope"></div><div class="fr-top"></div><i class="fr-rtac"></i><canvas class="fr-radar" width="256" height="256"></canvas><div class="fr-serie"></div><div class="fr-feed"></div><button class="fr-btn">Menu</button>' +
       '<div class="fr-mir"><i></i><i></i><i></i><i></i><b></b></div><div class="fr-hit"></div><div class="fr-nome"></div><div class="fr-dirs"></div><div class="fr-anns"></div><div class="fr-punti"></div><div class="fr-grande"></div><div class="fr-morte"></div>' +
-      '<div class="fr-vita"></div><div class="fr-azione"><span></span></div><div class="pann fr-menu"></div><div class="pann fr-fine"></div><div class="pann fr-pausa" hidden></div><div class="pann fr-imp" hidden></div>';
+      '<div class="fr-vita"><b></b><span><u></u><em></em></span></div><div class="fr-azione"><span></span></div><div class="pann fr-menu"></div><div class="pann fr-fine"></div><div class="pann fr-pausa" hidden></div><div class="pann fr-imp" hidden></div>';
     document.getElementById('hud').appendChild(hud);
     const q = s => hud.querySelector(s);
-    ui = { top: q('.fr-top'), radar: q('.fr-radar'), serie: q('.fr-serie'), feed: q('.fr-feed'), mir: q('.fr-mir'), hit: q('.fr-hit'), nome: q('.fr-nome'), dir: q('.fr-dirs'), ann: q('.fr-anns'), punti: q('.fr-punti'), grande: q('.fr-grande'), morte: q('.fr-morte'), vita: q('.fr-vita'), rosso: q('.fr-rosso'), azione: q('.fr-azione'), scope: q('.fr-scope'), menu: q('.fr-menu'), fine: q('.fr-fine'), pausa: q('.fr-pausa'), imp: q('.fr-imp') };
+    ui = { top: q('.fr-top'), radar: q('.fr-radar'), serie: q('.fr-serie'), feed: q('.fr-feed'), mir: q('.fr-mir'), hit: q('.fr-hit'), nome: q('.fr-nome'), dir: q('.fr-dirs'), ann: q('.fr-anns'), punti: q('.fr-punti'), grande: q('.fr-grande'), morte: q('.fr-morte'), vita: q('.fr-vita'), vitaN: q('.fr-vita b'), rosso: q('.fr-rosso'), azione: q('.fr-azione'), scope: q('.fr-scope'), menu: q('.fr-menu'), fine: q('.fr-fine'), pausa: q('.fr-pausa'), imp: q('.fr-imp') };
     q('.fr-btn').addEventListener('click', () => apriPausa());
     ui.morte.addEventListener('pointerdown', () => { spettaI++; });
     const giu = e => { tastoGiu = true; e.preventDefault(); e.stopPropagation(); }, su = () => { tastoGiu = false; };
@@ -1105,7 +1182,7 @@ body.fr-attivo #fr-hud{display:block}
     window.addEventListener('keydown', e => { if (F.attivo && e.key.toLowerCase() === 'e' && !e.repeat) tastoGiu = true; });
     window.addEventListener('keyup', e => { if (e.key.toLowerCase() === 'e') tastoGiu = false; });
     C = CF.crea({ dove: hud, tasti: ['fuoco', 'mira', 'salto', 'giu', 'ricarica', 'granata', 'cambia', 'corpo'], guarda: (dx, dy) => { if (io && io.vivo) { io.yaw -= dx; io.pitch = clamp(io.pitch - dy, -1.35, 1.35); } }, liberato: () => apriPausa(), puoCatturare: () => ui.pausa.hidden && ui.imp.hidden && stato === 'gara' });
-    hud.insertBefore(C.el, hud.firstChild.nextSibling.nextSibling); corpo = CF.corpo();
+    hud.insertBefore(C.el, ui.top); corpo = CF.corpo();
   }
 
   const orienta = () => B.orienta(F.attivo);
@@ -1118,12 +1195,15 @@ body.fr-attivo #fr-hud{display:block}
   };
   F.esci = function () {
     F.attivo = false; gara = 0; stato = 'menu'; if (C) C.mostra(false); document.body.classList.remove('fr-attivo');
-    liberaScena(); io = null; ui.pausa.hidden = true; ui.imp.hidden = true; ui.azione.style.display = 'none';
+    liberaScena(); if (menuScena) { butta(menuScena); if (menuScen.libera) menuScen.libera(); menuScena = null; menuScen = null; }   // anche la scena del menu: si rifa' al prossimo ingresso
+    AR.libera(); FX.liberaTexture(); FS.libera();
+    io = null; ui.pausa.hidden = true; ui.imp.hidden = true; ui.azione.style.display = 'none';
     try { screen.orientation.unlock(); } catch (e) { } orienta();
   };
   // per le prove automatiche
   F._s = () => ({ mirK, tCambio, azione, C, stato, modo: modo.id, soldati, io, punti, vinti, round, lampioni, sig, tGara, mp, bottino, sel, gara, cerchi });
   F._via = o => { Object.assign(sel, o || {}); via(); };
+  F._scen = () => scen; F._vista = () => vista; F._fx = () => fx; F._bot3 = () => bot3;
   F._salta = () => { if (stato === 'conto') tStato = 0.01; };
   // simula 'sec' secondi senza disegnare (prove nel browser)
   F._simula = (sec, dt) => { dt = dt || 0.05; const r = { domElement: { width: 1280, height: 720 }, render() { } }; let t = 0; for (let i = 0; i < sec / dt && F.attivo; i++) { t += dt; F.frame(dt, t, r); if (stato === 'fine') break; } return stato; };

@@ -15,6 +15,7 @@
 | messa online | `sito.test.mjs` |
 | dettagli grafici della piazza e del cosmo (alberi, panchine, lampioni, asteroidi, stelle, volta dello spazio, galassia) | `dettagli.test.mjs` |
 | acqua del laghetto e della fontana | `acqua.test.mjs` |
+| grafica del Fronte della Cometa (terreno, cielo, edifici, coperture: ingombri uguali alle regole, tetto di chiamate di disegno e triangoli, memoria liberata all'uscita) | `fronte-grafica.test.mjs` |
 | agenti (prima `cd agenti && npm ci`) | `agenti`, `giochi-agenti`, `vita`, `registro`, `terreni`, `interni`, `banca` |
 | server Nakama | `server/test/stanza.test.mjs`, `bash server/test/produzione.test.sh` |
 
