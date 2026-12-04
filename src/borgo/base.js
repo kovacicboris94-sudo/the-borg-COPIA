@@ -12,25 +12,26 @@
     raggio: 0.36,           // ingombro dell'avatar per le collisioni
     camera: { vista: 15, elev: 35, dist: 70, zoomMin: 0.3, zoomMax: 4 },
     ordineAtmosfere: ['tramonto', 'giorno', 'notte'],
+    // luci: sole caldo, ombre fredde (il cielo le riempie di azzurro). soleDir = da dove arriva la luce (al tramonto e' bassa: ombre lunghe)
     atmosfere: {
-      giorno:   { nome: 'Giorno',   cieloAlto: '#6fb4f0', cieloBasso: '#d4ebff', hemiCielo: 0xe6f2ff, hemiTerra: 0x9a8a78, hemi: 0.5,
-                  sole: 0xfff1d6, soleInt: 0.85, riempi: 0.38, riempiCol: 0xfff0dd, lampioni: 0.0, finestre: 0.12, nebbia: 0xd6e9f8 },
-      tramonto: { nome: 'Tramonto', cieloAlto: '#4b3a7c', cieloBasso: '#f5a56e', hemiCielo: 0xffcfa6, hemiTerra: 0x735068, hemi: 0.36,
-                  sole: 0xffb36e, soleInt: 0.8, riempi: 0.42, riempiCol: 0xffd6b0, lampioni: 1.25, finestre: 0.95, nebbia: 0xe7a77f },
-      notte:    { nome: 'Notte',    cieloAlto: '#0c0f33', cieloBasso: '#383372', hemiCielo: 0x7080d8, hemiTerra: 0x2b2547, hemi: 0.5,
-                  sole: 0x93a3ff, soleInt: 0.4, riempi: 0.35, riempiCol: 0x8fa0ff, lampioni: 2.0, finestre: 1.4, nebbia: 0x20214e }
+      giorno:   { nome: 'Giorno',   cieloAlto: '#3f84cf', cieloBasso: '#cfe2f1', hemiCielo: 0xa9c4ee, hemiTerra: 0x7d6650, hemi: 0.44,
+                  sole: 0xffe8be, soleInt: 0.86, soleDir: [-7.5, 15, 10.4], riempi: 0.16, riempiCol: 0xa8c4f0, lampioni: 0.0, finestre: 0.1, luceTerra: 0, nebbia: 0xd6e9f8 },
+      tramonto: { nome: 'Tramonto', cieloAlto: '#33306e', cieloBasso: '#f09a5c', hemiCielo: 0x8f86c8, hemiTerra: 0x6a4038, hemi: 0.34,
+                  sole: 0xff9a4e, soleInt: 0.78, soleDir: [-15, 8, 6.5], riempi: 0.14, riempiCol: 0x8a90e0, lampioni: 1.3, finestre: 1.0, luceTerra: 0.55, nebbia: 0xe7a77f },
+      notte:    { nome: 'Notte',    cieloAlto: '#070a26', cieloBasso: '#2a2b66', hemiCielo: 0x6274cc, hemiTerra: 0x2a2342, hemi: 0.46,
+                  sole: 0x9db2ff, soleInt: 0.36, soleDir: [8, 15, 9.5], riempi: 0.15, riempiCol: 0x7f90f0, lampioni: 2.3, finestre: 1.55, luceTerra: 1, nebbia: 0x20214e }
     }
   };
 
   /* ---------- materiali "cartone animato" a 4 toni ---------- */
   const gradiente = (() => {
-    const t = new T.DataTexture(Uint8Array.from([95, 155, 212, 255]), 4, 1, T.RedFormat);
+    const t = new T.DataTexture(Uint8Array.from([74, 142, 208, 255]), 4, 1, T.RedFormat);
     t.minFilter = t.magFilter = T.NearestFilter; t.needsUpdate = true; return t;
   })();
-  const cacheMat = {};
+  const cacheMat = {}, ricetta = new Map();   // ricetta: da un materiale di M() al colore con cui e' nato
   function M(colore, extra) {
     const k = colore + (extra ? JSON.stringify(extra) : '');
-    if (!cacheMat[k]) cacheMat[k] = new T.MeshToonMaterial(Object.assign({ color: new T.Color(colore), gradientMap: gradiente }, extra || {}));
+    if (!cacheMat[k]) { cacheMat[k] = new T.MeshToonMaterial(Object.assign({ color: new T.Color(colore), gradientMap: gradiente }, extra || {})); ricetta.set(cacheMat[k], [colore, extra]); }
     return cacheMat[k];
   }
   const eCache = m => { for (const k in cacheMat) if (cacheMat[k] === m) return true; return false; };
@@ -161,30 +162,111 @@
 
 
   /* ---------- texture per la casa e per i dettagli della piazza ---------- */
-  function texParquet() {
-    const S = 512, [cv, x] = tela(S, S), n = 8, h = S / n;
-    for (let r = 0; r < n; r++) {
-      let px = -rnd(0, 120);
-      while (px < S) {
-        const w = rnd(110, 200), v = rnd(-14, 14), col = 'rgb(' + Math.round(190 + v) + ',' + Math.round(135 + v) + ',' + Math.round(88 + v) + ')';
-        x.fillStyle = col; x.fillRect(px, r * h, w, h);
-        x.fillStyle = 'rgba(255,230,190,0.12)'; x.fillRect(px, r * h + 2, w, 3);
-        x.strokeStyle = 'rgba(70,35,20,0.55)'; x.lineWidth = 2.5; x.strokeRect(px, r * h, w, h);
-        for (let k = 0; k < 3; k++) { x.strokeStyle = 'rgba(110,60,35,0.18)'; x.lineWidth = 1.5; x.beginPath(); const yy = r * h + rnd(8, h - 8); x.moveTo(px + 6, yy); x.lineTo(px + w - 6, yy + rnd(-2, 2)); x.stroke(); }
-        px += w;
+  // macchie larghe e morbide che si ripetono senza cucitura (sporco, usura): danno vita alle superfici grandi
+  function macchie(x, S, n, rMin, rMax, alfa) {
+    for (let i = 0; i < n; i++) {
+      const cx = rnd(0, S), cy = rnd(0, S), r = rnd(rMin, rMax), sc = Math.random() < 0.6, a = rnd(alfa * 0.4, alfa);
+      for (let dx = -S; dx <= S; dx += S) for (let dy = -S; dy <= S; dy += S) {
+        const X = cx + dx, Y = cy + dy; if (X + r < 0 || X - r > S || Y + r < 0 || Y - r > S) continue;
+        const g = x.createRadialGradient(X, Y, 0, X, Y, r), c = sc ? '38,26,20,' : '255,240,214,';
+        g.addColorStop(0, 'rgba(' + c + a.toFixed(3) + ')'); g.addColorStop(1, 'rgba(' + c + '0)');
+        x.fillStyle = g; x.fillRect(X - r, Y - r, 2 * r, 2 * r);
       }
     }
+  }
+  // assi di legno larghe e consumate: venature, nodi, fessure scure, chiodi. base = [r,g,b]; o = { n (file), var }
+  function disAssi(x, S, base, o) {
+    o = o || {}; const n = o.n || 6, h = S / n, va = o.var === undefined ? 20 : o.var;
+    x.fillStyle = 'rgb(' + base.map(v => Math.round(v * 0.3)).join(',') + ')'; x.fillRect(0, 0, S, S);
+    for (let r = 0; r < n; r++) {
+      const ws = []; let tot = 0;
+      while (tot < S) { const w = rnd(S * 0.34, S * 0.7); ws.push(w); tot += w; }
+      const k = S / tot; let px = rnd(0, S);
+      ws.forEach(w0 => {
+        const w = w0 * k, v = rnd(-va, va), caldo = rnd(-6, 6);
+        const col = 'rgb(' + Math.round(base[0] + v + caldo) + ',' + Math.round(base[1] + v) + ',' + Math.round(base[2] + v - caldo) + ')';
+        const ven = []; for (let i = 0; i < 16; i++) ven.push([rnd(0, 1), rnd(0.08, 0.22), rnd(0, 6), rnd(0.6, 1.8), Math.random() < 0.75, 1 + (i % 3)]);
+        const nodo = Math.random() < 0.4 ? [rnd(0.15, 0.85), rnd(0.25, 0.75), rnd(5, 9)] : null, usura = [rnd(0.1, 0.9), rnd(0.2, 0.8), rnd(0.25, 0.5)];
+        [0, -S].forEach(dx => {
+          const X = px + dx, Y = r * h; if (X > S || X + w < 0) return;
+          x.save(); x.beginPath(); x.rect(X + 1.5, Y + 1.5, w - 3, h - 3); x.clip();
+          x.fillStyle = col; x.fillRect(X, Y, w, h);
+          ven.forEach(q => {
+            x.strokeStyle = q[4] ? 'rgba(40,22,12,' + q[1].toFixed(3) + ')' : 'rgba(255,226,180,' + (q[1] * 0.6).toFixed(3) + ')'; x.lineWidth = q[3];
+            x.beginPath(); for (let i = 0; i <= 8; i++) { const xx = X + w * i / 8, yy = Y + q[0] * h + Math.sin(i / 8 * PI2 * q[5] + q[2]) * 2.2; if (i) x.lineTo(xx, yy); else x.moveTo(xx, yy); } x.stroke();
+          });
+          if (nodo) { for (let i = 0; i < 3; i++) { x.strokeStyle = 'rgba(36,20,10,' + (0.5 - i * 0.14) + ')'; x.lineWidth = 1.6; x.beginPath(); x.ellipse(X + nodo[0] * w, Y + nodo[1] * h, nodo[2] * (0.4 + i * 0.5), nodo[2] * (0.25 + i * 0.3), 0, 0, 7); x.stroke(); } }
+          const g = x.createRadialGradient(X + usura[0] * w, Y + usura[1] * h, 0, X + usura[0] * w, Y + usura[1] * h, w * usura[2]);
+          g.addColorStop(0, 'rgba(255,232,196,0.13)'); g.addColorStop(1, 'rgba(255,232,196,0)'); x.fillStyle = g; x.fillRect(X, Y, w, h);
+          // bordi consumati: luce in alto, ombra in basso e alle testate
+          x.fillStyle = 'rgba(255,236,204,0.16)'; x.fillRect(X, Y + 1.5, w, 2);
+          x.fillStyle = 'rgba(24,12,6,0.30)'; x.fillRect(X, Y + h - 4.5, w, 3); x.fillRect(X + 1.5, Y, 2.5, h); x.fillRect(X + w - 4, Y, 2.5, h);
+          x.fillStyle = 'rgba(20,12,8,0.75)'; [[5, 0.25], [5, 0.75], [w - 5, 0.25], [w - 5, 0.75]].forEach(c => { x.beginPath(); x.arc(X + c[0] + 3, Y + c[1] * h, 1.7, 0, 7); x.fill(); });
+          x.restore();
+        });
+        px += w;
+      });
+    }
+    macchie(x, S, 10, S * 0.12, S * 0.3, 0.1);
+  }
+  const PI2 = Math.PI * 2;
+  function texParquet() {
+    const S = 512, [cv, x] = tela(S, S); disAssi(x, S, [148, 104, 68]);
     return tex(cv, true);
   }
-  function texTerracotta() {
-    const S = 512, n = 6, c = S / n, [cv, x] = tela(S, S);
-    x.fillStyle = '#8a5a45'; x.fillRect(0, 0, S, S);
+  // cotto vero: mattonelle di terracotta una diversa dall'altra, macchiate, con i bordi consumati e le fughe scure
+  function disCotto(x, S, n) {
+    const c = S / n, cols = [[176, 104, 70], [164, 92, 62], [188, 116, 78], [150, 84, 58], [172, 110, 82], [182, 98, 64]];
+    x.fillStyle = '#4e3d33'; x.fillRect(0, 0, S, S);
     for (let r = 0; r < n; r++) for (let q = 0; q < n; q++) {
-      const v = rnd(-12, 12); x.fillStyle = 'rgb(' + Math.round(214 + v) + ',' + Math.round(150 + v) + ',' + Math.round(108 + v) + ')';
-      rr(x, q * c + 3, r * c + 3, c - 6, c - 6, 6); x.fill();
-      x.fillStyle = 'rgba(255,230,200,0.18)'; x.fillRect(q * c + 8, r * c + 6, c - 20, 3);
+      const b = cols[(Math.random() * cols.length) | 0], v = rnd(-14, 14), X = q * c + 2.5, Y = r * c + 2.5, w = c - 5;
+      x.save(); rr(x, X, Y, w, w, 5); x.clip();
+      x.fillStyle = 'rgb(' + Math.round(b[0] + v) + ',' + Math.round(b[1] + v) + ',' + Math.round(b[2] + v) + ')'; x.fillRect(X, Y, w, w);
+      for (let i = 0; i < 9; i++) { x.fillStyle = Math.random() < 0.55 ? 'rgba(70,32,20,0.10)' : 'rgba(255,214,170,0.10)'; x.beginPath(); x.ellipse(X + rnd(0, w), Y + rnd(0, w), rnd(6, w * 0.3), rnd(4, w * 0.2), rnd(0, 3), 0, 7); x.fill(); }
+      for (let i = 0; i < 26; i++) { x.fillStyle = Math.random() < 0.5 ? 'rgba(60,28,18,0.22)' : 'rgba(255,226,190,0.2)'; x.fillRect(X + rnd(0, w), Y + rnd(0, w), rnd(1, 2.4), rnd(1, 2.4)); }
+      x.lineWidth = 7; x.strokeStyle = 'rgba(64,30,20,0.22)'; rr(x, X, Y, w, w, 5); x.stroke();
+      x.fillStyle = 'rgba(255,224,190,0.2)'; x.fillRect(X + 4, Y + 2, w - 8, 2); x.fillStyle = 'rgba(40,18,12,0.25)'; x.fillRect(X + 4, Y + w - 4, w - 8, 2.5);
+      if (Math.random() < 0.16) { const a = (Math.random() * 4) | 0, kx = a % 2 ? X + w : X, ky = a > 1 ? Y + w : Y, t = rnd(7, 15); x.fillStyle = '#4e3d33'; x.beginPath(); x.moveTo(kx, ky); x.lineTo(kx + (a % 2 ? -t : t), ky); x.lineTo(kx, ky + (a > 1 ? -t : t)); x.closePath(); x.fill(); }
+      if (Math.random() < 0.1) { x.strokeStyle = 'rgba(50,24,16,0.5)'; x.lineWidth = 1.3; x.beginPath(); let cx = X + rnd(0, w), cy = Y; x.moveTo(cx, cy); while (cy < Y + w) { cx += rnd(-7, 7); cy += rnd(6, 14); x.lineTo(cx, cy); } x.stroke(); }
+      x.restore();
     }
-    return tex(cv, true);
+    macchie(x, S, 9, S * 0.12, S * 0.32, 0.12);
+  }
+  function texCotto(n) { const S = 512, [cv, x] = tela(S, S); disCotto(x, S, n || 4); return tex(cv, true); }
+  function texTerracotta() { return texCotto(6); }
+  // lastre di pietra di misure diverse (interni): fughe scure, bordi smussati, venature e macchie
+  function disLastre(x, S, base, n) {
+    base = base || [150, 144, 134]; n = n || 4; const h = S / n;
+    x.fillStyle = 'rgb(' + base.map(v => Math.round(v * 0.42)).join(',') + ')'; x.fillRect(0, 0, S, S);
+    for (let r = 0; r < n; r++) {
+      const ws = []; let tot = 0; while (tot < S) { const w = rnd(S * 0.2, S * 0.5); ws.push(w); tot += w; }
+      const k = S / tot; let px = rnd(0, S);
+      ws.forEach(w0 => {
+        const w = w0 * k, v = rnd(-16, 16), t = rnd(-7, 7), col = 'rgb(' + Math.round(base[0] + v + t) + ',' + Math.round(base[1] + v) + ',' + Math.round(base[2] + v - t) + ')';
+        const mac = []; for (let i = 0; i < 10; i++) mac.push([rnd(0, 1), rnd(0, 1), rnd(5, 26), Math.random() < 0.5]);
+        const crepa = Math.random() < 0.14 ? [rnd(0.2, 0.8), rnd(-0.3, 0.3)] : null;
+        [0, -S].forEach(dx => {
+          const X = px + dx + 2, Y = r * h + 2, W = w - 4, H = h - 4; if (X > S || X + W < 0) return;
+          x.save(); rr(x, X, Y, W, H, 4); x.clip(); x.fillStyle = col; x.fillRect(X, Y, W, H);
+          mac.forEach(q => { x.fillStyle = q[3] ? 'rgba(50,42,38,0.09)' : 'rgba(255,250,238,0.09)'; x.beginPath(); x.ellipse(X + q[0] * W, Y + q[1] * H, q[2], q[2] * 0.6, q[0] * 3, 0, 7); x.fill(); });
+          for (let i = 0; i < 30; i++) { x.fillStyle = Math.random() < 0.5 ? 'rgba(40,34,30,0.2)' : 'rgba(255,255,248,0.18)'; x.fillRect(X + rnd(0, W), Y + rnd(0, H), rnd(1, 2.2), rnd(1, 2.2)); }
+          if (crepa) { x.strokeStyle = 'rgba(40,32,28,0.5)'; x.lineWidth = 1.2; x.beginPath(); x.moveTo(X + crepa[0] * W, Y); x.lineTo(X + (crepa[0] + crepa[1] * 0.5) * W, Y + H * 0.5); x.lineTo(X + (crepa[0] + crepa[1]) * W, Y + H); x.stroke(); }
+          x.lineWidth = 6; x.strokeStyle = 'rgba(40,32,28,0.2)'; rr(x, X, Y, W, H, 4); x.stroke();
+          x.fillStyle = 'rgba(255,250,236,0.2)'; x.fillRect(X + 3, Y + 1.5, W - 6, 2);
+          x.restore();
+        });
+        px += w;
+      });
+    }
+    macchie(x, S, 9, S * 0.12, S * 0.3, 0.1);
+  }
+  function texLastre(base, n) { const S = 512, [cv, x] = tela(S, S); disLastre(x, S, base, n); return tex(cv, true); }
+  // un colore "da cartone" portato a una tinta piu' vera: meno saturo, un po' piu' scuro, appena piu' caldo (k = quanto, 0..1)
+  function naturale(colore, k) {
+    k = k === undefined ? 1 : k; const c = new T.Color(colore), h = { h: 0, s: 0, l: 0 }; c.getHSL(h);
+    const l = h.l - k * (0.04 + Math.max(0, h.l - 0.55) * 0.42), s = h.s * (1 - 0.34 * k);
+    c.setHSL(h.h, s, Math.max(0.06, l)); c.lerp(new T.Color('#8a7460'), 0.08 * k);
+    return '#' + c.getHexString();
   }
   function texTappeto() {
     const [cv, x] = tela(256, 256);
@@ -319,6 +401,24 @@
     finisci(ent) { const l = ent.bolle; if (l && l.length) l[l.length - 1].dur = Math.min(l[l.length - 1].dur, 0.3); }
   };
 
-  window.B3 = { T, CFG, M, eCache, Mluce, finestreMat, linea, lineaBox, mesh, tela, tex, rnd, rr, etichetta, fumetto, Bolle,
-    texSelciato, texTegole, texParquet, texTerracotta, texTappeto, texMosaico, texAlone, texOrologio, texLancette, texQuadro, texBacheca, texRighe, texFestone, texInsegna, texStendardo, texLuna, texCielo, texCerchio, COLORE_LINEA };
+  /* I colori "da caramella" di un gruppo di oggetti fermi (la piazza) portati a tinte piu' vere, in un colpo solo:
+     i materiali di M() vengono sostituiti dal gemello dal colore naturale (gli altri posti che usano lo stesso colore non cambiano),
+     quelli propri del gruppo (copie) vengono ritoccati. Non tocca: texture, luci (emissive), trasparenze. */
+  function naturalizza(radice, k) {
+    const fatti = new Map();
+    radice.traverse(o => {
+      const m = o.material; if (!o.isMesh || !m || Array.isArray(m) || !m.isMeshToonMaterial || m.map || m.transparent || m.userData.nat) return;
+      if (m.emissive && (m.emissive.r + m.emissive.g + m.emissive.b) > 0) return;
+      let n = fatti.get(m);
+      if (n === undefined) {
+        const q = ricetta.get(m);
+        if (q) { n = M(naturale(q[0], k), q[1]); n.userData.nat = true; }
+        else { m.color.set(naturale(m.color, k)); m.userData.nat = true; n = m; }
+        fatti.set(m, n);
+      }
+      o.material = n;
+    });
+  }
+  window.B3 = { T, CFG, M, naturalizza, eCache, Mluce, finestreMat, linea, lineaBox, mesh, tela, tex, rnd, rr, etichetta, fumetto, Bolle,
+    texSelciato, texTegole, texParquet, texTerracotta, texCotto, texLastre, disAssi, disCotto, disLastre, macchie, naturale, texTappeto, texMosaico, texAlone, texOrologio, texLancette, texQuadro, texBacheca, texRighe, texFestone, texInsegna, texStendardo, texLuna, texCielo, texCerchio, COLORE_LINEA };
 })();

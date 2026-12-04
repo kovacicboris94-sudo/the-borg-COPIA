@@ -81,35 +81,6 @@
     for (let i = 0; i < 3; i++) { const cx = R() * W, cy = R() * H; x.strokeStyle = 'rgba(24,14,8,0.4)'; x.lineWidth = 1.2; x.beginPath(); x.ellipse(cx, cy, 5 + R() * 4, 2 + R() * 2, 0, 0, 7); x.stroke(); }
     return B.tex(cv, true);
   }
-  // una fila di coppi (o di lastre d'ardesia): ogni corso del tetto usa questa striscia, spostata di lato
-  function texCoppi(base, ardesia) {
-    const W = 256, H = 64, [cv, x] = B.tela(W, H), R = Math.random;
-    x.fillStyle = tono(base, -0.45); x.fillRect(0, 0, W, H);
-    if (!ardesia) {
-      for (let i = 0; i < 8; i++) {
-        const px = i * 32, col = tono(mix(base, R() < 0.5 ? '#d9905a' : '#8a4a3a', R() * 0.3), (R() - 0.5) * 0.3);
-        x.fillStyle = col; x.fillRect(px + 1, 0, 30, H);
-        const g = x.createLinearGradient(px, 0, px + 32, 0);
-        g.addColorStop(0, 'rgba(30,14,10,0.55)'); g.addColorStop(0.22, 'rgba(30,14,10,0.05)'); g.addColorStop(0.5, 'rgba(255,236,206,0.26)'); g.addColorStop(0.78, 'rgba(30,14,10,0.05)'); g.addColorStop(1, 'rgba(30,14,10,0.55)');
-        x.fillStyle = g; x.fillRect(px, 0, 32, H);
-        if (R() < 0.3) { x.fillStyle = 'rgba(96,112,62,0.35)'; x.beginPath(); x.ellipse(px + 16 + (R() - 0.5) * 10, H * R(), 7, 4, 0, 0, 7); x.fill(); }   // muschio
-      }
-    } else {
-      let px = 0;
-      while (px < W) {
-        const w = Math.min(W - px, 34 + R() * 22), col = tono(mix(base, R() < 0.5 ? '#7d8791' : '#5a5560', R() * 0.3), (R() - 0.5) * 0.3);
-        x.fillStyle = col; x.fillRect(px + 1.5, 0, w - 3, H);
-        x.fillStyle = 'rgba(255,255,255,0.10)'; x.fillRect(px + 1.5, 0, 2, H);
-        if (R() < 0.3) { x.fillStyle = 'rgba(96,112,62,0.3)'; x.beginPath(); x.ellipse(px + w / 2, H * R(), 8, 4, 0, 0, 7); x.fill(); }
-        px += w;
-      }
-    }
-    // in alto l'ombra del corso sopra, in basso il bordo chiaro e lo spessore scuro del coppo
-    const o = x.createLinearGradient(0, 0, 0, 22); o.addColorStop(0, 'rgba(20,10,10,0.55)'); o.addColorStop(1, 'rgba(20,10,10,0)'); x.fillStyle = o; x.fillRect(0, 0, W, 22);
-    x.fillStyle = 'rgba(255,240,215,0.22)'; x.fillRect(0, H - 13, W, 5);
-    x.fillStyle = 'rgba(24,12,10,0.6)'; x.fillRect(0, H - 8, W, 8);
-    const t = B.tex(cv, true); return t;
-  }
   // portone di assi con bandelle di ferro, chiodi e anello
   function texPorta(doppia) {
     const W = 128, H = 256, [cv, x] = B.tela(W, H), R = Math.random;
@@ -177,11 +148,12 @@
      --------------------------------------------------------------- */
   const CUBO = (() => { const ge = new T.BoxGeometry(1, 1, 1).toNonIndexed(); return { p: ge.attributes.position.array, n: ge.attributes.normal.array }; })();
   const ICO = (() => { const ge = new T.IcosahedronGeometry(1, 0); const g2 = ge.index ? ge.toNonIndexed() : ge; g2.computeVertexNormals(); return g2; })();
+  const BIANCO = [1, 1, 1];
   function Pezzi(g, rng) {
     const parti = new Map(), pila = [new T.Matrix4()];
     const cur = () => pila[pila.length - 1];
     const m4 = new T.Matrix4(), e3 = new T.Euler(), q4 = new T.Quaternion(), p3 = new T.Vector3(), v3 = new T.Vector3(), n3 = new T.Vector3(), s3 = new T.Vector3(1, 1, 1), nm = new T.Matrix3();
-    const buf = mat => { let p = parti.get(mat); if (!p) parti.set(mat, p = { pos: [], nor: [], uv: [] }); return p; };
+    const buf = mat => { let p = parti.get(mat); if (!p) parti.set(mat, p = { pos: [], nor: [], uv: [], col: mat.vertexColors ? [] : null }); return p; };
     function emetti(mat, w, h, d, mm, o) {
       const b = buf(mat), tile = (mat.userData && mat.userData.tile) || 1, ou = o.u0 !== undefined ? o.u0 : rng(), ov = o.v0 !== undefined ? o.v0 : rng();
       nm.getNormalMatrix(mm);
@@ -190,7 +162,7 @@
         v3.set(px * w, py * h, pz * d).applyMatrix4(mm); b.pos.push(v3.x, v3.y, v3.z);
         n3.set(nx, ny, nz).applyMatrix3(nm).normalize(); b.nor.push(n3.x, n3.y, n3.z);
         let u, v; if (nx) { u = pz * d; v = py * h; } else if (ny) { u = px * w; v = pz * d; } else { u = px * w; v = py * h; }
-        b.uv.push(u / tile + ou, v / tile + ov);
+        b.uv.push(u / tile + ou, v / tile + ov); if (b.col) b.col.push(1, 1, 1);
       }
     }
     const P = {
@@ -209,7 +181,8 @@
         if (n.lengthSq() < 1e-10) return; n.normalize();
         if (verso && n.dot(verso) < 0) { const t = b; b = c; c = t; const tu = ub; ub = uc; uc = tu; n.negate(); }
         const bf = buf(mat), mm = cur(); nm.getNormalMatrix(mm); n3.copy(n).applyMatrix3(nm).normalize();
-        [[a, ua], [b, ub], [c, uc]].forEach(q => { v3.copy(q[0]).applyMatrix4(mm); bf.pos.push(v3.x, v3.y, v3.z); bf.nor.push(n3.x, n3.y, n3.z); bf.uv.push(q[1][0], q[1][1]); });
+        const tn = P.tinta || BIANCO;
+        [[a, ua], [b, ub], [c, uc]].forEach(q => { v3.copy(q[0]).applyMatrix4(mm); bf.pos.push(v3.x, v3.y, v3.z); bf.nor.push(n3.x, n3.y, n3.z); bf.uv.push(q[1][0], q[1][1]); if (bf.col) bf.col.push(tn[0], tn[1], tn[2]); });
       },
       quad(mat, a, b, c, d, ua, ub, uc, ud, verso) { P.tri(mat, a, b, c, ua, ub, uc, verso); P.tri(mat, a, c, d, ua, uc, ud, verso); },
       // una geometria di three.js qualunque: o = { rx, ry, rz, s: [sx,sy,sz], us (scala delle uv), l (contorno) }
@@ -225,7 +198,7 @@
           if (bl) { v3.set(pa.getX(i), pa.getY(i), pa.getZ(i)).addScaledVector(n3, o.l / (o.s ? Math.max(o.s[0], o.s[1], o.s[2]) : 1)).applyMatrix4(m4); bl.pos.push(v3.x, v3.y, v3.z); }
           v3.set(pa.getX(i), pa.getY(i), pa.getZ(i)).applyMatrix4(m4); b.pos.push(v3.x, v3.y, v3.z);
           n3.applyMatrix3(nm).normalize(); b.nor.push(n3.x, n3.y, n3.z); if (bl) { bl.nor.push(n3.x, n3.y, n3.z); bl.uv.push(0, 0); }
-          b.uv.push(ua ? ua.getX(i) * us : 0, ua ? ua.getY(i) * us : 0);
+          b.uv.push(ua ? ua.getX(i) * us : 0, ua ? ua.getY(i) * us : 0); if (b.col) b.col.push(1, 1, 1);
         }
       },
       blob(mat, r, x, y, z, sy) { P.geo(mat, ICO, x, y, z, { s: [r, r * (sy || 1), r], ry: rng() * 6 }); },
@@ -239,6 +212,7 @@
           ge.setAttribute('position', new T.BufferAttribute(new Float32Array(p.pos), 3));
           ge.setAttribute('normal', new T.BufferAttribute(new Float32Array(p.nor), 3));
           ge.setAttribute('uv', new T.BufferAttribute(new Float32Array(p.uv), 2));
+          if (p.col) ge.setAttribute('color', new T.BufferAttribute(new Float32Array(p.col), 3));
           const m = new T.Mesh(ge, mat), spento = mat === BORDO || mat === _vetro || mat === _luce;
           m.castShadow = !spento; m.receiveShadow = mat !== BORDO; g.add(m); tri += p.pos.length / 9;
         });
@@ -253,24 +227,24 @@
      PEZZI DI ARCHITETTURA
      --------------------------------------------------------------- */
   // una falda di tetto a corsi sovrapposti. A,B = linea di gronda; C sopra A, D sopra B (C e D possono coincidere: falda a triangolo)
+  // i corsi (tegole diverse una dall'altra, piu' scure e muschiate in gronda, falda appena insellata) li fa B3.PM.corsiFalda, come per i negozi
+  const qTrav = new T.Quaternion(), mTrav = new T.Matrix4();
   function falda(P, st, A, B2, Cc, D, o) {
     o = o || {};
-    const mA = A.clone().add(B2).multiplyScalar(0.5), mC = Cc.clone().add(D).multiplyScalar(0.5), len = mA.distanceTo(mC);
-    const n = Math.max(2, Math.round(len / (o.passo || 0.33)));
-    let du = new T.Vector3().subVectors(B2, A); if (du.lengthSq() < 1e-8) du.subVectors(D, Cc); du.normalize();
-    const N = new T.Vector3().crossVectors(du, new T.Vector3().subVectors(mC, mA)).normalize(); if (N.y < 0) N.negate();
-    const giu = new T.Vector3().subVectors(mA, mC).normalize(), TU = 1.6;
-    const lerp = (p, q, t) => p.clone().lerp(q, t), su = (p, k) => p.clone().addScaledVector(N, k);
-    for (let i = 0; i < n; i++) {
-      const t0 = i / n, t1 = (i + 1) / n, sp = (i === 0 ? 0.085 : 0.05) + P.rng() * 0.018, ou = P.rng();
-      const P0 = lerp(A, Cc, t0), P1 = lerp(B2, D, t0), Q0 = lerp(A, Cc, t1), Q1 = lerp(B2, D, t1);
-      const u = p => new T.Vector3().subVectors(p, A).dot(du) / TU + ou;
-      P.quad(st.tetto, su(P0, sp), su(P1, sp), su(Q1, 0.006), su(Q0, 0.006), [u(P0), 0.13], [u(P1), 0.13], [u(Q1), 1], [u(Q0), 1], N);
-      P.quad(st.tetto, P0, P1, su(P1, sp), su(P0, sp), [u(P0), 0], [u(P1), 0], [u(P1), 0.13], [u(P0), 0.13], giu);
-    }
+    const r = B.PM.corsiFalda(A, B2, Cc, D, { passo: o.passo || 0.33 }, P.rng, (a, b, c, d, ua, ub, uc, ud, verso, tinta) => { P.tinta = tinta; P.quad(st.tetto, a, b, c, d, ua, ub, uc, ud, verso); });
+    P.tinta = null;
     // tavolato sotto (si vede dalla gronda)
-    const gi = N.clone().negate();
+    const N = r.N, gi = N.clone().negate(), su = (p, k) => p.clone().addScaledVector(N, k);
     P.quad(st.legnoScuro, su(A, -0.02), su(B2, -0.02), su(D, -0.02), su(Cc, -0.02), [0, 0], [1, 0], [1, 1], [0, 1], gi);
+    // teste dei travetti che sporgono sotto la gronda (solo sulle falde larghe e rettangolari)
+    if (r.larg > 1.6 && Cc.distanceTo(D) > r.larg * 0.7 && o.travetti !== false) {
+      const sal = r.giu.clone().negate(); mTrav.makeBasis(r.du, N, new T.Vector3().crossVectors(r.du, N)); qTrav.setFromRotationMatrix(mTrav);
+      const n = Math.max(2, Math.round(r.larg / 0.6));
+      for (let i = 0; i <= n; i++) {
+        const c = A.clone().lerp(B2, (i + 0.25) / (n + 0.5)).addScaledVector(sal, 0.24).addScaledVector(N, -0.085);
+        P.box(st.legnoLiscio, 0.09, 0.11, 0.5, c.x, c.y, c.z, { q: qTrav });
+      }
+    }
   }
   // fila di coppi di colmo tra due punti
   const qColmo = new T.Quaternion(), X1 = new T.Vector3(1, 0, 0);
@@ -416,10 +390,7 @@
     const muro = o.muro || '#cdb08a', sopra = o.muroSopra || muro;
     const pBase = villa ? mix('#b9ae9d', muro, 0.3) : mix('#a39684', muro, 0.32);
     const iBase = mix(sopra, '#e6d8ba', villa ? 0.3 : 0.38);
-    // tetto: i colori caldi diventano coppi di cotto, quelli freddi lastre d'ardesia della stessa tinta
-    const ct = C(o.tetto || '#7a3a4a'), hsl = { h: 0, s: 0, l: 0 }; ct.getHSL(hsl);
-    const caldo = hsl.h < 0.12 || hsl.h > 0.9;
-    const tBase = caldo ? mix(o.tetto || '#7a3a4a', '#b5633f', 0.5) : hex(C('#000').setHSL(hsl.h, hsl.s * 0.5, Math.min(0.42, Math.max(0.3, hsl.l * 1.15))));
+    // tetto: coppi di cotto (colori caldi) o ardesia (colori freddi), stesso materiale dei negozi (B3.PM.matTetto in piazza-modelli.js)
     const lBase = '#4b3323';
     return {
       pietra: matTex('p' + pBase + (villa ? 'r' : ''), () => texPietra(pBase, villa), villa ? 1.6 : 1.5),
@@ -427,7 +398,7 @@
       pietraCh: M(tono(pBase, 0.3)), pietraMed: M(tono(pBase, 0.08)), pietraRossa: M(mix(tono(pBase, -0.1), '#a0563e', 0.55)),
       intonaco: matTex('i' + iBase, () => texIntonaco(iBase), 2.6),
       legno: matTex('l' + lBase, () => texLegno(lBase), 0.9), legnoScuro: M('#3a271b'), legnoLiscio: M('#6b4a30'),
-      tetto: matTex('t' + tBase + (caldo ? 'c' : 'a'), () => texCoppi(tBase, !caldo), 1.6), colmo: M(tono(tBase, -0.12)),
+      tetto: B.PM.matTetto(o.tetto || '#7a3a4a'), colmo: M(B.PM.coloreColmo(o.tetto || '#7a3a4a')),
       persiane: M(mix(o.persiane || '#2f6a78', '#4a3a2c', 0.3)), ferro: M('#2c2431'),
       porta: matTex('porta', () => texPorta(false), 1), portaDoppia: matTex('porta2', () => texPorta(true), 1)
     };
@@ -702,6 +673,7 @@
   }
 
   /* ---------- l'ingresso: riempie il gruppo `g` (gia' messo al suo posto da edificio() in piazza.js) ---------- */
+  B.texIntonaco = texIntonaco; B.texPietraMuro = texPietra;   // li usano anche i negozi (piazza.js)
   B.casaMedievale = function (g, o) {
     const seme = Math.round(Math.abs(o.x * 73.13 + o.z * 191.7) * 10 + o.w * 1000 + (o.nome ? o.nome.length * 17 : 0)) + 7;
     const P = Pezzi(g, semi(seme)), eVilla = o.abitazione === 'villa', st = stile(o, eVilla);

@@ -35,7 +35,7 @@
     /* ---------- suolo: il selciato della piazza (sotto l'isola e attorno c'e' il cosmo, js/mura-cosmo.js) ---------- */
     const W = PZ.w, D = PZ.d, CZ = PZ.cz;
     // pietre irregolari con rilievo e macchie di colore (B3.PM, piazza-modelli.js)
-    const suolo = B.PM.suolo(W, D, [W / 4.5, D / 4.5]); suolo.position.z = CZ; scene.add(suolo);
+    const suolo = B.PM.suolo(W, D, [W / 6, D / 6]); suolo.position.z = CZ; scene.add(suolo);
     // disco a mosaico attorno alla fontana
     const mo = B.PM.discoAnelli(6.3); mo.position.set(0, 0.02, 3.2 + DZ); scene.add(mo);   // anelli di pietra e stella della cometa
 
@@ -73,22 +73,33 @@
       x.fillText('GO-KART  \u2022  PAINTBALL', w * 0.5, h * 0.8); x.shadowBlur = 0;
       const t = new T.CanvasTexture(c); t.encoding = T.sRGBEncoding; return t;
     };
+    // ombra finta alla base e luce calda davanti alla facciata: gli edifici della piazza finiscono in due sole mesh, quelli costruiti dopo ne hanno una loro
+    let baseEdifici = [];
+    const luciTerra = [B.PM.matLuceTerra()];
     function edificio(o) {
+      // colori meno "pastello": intonaci, legni e tende portati a tinte piu' vere (le definizioni restano quelle scelte)
+      const nat = B.naturale;
+      o = Object.assign({}, o, { muro: nat(o.muro, 1), muroSopra: nat(o.muroSopra || o.muro, 0.9), persiane: o.persiane ? nat(o.persiane, 0.7) : o.persiane, tendaA: nat(o.tendaA || '#e8dcc8', 0.8), tendaB: nat(o.tendaB || '#d9534f', 0.75) });
       const w = o.w, d = o.d, h1 = 2.7, h2 = 2.0, H = h1 + h2, g = new T.Group(); g.position.set(o.x, 0, o.z); scene.add(g); const f0 = fiori.length;
       // collisione, rotazione e fiori: uguali per tutti gli edifici
       const fine = () => {
         const q90 = Math.abs(Math.sin(o.rot || 0)) > 0.5;
         ostBox(o.x, o.z, (q90 ? d : w) + 0.2, (q90 ? w : d) + 0.2);
         if (o.rot) { g.rotation.y = o.rot; ruotaFiori(f0, o.x, o.z, o.rot); }
+        const voce = { x: o.x, z: o.z, w: q90 ? d : w, d: q90 ? w : d, rot: o.rot || 0, wf: w, df: d };
+        if (baseEdifici) baseEdifici.push(voce);
+        else { scene.add(B.PM.ombreBase([voce])); scene.add(B.PM.luciFacciata([{ x: voce.x, z: voce.z, rot: voce.rot, w: voce.wf, d: voce.df }])); }
         g.userData.edificio = true; return g;
       };
       // le abitazioni (casa del giocatore, case di Ada e Teo, case e ville dei lotti) sono case medievali (src/borgo/case-medievali.js)
       if (o.abitazione && B.casaMedievale) { B.casaMedievale(g, o); return fine(); }
       const zb = d / 2, zu = (d + 0.5) / 2;
       B.PM.basamento(g, w, d, 0.5);
-      g.add(mesh(new T.BoxGeometry(w, h1 - 0.5, d), M(o.muro), { y: 0.5 + (h1 - 0.5) / 2, lb: 0.03 }));
+      // muri a intonaco di calce (chiazze, crepe sottili), con il piede un po' piu' scuro
+      const intonaco = c => B.texIntonaco ? B.PM.matSuperficie('int' + c, () => B.texIntonaco(c)) : M(c);
+      g.add(mesh(B.PM.scatolaUV(w, h1 - 0.5, d, 2.6, 0.22), intonaco(o.muro), { y: 0.5 + (h1 - 0.5) / 2, lb: 0.03 }));
       B.PM.cantonali(g, w, d, 0.5, h1 - 0.1);
-      g.add(mesh(new T.BoxGeometry(w + 0.5, h2, d + 0.5), M(o.muroSopra || o.muro), { y: h1 + h2 / 2, lb: 0.03 }));
+      g.add(mesh(B.PM.scatolaUV(w + 0.5, h2, d + 0.5, 2.6, 0.1), intonaco(o.muroSopra || o.muro), { y: h1 + h2 / 2, lb: 0.03 }));
       B.PM.mensole(g, w + 0.3, zb + 0.25, h1, legno);
       B.PM.traviLati(g, w + 0.5, d + 0.5, h1, h2, legno);
       // travi di legno (piano alto e angoli)
@@ -147,7 +158,7 @@
         g.add(mesh(new T.BoxGeometry(1.15, 1.0, 0.9), M(o.muroSopra || o.muro), { x: ax, y: yb + 0.4, z: zf - 0.28, lb: 0.02 }));
         const ab = new T.Mesh(new T.PlaneGeometry(0.62, 0.62), B.Mluce('#ffc060', 0.95)); ab.position.set(ax, yb + 0.45, zf + 0.19); g.add(ab);
         g.add(mesh(new T.BoxGeometry(0.78, 0.78, 0.06), M(legno), { x: ax, y: yb + 0.45, z: zf + 0.17 }));
-        const cp = mesh(new T.ConeGeometry(0.98, 0.6, 4), M(o.tetto || '#2f3f8f'), { x: ax, y: yb + 1.15, z: zf - 0.28, l: 0.02 }); cp.rotation.y = PI / 4; g.add(cp);
+        B.PM.tettoPadiglione(g, { a: 0.7, az: 0.6, h: 0.62, x: ax, y: yb + 0.86, z: zf - 0.28, colore: o.tetto || '#2f3f8f', passo: 0.26, r: 0.07 });
       }
       // camino
       g.add(mesh(new T.BoxGeometry(0.75, 1.9, 0.75), M('#9a8a85'), { x: w * 0.3, y: H + rh * 0.55 + 0.5, z: -s * 0.45, lb: 0.03 }));
@@ -196,6 +207,8 @@
     porte.forEach(p => { const d = B.INTERNI && B.INTERNI[p.verso]; if (d) { p.arrivo = { x: 0, z: (d.d || 10) / 2 - 1.4, yaw: PI }; p.testo = 'Entra: ' + d.nome; } });
     porte.forEach(p => { if (p.verso === 'sala') p.arrivo = { x: 0, z: 12.6, yaw: PI }; if (p.verso === 'negozio') p.arrivo = { x: 0, z: 6.2, yaw: PI }; if (p.verso === 'collectibles') p.arrivo = { x: 0, z: 13.5, yaw: PI }; if (p.verso === 'biblioteca') p.arrivo = { x: 0, z: 6.0, yaw: PI }; if (p.verso === 'scacchi') { p.arrivo = { x: 0, z: 7.0, yaw: PI }; p.testo = 'Entra nella Casa degli Scacchi'; } if (B.CASETTE_AGENTI && B.CASETTE_AGENTI[p.verso]) { p.arrivo = { x: 0, z: 2.4, yaw: PI }; p.testo = 'Entra nella casa di ' + B.CASETTE_AGENTI[p.verso].chi; } });
     // per i terreni del borgo (src/borgo/terreni.js): le case e i negozi costruiti dopo usano lo stesso edificio
+    // gli edifici costruiti fin qui: una mesh per le ombre alla base e una per la luce delle facciate (quelli dei terreni arrivano dopo, uno alla volta)
+    { const l = baseEdifici; baseEdifici = null; scene.add(B.PM.ombreBase(l)); scene.add(B.PM.luciFacciata(l.map(e => ({ x: e.x, z: e.z, rot: e.rot, w: e.wf, d: e.df })))); }
     B.edificioPiazza = o => { const n = ostacoli.length, g = edificio(o); return { g, ost: ostacoli.slice(n) }; };
     if (B.CasaScacchi) B.CasaScacchi.decoraPiazza(scene, { ostCer });
     // la Torre della Cometa, al posto della Torre dell'Orologio: piani da esplorare e il telescopio in cima (js/torre.js)
@@ -354,7 +367,7 @@
     }
     (function belvedere() {
       const h = BEL.h, Wb = BEL.x1 - BEL.x0, Db = BEL.z1 - BEL.z0, zc = (BEL.z0 + BEL.z1) / 2;
-      const tp = B.PM.texSelciatoPietra('piazza'); tp.map.repeat.set(Wb / 4.5, Db / 4.5); tp.normal.repeat.set(Wb / 4.5, Db / 4.5);
+      const tp = B.PM.texSelciatoPietra('piazza'); tp.map.repeat.set(Wb / 6, Db / 6); tp.normal.repeat.set(Wb / 6, Db / 6);
       const top = new T.Mesh(new T.PlaneGeometry(Wb, Db), new T.MeshToonMaterial({ map: tp.map, normalMap: tp.normal, gradientMap: gm })); top.rotation.x = -PI / 2; top.position.set(0, h + 0.006, zc); top.receiveShadow = true; scene.add(top);
       scene.add(mesh(new T.BoxGeometry(Wb, h, Db), M('#c9b8ad'), { y: h / 2, z: zc, lb: 0.03 }));
       scene.add(mesh(new T.BoxGeometry(Wb + 0.2, 0.16, 0.3), M('#e0d2c8'), { y: h - 0.08, z: BEL.z0 - 0.05, lb: 0.015 }));
@@ -423,8 +436,8 @@
       [-0.85, 0.85].forEach(x => g.add(mesh(new T.CylinderGeometry(0.07, 0.09, 2.3, 8), M('#5c3822'), { x, y: 1.15, l: 0.02 })));
       g.add(mesh(new T.BoxGeometry(2.1, 1.45, 0.12), M('#8a5a35'), { y: 1.6, lb: 0.02 }));
       const pl = new T.Mesh(new T.PlaneGeometry(1.9, 1.3), new T.MeshToonMaterial({ map: B.texBacheca(), gradientMap: gm })); pl.position.set(0, 1.6, 0.07); g.add(pl);
-      const tt = mesh(new T.BoxGeometry(2.5, 0.12, 0.5), M('#2f4aa3'), { y: 2.45, lb: 0.02 }); tt.rotation.x = 0.0; g.add(tt);
-      const tp = mesh(new T.ConeGeometry(1.45, 0.45, 4), M('#2a3a85'), { y: 2.75, l: 0.02 }); tp.rotation.y = PI / 4; tp.scale.set(1, 1, 0.38); g.add(tp);
+      const tt = mesh(new T.BoxGeometry(2.5, 0.12, 0.5), M('#39415a'), { y: 2.45, lb: 0.02 }); tt.rotation.x = 0.0; g.add(tt);
+      const tp = mesh(new T.ConeGeometry(1.45, 0.45, 4), M('#3d4660'), { y: 2.75, l: 0.02 }); tp.rotation.y = PI / 4; tp.scale.set(1, 1, 0.38); g.add(tp);
       ostCer(8.9, -2.6 + DZ, 0.9);
       const pr = new T.Mesh(new T.BoxGeometry(2.4, 2.6, 0.8), new T.MeshBasicMaterial()); pr.position.set(0, 1.3, 0); pr.visible = false; g.add(pr);
       toccabili.push({ obj: pr, tipo: 'azione', testo: 'Bacheca: qui compariranno gli annunci del borgo (dimostrativo)' });
@@ -564,9 +577,11 @@
     if (B.costruisciPortaleCripta) B.costruisciPortaleCripta({ scene, edifici, ostacoli, porte, anim, toccabili });
 
     /* ---------- i pezzi fermi uniti in poche mesh: stessa piazza, molto meno lavoro per il telefono (js/ottimizza.js) ---------- */
+    // tutta la piazza con colori meno "pastello" (base.js): si fa qui, prima di unire i pezzi
+    B.naturalizza(scene, 0.7);
     if (B.unisciStatici) { const r = B.unisciStatici(scene, { anim, fade: fadeItems, protetti: toccabili.map(t => t.obj) }); B.statPiazza = r; }
 
-    return { sedili, luci, anim, ostacoli, dissolvi, edifici, porte, toccabili, aloni, altezza, bel: BEL };
+    return { sedili, luci, anim, ostacoli, dissolvi, edifici, porte, toccabili, aloni, luciTerra, altezza, bel: BEL };
   }
 
   B.costruisciMondo = costruisci; B.ostacoli = ostacoli; B.altezzaPiazza = altezza; B.BEL = BEL;
