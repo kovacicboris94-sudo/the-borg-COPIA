@@ -34,6 +34,7 @@ jobs:
       - run: node test/sponsor.test.mjs
       - run: node test/gufo.test.mjs
       - run: node test/dettagli.test.mjs
+      - run: node test/mura.test.mjs
       - run: node test/acqua.test.mjs
       - run: node test/barca.test.mjs
       - run: bash server/test/produzione.test.sh
