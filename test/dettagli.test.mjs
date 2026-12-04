@@ -120,7 +120,10 @@ console.log('Cosmo');
     const PZ = B.CFG.plaza, CX = (PZ.x0 + PZ.x1) / 2, CZ = (PZ.z0 + PZ.z1) / 2;
     const volte = []; scene.traverse(o => { if (o.isMesh && o.geometry.type === 'SphereGeometry' && o.geometry.parameters.radius > 150) volte.push(o); });
     const v = B.Cosmo.volta, m = v && v.material, fs = (m && m.fragmentShader) || '', u = (m && m.uniforms) || {};
-    prova('il cielo e\' una sola sfera (una chiamata di disegno), al suo posto e dietro a tutto', volte.length === 1 && volte[0] === v && v.parent === scene && v.position.x === CX && v.position.y === -10 && v.position.z === CZ && v.renderOrder === -10 && v.userData.vivo === true);
+    prova('il cielo e\' una sola sfera (una chiamata di disegno), al suo posto', volte.length === 1 && volte[0] === v && v.parent === scene && v.position.x === CX && v.position.y === -10 && v.position.z === CZ && v.userData.vivo === true);
+    // in fondo a tutto (profondita' massima) e disegnata dopo le altre cose piene: si calcola solo nei pixel dove si vede
+    let ordineMax = 0; scene.traverse(o => { if (o !== v && (o.isMesh || o.isLine) && o.material && !o.material.transparent) ordineMax = Math.max(ordineMax, o.renderOrder); });
+    prova('la volta sta in fondo a tutto e si disegna per ultima fra le cose piene (costa solo dove si vede)', m.vertexShader.includes('.xyww') && v.renderOrder > ordineMax && m.depthTest === true && m.depthWrite === false);
     prova('la volta: al massimo 1100 triangoli (ne ha ' + triangoli(v) + ')', triangoli(v) <= 1100 && numeriVeri(v));
     prova('la volta: materiale calcolato (niente disegno), dentro la sfera, non scrive la profondita\', niente nebbia', m.isShaderMaterial && !m.map && m.side === T.BackSide && m.depthWrite === false && m.fog === false && m.transparent === false);
     prova('la volta: le uniformi ci sono (rumore, tempo, pixel)', ['rum', 't', 'pr', 'px'].every(k => u[k] && u[k].value !== undefined) && Number.isFinite(u.px.value) && u.px.value > 0);

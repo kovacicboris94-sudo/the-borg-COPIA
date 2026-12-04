@@ -329,7 +329,8 @@
        - stelle: il cielo e' diviso in caselle (a fasce di latitudine, tutte grandi uguali) e ogni casella ha la sua stella,
          tonda e larga pochi pixel dello schermo comunque si guardi (camera del gioco, telescopio, zoom);
          sette strati di caselle sempre piu' fitte: zoomando col telescopio compaiono stelle nuove invece di quadretti;
-       - una grana finissima toglie le bande di colore nelle sfumature scure.
+       - una grana finissima toglie le bande di colore nelle sfumature scure;
+       - si disegna in fondo a tutto e per ultima: costa solo nei pixel dove il cielo si vede.
        B.Cosmo.volta = la sfera (per le prove e per chi vuole regolarla). */
     (function volta() {
       // numeri casuali suoi: cambiare il disegno del cielo non sposta il resto del cosmo
@@ -363,7 +364,9 @@
       const mat = new T.ShaderMaterial({
         uniforms: { rum: { value: rum }, t: { value: 0 }, pr: { value: 1 }, px: { value: 0.0006 } },
         defines: { DERIVATE: '' }, extensions: { derivatives: true },
-        vertexShader: 'varying vec3 vP;\nvoid main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+        // la volta sta sempre in fondo a tutto (profondita' massima) e si disegna per ultima fra le cose piene:
+        // cosi' il telefono calcola il cielo solo nei pixel dove si vede davvero, non sotto la piazza e le case
+        vertexShader: 'varying vec3 vP;\nvoid main(){ vP = position; gl_Position = (projectionMatrix * modelViewMatrix * vec4(position, 1.0)).xyww; }',
         fragmentShader: [
           'uniform sampler2D rum; uniform float t; uniform float pr; uniform float px;',
           'varying vec3 vP;',
@@ -439,7 +442,7 @@
         side: T.BackSide, depthWrite: false, fog: false
       });
       const sfera = new T.Mesh(new T.SphereGeometry(RAGGIO, 32, 16), mat);
-      sfera.position.set(CX, -10, CZ); sfera.renderOrder = -10; sfera.userData.vivo = true; sfera.castShadow = sfera.receiveShadow = false;
+      sfera.position.set(CX, -10, CZ); sfera.renderOrder = 10; sfera.frustumCulled = false; sfera.userData.vivo = true; sfera.castShadow = sfera.receiveShadow = false;
       sfera.onBeforeRender = regola(mat, cam => cam.isOrthographicCamera ? (cam.top - cam.bottom) / cam.zoom / RAGGIO : 2 * Math.tan(cam.fov * PI / 360) / cam.zoom);
       scene.add(sfera); B.Cosmo.volta = sfera;
       anim.push(t => { mat.uniforms.t.value = t % 3600; });
