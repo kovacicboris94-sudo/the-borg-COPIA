@@ -122,10 +122,18 @@
     };
     ellisse(L.rx + 2.1, L.rz + 2.1, '#9cc77a', 0.012);                // prato attorno
     ellisse(L.rx + 1.2, L.rz + 1.2, '#d9c8a2', 0.016);                // sabbia della riva
-    const acqua = ellisse(L.rx + 0.15, L.rz + 0.15, '#4fa8d6', 0.05, { emissive: new T.Color('#1f7fb3'), emissiveIntensity: 0.35 });
-    const fondo = ellisse(L.rx * 0.62, L.rz * 0.62, '#3a8cc0', 0.055, { emissive: new T.Color('#1a6a9c'), emissiveIntensity: 0.3 });
-    ctx.anim.push(t => { acqua.material.emissiveIntensity = 0.33 + Math.sin(t * 1.3) * 0.06; fondo.material.emissiveIntensity = 0.28 + Math.sin(t * 1.3 + 1) * 0.05; });
+    // fondale: sabbia che scende verso il centro, sotto l'acqua trasparente
+    ellisse(L.rx + 0.15, L.rz + 0.15, '#a89a74', 0.02);
+    ellisse(L.rx * 0.7, L.rz * 0.7, '#5f6e52', 0.024);
+    // acqua vera (B3.Acqua): specchio, onde, sole sull'acqua, schiuma sulla riva, cerchi
+    const AQ = B.Acqua, AX = L.rx + 0.15, AZ = L.rz + 0.15;
+    const matLago = AQ.materiale({ forma: [AX, AZ], scala: 0.11, forza: 0.2, basso: '#4bb0a2', profondo: '#1b7290', sabbia: '#b3a27a', alfa: 0.96, schiuma: 0.5, caust: 0.9 });
+    const geoLago = new T.CircleGeometry(1, 96); geoLago.scale(AX, AZ, 1);
+    const acqua = new T.Mesh(geoLago, matLago); acqua.rotation.x = -PI / 2; acqua.position.y = 0.05; acqua.renderOrder = 2; g.add(acqua);
     W.acquaY = 0.06;
+    g.updateMatrixWorld(true);
+    AQ.collega(acqua, { specchio: true, centro: new T.Vector3(L.x, 1.2, L.z), anim: ctx.anim });
+    const increspa = AQ.cerchi(matLago);
 
     // sassi della riva (tutti in una sola mesh)
     const sassi = [], NS = 64;
@@ -161,7 +169,8 @@
     const ombre = [];
     for (let i = 0; i < 5; i++) {
       const o = new T.Mesh(new T.CircleGeometry(1, 12), new T.MeshBasicMaterial({ color: 0x1d5a7a, transparent: true, opacity: 0.45, depthWrite: false }));
-      o.rotation.x = -PI / 2; o.scale.set(0.42, 0.15, 1); o.position.y = 0.068; g.add(o); ombre.push({ o, r: rnd(0.25, 0.75), v: rnd(0.12, 0.3) * (i % 2 ? 1 : -1), f: rnd(0, 6) });
+      o.rotation.x = -PI / 2; o.scale.set(0.42, 0.15, 1); o.position.y = 0.032; o.renderOrder = 1;   // sotto il pelo dell'acqua
+      g.add(o); ombre.push({ o, r: rnd(0.25, 0.75), v: rnd(0.12, 0.3) * (i % 2 ? 1 : -1), f: rnd(0, 6) });
     }
     ctx.anim.push(t => ombre.forEach(s => {
       const a = s.f + t * s.v, x = Math.cos(a) * L.rx * s.r, z = Math.sin(a) * L.rz * s.r * 0.9;
@@ -170,12 +179,14 @@
 
     // cerchi nell'acqua (riciclati)
     const cerchi = [];
-    for (let i = 0; i < 5; i++) { const r = new T.Mesh(new T.RingGeometry(0.85, 1, 28), new T.MeshBasicMaterial({ color: 0xe8f7ff, transparent: true, opacity: 0, depthWrite: false })); r.rotation.x = -PI / 2; r.position.y = 0.07; g.add(r); cerchi.push({ m: r, t: 9 }); }
-    W.onda = (x, z, forza) => { const c = cerchi.reduce((a, b) => (a.t > b.t ? a : b)); c.t = 0; c.f = forza || 1; c.m.position.x = x - L.x; c.m.position.z = z - L.z; };
+    for (let i = 0; i < 5; i++) { const r = new T.Mesh(new T.RingGeometry(0.85, 1, 28), new T.MeshBasicMaterial({ color: 0xe8f7ff, transparent: true, opacity: 0, depthWrite: false })); r.rotation.x = -PI / 2; r.position.y = 0.07; r.renderOrder = 3; g.add(r); cerchi.push({ m: r, t: 9 }); }
+    W.onda = (x, z, forza) => { const c = cerchi.reduce((a, b) => (a.t > b.t ? a : b)); c.t = 0; c.f = forza || 1; c.m.position.x = x - L.x; c.m.position.z = z - L.z; increspa.tocca(x - L.x, z - L.z, Math.min(1.4, forza || 1)); };
     let prossima = 1;
     ctx.anim.push((t, dt) => {
       prossima -= dt; if (prossima <= 0) { prossima = rnd(0.8, 2.2); const a = rnd(0, 6), r = rnd(0.1, 0.8); W.onda(L.x + Math.cos(a) * L.rx * r, L.z + Math.sin(a) * L.rz * r, 0.6); }
-      cerchi.forEach(c => { c.t += dt; const u = c.t / 1.6; if (u > 1) { c.m.material.opacity = 0; return; } const s = (0.15 + u * 0.9) * (c.f || 1); c.m.scale.set(s, s, 1); c.m.material.opacity = (1 - u) * 0.65; });
+      increspa.passa(dt);
+      // l'anello chiaro resta solo come un filo di schiuma (le onde vere le disegna l'acqua)
+      cerchi.forEach(c => { c.t += dt; const u = c.t / 1.6; if (u > 1) { c.m.material.opacity = 0; return; } const s = (0.15 + u * 0.9) * (c.f || 1); c.m.scale.set(s, s, 1); c.m.material.opacity = (1 - u) * 0.18; });
     });
 
     // pontile di legno

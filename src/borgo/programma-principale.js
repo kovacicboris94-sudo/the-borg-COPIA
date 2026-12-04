@@ -143,6 +143,7 @@
   function atmosfera(nome) {
     const a = CFG.atmosfere[nome]; if (!a) return;
     G.stato.atmosfera = nome;
+    if (B.Acqua) B.Acqua.atmosfera(nome);
     scene.background = B.texCielo(a.cieloAlto, a.cieloBasso);
     hemi.color.setHex(a.hemiCielo); hemi.groundColor.setHex(a.hemiTerra); hemi.intensity = a.hemi;
     sole.color.setHex(a.sole); sole.intensity = a.soleInt; riempi.intensity = a.riempi; riempi.color.setHex(a.riempiCol);
