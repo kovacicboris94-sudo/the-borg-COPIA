@@ -1,4 +1,4 @@
-// Prove dei dettagli grafici: alberi, panchine, lampioni, vasi, asteroidi, stelle, cometa, pianeti, rocce e cristalli.
+// Prove dei dettagli grafici: alberi, panchine, lampioni, vasi, asteroidi, stelle, cometa, pianeti, rocce e cristalli, volta dello spazio e galassia.
 // Senza browser: three.js e i file del borgo girano in un contesto finto (niente WebGL, tela 2D che non disegna).
 //   node test/dettagli.test.mjs
 // Controlla che i modelli si costruiscano, che non ci siano numeri impossibili (NaN, infinito) nelle forme,
@@ -115,6 +115,48 @@ console.log('Cosmo');
   prova('le animazioni girano senza errori' + (errore ? ' (' + errore.message + ')' : ''), !errore);
   prova('numeri veri in tutto il cosmo mentre si muove', veri && numeriVeri(scene));
   prova('le stelle cadenti passano (3 pronte, viste in ' + viste + ' istanti su 800)', cadenti.length === 3 && viste > 20 && viste < 700);
+  /* ----- la volta dello spazio e la galassia: calcolate pixel per pixel (niente disegni da ingrandire) ----- */
+  {
+    const PZ = B.CFG.plaza, CX = (PZ.x0 + PZ.x1) / 2, CZ = (PZ.z0 + PZ.z1) / 2;
+    const volte = []; scene.traverse(o => { if (o.isMesh && o.geometry.type === 'SphereGeometry' && o.geometry.parameters.radius > 150) volte.push(o); });
+    const v = B.Cosmo.volta, m = v && v.material, fs = (m && m.fragmentShader) || '', u = (m && m.uniforms) || {};
+    prova('il cielo e\' una sola sfera (una chiamata di disegno), al suo posto', volte.length === 1 && volte[0] === v && v.parent === scene && v.position.x === CX && v.position.y === -10 && v.position.z === CZ && v.userData.vivo === true);
+    // in fondo a tutto (profondita' massima) e disegnata dopo le altre cose piene: si calcola solo nei pixel dove si vede
+    let ordineMax = 0; scene.traverse(o => { if (o !== v && (o.isMesh || o.isLine) && o.material && !o.material.transparent) ordineMax = Math.max(ordineMax, o.renderOrder); });
+    prova('la volta sta in fondo a tutto e si disegna per ultima fra le cose piene (costa solo dove si vede)', m.vertexShader.includes('.xyww') && v.renderOrder > ordineMax && m.depthTest === true && m.depthWrite === false);
+    prova('la volta: al massimo 1100 triangoli (ne ha ' + triangoli(v) + ')', triangoli(v) <= 1100 && numeriVeri(v));
+    prova('la volta: materiale calcolato (niente disegno), dentro la sfera, non scrive la profondita\', niente nebbia', m.isShaderMaterial && !m.map && m.side === T.BackSide && m.depthWrite === false && m.fog === false && m.transparent === false);
+    prova('la volta: le uniformi ci sono (rumore, tempo, pixel)', ['rum', 't', 'pr', 'px'].every(k => u[k] && u[k].value !== undefined) && Number.isFinite(u.px.value) && u.px.value > 0);
+    // il rumore: 256x256, si ripete, letto morbido; nel verde c'e' il rosso spostato di (37,17), nell'alfa il blu
+    const r = u.rum.value, d = r.image.data; let spostato = true, diversi = new Set();
+    for (const [x, y] of [[0, 0], [5, 9], [250, 250], [219, 239], [100, 7]]) { const i = (y * 256 + x) * 4, j = (((y + 17) & 255) * 256 + ((x + 37) & 255)) * 4; spostato = spostato && d[i + 1] === d[j] && d[i + 3] === d[j + 2]; }
+    for (let i = 0; i < 4000; i += 4) diversi.add(d[i]);
+    prova('il rumore: 256x256 a 4 canali, ripetuto, senza mipmap, con le fette spostate', r.isDataTexture && r.image.width === 256 && r.image.height === 256 && d.length === 256 * 256 * 4 && r.wrapS === T.RepeatWrapping && r.wrapT === T.RepeatWrapping && r.magFilter === T.LinearFilter && r.minFilter === T.LinearFilter && r.generateMipmaps === false && spostato && diversi.size > 200);
+    const pari = (t, a, b) => t.split(a).length === t.split(b).length;
+    const pezzi = ['uniform sampler2D rum', 'varying vec3 vP', 'vec2 rumore(vec3 p)', 'vec2 nubi5(', 'vec2 nubi4(', 'const vec3 VIA_N = vec3(', 'const vec3 VIA_C = vec3(', '#ifdef DERIVATE', '#else', '#endif', 'dFdx(vP)', 'dFdy(vP)', 'for (int k = 0; k < 7; k++)', 'gl_FragCoord.xy / 256.0', 'gl_FragColor = vec4(col, 1.0);'];
+    prova('la volta: lo shader ha tutti i pezzi (nebulose, Via Lattea, stelle a caselle, grana) e parentesi in pari', pezzi.every(q => fs.includes(q)) && pari(fs, '{', '}') && pari(fs, '(', ')') && !/NaN|undefined|Infinity/.test(fs) && m.vertexShader.includes('vP = position') && pari(m.vertexShader, '{', '}'));
+    prova('la volta: lo shader va anche sui telefoni vecchi (WebGL1: texture2D, cicli a numero fisso, niente "texture(")', !/[^a-zA-Z0-9_]texture\(/.test(fs) && !/\b(in|out) (vec|float)/.test(fs) && !/for \(int k = 0; k < [a-zA-Z]/.test(fs) && m.defines.DERIVATE !== undefined && m.extensions.derivatives === true);
+    anim.forEach(f => f(12.5, 0.1));
+    prova('la volta: il tempo arriva allo shader (le stelle brillano)', u.t.value === 12.5);
+    // prima di ogni disegno: pixel del telefono e grandezza di un pixel; senza le "derivate" passa al calcolo semplice
+    const finto = (gl2, der) => ({ capabilities: { isWebGL2: gl2 }, extensions: { has: () => der }, getDrawingBufferSize: q => q.set(780, 1688), getPixelRatio: () => 2 });
+    const tel = new T.PerspectiveCamera(50, 780 / 1688, 0.1, 700), orto = new T.OrthographicCamera(-10, 10, 20, -20, 0.1, 300);
+    v.onBeforeRender(finto(true, false), scene, tel);
+    const pxTel = u.px.value, conDer = m.defines.DERIVATE !== undefined;
+    v.onBeforeRender(finto(true, false), scene, orto);
+    prova('la volta: sa quanto e\' grande un pixel col telescopio e con la camera del gioco', conDer && u.pr.value === 2 && Math.abs(pxTel - 2 * Math.tan(25 * Math.PI / 180) / 1688) < 1e-9 && Math.abs(u.px.value - 40 / 165 / 1688) < 1e-9);
+    const ga = B.Cosmo.oggetti.find(q => q.nome === 'La Galassia del Borgo').obj, gm = ga.material, gf = gm.fragmentShader || '';
+    prova('la galassia: un piano calcolato (niente disegno a quadretti), nello stesso posto e grande uguale', ga.isMesh && gm.isShaderMaterial && !gm.map && ga.geometry.parameters.width === 70 && ga.position.x === CX + 30 && ga.position.y === 110 && ga.position.z === CZ - 70 && gm.blending === T.AdditiveBlending && gm.depthWrite === false && gm.uniforms.rum.value === r && numeriVeri(ga));
+    prova('la galassia: lo shader ha i suoi pezzi e parentesi in pari', ['vec2 rumore(vec3 p)', 'float bracci(', '#ifdef DERIVATE', 'dFdx(e)', 'for (int k = 0; k < 4; k++)', 'gl_FragColor'].every(q => gf.includes(q)) && pari(gf, '{', '}') && pari(gf, '(', ')') && !/[^a-zA-Z0-9_]texture\(/.test(gf) && !/NaN|undefined/.test(gf));
+    ga.onBeforeRender(finto(false, false), scene, tel);
+    prova('telefoni senza "derivate": la galassia passa al calcolo semplice e sa la grandezza di un pixel', gm.defines.DERIVATE === undefined && gm.extensions.derivatives === false && Number.isFinite(gm.uniforms.px.value) && gm.uniforms.px.value > 0 && gm.uniforms.pr.value === 2);
+    // una volta nuova su un telefono senza derivate
+    const sc2 = new T.Scene(); B.costruisciMuraCosmo({ scene: sc2, ostacoli: [], anim: [], fadeVoci: [], edifici: [] });
+    const v2 = B.Cosmo.volta; v2.onBeforeRender(finto(false, false), sc2, tel);
+    const semplice = v2.material.defines.DERIVATE === undefined && v2.material.extensions.derivatives === false;
+    const v3 = (() => { const s3 = new T.Scene(); B.costruisciMuraCosmo({ scene: s3, ostacoli: [], anim: [], fadeVoci: [], edifici: [] }); const q = B.Cosmo.volta; q.onBeforeRender(finto(false, true), s3, tel); return q; })();
+    prova('telefoni senza "derivate": la volta passa al calcolo semplice; con l\'estensione WebGL1 le tiene', semplice && v3.material.defines.DERIVATE !== undefined);
+  }
   const cosmo = gruppo(); B.Cosmo.oggetti.forEach(q => { if (q.obj.parent === scene) cosmo.add(q.obj); });
   prova('pianeti, cometa, asteroidi e detriti: al massimo 60000 triangoli (ne hanno ' + triangoli(cosmo) + ')', triangoli(cosmo) <= 60000);
   const a0 = B.Cosmo.oggetti.find(q => q.nome === 'Un asteroide').obj, PZ = B.CFG.plaza, d = Math.hypot(a0.position.x - (PZ.x0 + PZ.x1) / 2, (a0.position.z - (PZ.z0 + PZ.z1) / 2) / 0.9);
