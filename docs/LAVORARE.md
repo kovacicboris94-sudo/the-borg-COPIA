@@ -13,6 +13,7 @@
 | chat | `filtro.test.mjs` |
 | minigiochi | `cripta`, `nascondino`, `fronte`, `scacchi`, `musica` |
 | messa online | `sito.test.mjs` |
+| dettagli grafici della piazza e del cosmo (alberi, panchine, lampioni, asteroidi, stelle) | `dettagli.test.mjs` |
 | agenti (prima `cd agenti && npm ci`) | `agenti`, `giochi-agenti`, `vita`, `registro`, `terreni`, `interni`, `banca` |
 | server Nakama | `server/test/stanza.test.mjs`, `bash server/test/produzione.test.sh` |
 
