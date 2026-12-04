@@ -18,7 +18,7 @@ Dimensioni tra parentesi: file grandi da leggere a pezzi (Grep + offset).
 | `modelli-glb.js` | carica i .glb di `modelli/` |
 | `piazza-modelli.js` · `piazza.js` (48K) | la piazza: edifici, fontana, alberi, lampioni |
 | `case-medievali.js` | l'esterno delle abitazioni (casa del giocatore, case di Ada e Teo, case e ville dei lotti): lo chiama `edificio()` di `piazza.js` quando la definizione ha `abitazione` |
-| `mura-cosmo.js` | mura e cosmo: volta dello spazio e galassia calcolate pixel per pixel (shader, `B.Cosmo.volta`), stelle, pianeti, cometa, asteroidi |
+| `mura-cosmo.js` | mura e cosmo: volta dello spazio e galassia calcolate pixel per pixel (shader, `B.Cosmo.volta`), stelle, pianeti (sfere, anelli e lune calcolati: `pianeta()`, `luna()`, `B.Cosmo.pianeti`; il sole lo sposta `B.Cosmo.atmosfera`; con la camera del gioco si rimpiccioliscono, `B.Cosmo.riduci`), cometa, asteroidi |
 | `torre.js` (46K) · `torre-negozi.js` | Torre della Cometa: 15 piani, ascensore (`B.TORRE`, `B.Ascensore`) |
 | `casa.js` | la casa del giocatore |
 | `biblioteca.js` · `biblioteca-letture.js` | Biblioteca e leggio |
