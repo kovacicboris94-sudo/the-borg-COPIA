@@ -1,7 +1,9 @@
 /* =====================================================================
    IL GUFO, guardiano del borgo (3/12/2026, Boris: un agente che modera il
    mondo e gestisce le richieste dei giocatori, con Gemma gratis).
-   - In piazza: un gufo pirata su un palo vicino alla Fontana. Toccalo per parlargli.
+   - In piazza: un gufo pirata con il suo palo vicino alla Fontana. Scende e fa la ronda come un
+     poliziotto; se qualcuno scrive cose cattive o viene segnalato arriva di corsa (gufo-ronda.js).
+     Quando finisce l'energia del giorno torna sul palo a dormire. Toccalo per parlargli.
      Il modello e' modelli/gufo-pirata.glb (fatto in Blender, ~19.000 triangoli, con ossa e
      5 animazioni: riposo, saluto, parla, dorme, cammina);
      finche' non arriva (o se manca) si vede il gufo semplice disegnato da codice.
@@ -14,7 +16,7 @@
    ===================================================================== */
 (function () {
   const B = window.B3, T = B.T, M = B.M, mesh = B.mesh, G = window.Gioco, PI = Math.PI;
-  const A = () => B.AgentiIA || {};
+  const A = () => B.AgentiIA || {}, GR = B.GufoRonda;
   const dati = () => (A().dati && A().dati.gufo) || null;
   const chiama = corpo => (A().chiama ? A().chiama('/gufo', corpo) : Promise.resolve({ ok: false, motivo: 'Il borgo non risponde.' }));
   const mioNick = () => (A().mioNick ? A().mioNick() : '');
@@ -62,15 +64,22 @@
 
   function posiziona(a) {
     if (S.g || !a || !a.piazza || !a.gP) return;
-    // posto fisso, vicino alla Fontana (nel servizio e' una zona dove gli abitanti non costruiscono: PROTETTE in agenti/motore.mjs)
-    const p = { x: 5.5, z: 35 };
-    const g = creaGufo(); g.position.set(p.x, 0, p.z); g.rotation.y = p.x > 0 ? -0.35 : 0.35; a.gP.add(g); S.g = g; S.p = p;   // guarda verso chi arriva dall'ingresso
-    g.userData.vivo = true;   // si muove: l'ottimizzazione della piazza non lo unisce agli oggetti fermi
-    modello(g);
-    const tocco = new T.Mesh(new T.BoxGeometry(1.1, 3.0, 1.1), new T.MeshBasicMaterial()); tocco.visible = false; tocco.position.y = 1.5; g.add(tocco);
-    g.updateMatrixWorld(true);
+    // il palo resta fisso vicino alla Fontana (nel servizio e' una zona dove gli abitanti non costruiscono: PROTETTE in agenti/motore.mjs)
+    const p = { x: 5.5, z: 35 }, yaw = p.x > 0 ? -0.35 : 0.35;   // guarda verso chi arriva dall'ingresso
+    const g = creaGufo(); g.position.set(p.x, 0, p.z); g.rotation.y = yaw; a.gP.add(g); S.g = g; S.p = p;
+    // il gufo vero e proprio sta in un gruppo a parte: scende dal palo e fa la ronda in piazza (gufo-ronda.js)
+    const mob = new T.Group(); mob.userData.vivo = true; mob.position.set(p.x, 0, p.z); mob.rotation.y = yaw; a.gP.add(mob); S.mob = mob;
+    g.remove(S.corpo); mob.add(S.corpo);
+    modello(mob);
+    const tocco = new T.Mesh(new T.BoxGeometry(1.1, 3.0, 1.1), new T.MeshBasicMaterial()); tocco.visible = false; tocco.position.y = 1.5; mob.add(tocco);
+    g.updateMatrixWorld(true); mob.updateMatrixWorld(true);
     a.piazza.ostacoli.push({ t: 'b', x0: p.x - 0.25, x1: p.x + 0.25, z0: p.z - 0.25, z1: p.z + 0.25 });
     a.piazza.toccabili.push({ obj: tocco, fn: apri });
+    // dove atterra scendendo dal palo: davanti, in un punto libero
+    const st = a.stanze && a.stanze.piazza, lib = (x, z) => !st || !a.libero || a.libero(st, x, z, 0.45);
+    let piede = null;
+    for (let k = 0; k < 16 && !piede; k++) { const an = yaw + k * 0.8, d = 0.9 + (k >> 3) * 0.5, q = { x: p.x + Math.sin(an) * d, z: p.z + Math.cos(an) * d }; if (lib(q.x, q.z)) piede = q; }
+    if (GR) { S.r = GR.crea({ x: p.x, z: p.z, yaw, piede: piede || undefined }); S.r.st = st; }
     if (a.piazza.anim) a.piazza.anim.push(anima);
   }
   // il gufo pirata di Blender: alto ~1,45 m col cappello, i piedi sulla traversa del palo
@@ -101,30 +110,82 @@
   }
   // un movimento per qualche secondo (saluto quando lo tocchi, parla quando risponde), poi torna al riposo
   function mossa(nome, secondi) { S.mossa = nome; S.mossaFino = Date.now() + secondi * 1000; }
-  // si guarda intorno, sbatte le palpebre, dorme quando ha finito l'energia del giorno
+
+  /* ---------- la ronda: chi c'e' in piazza, dove si puo' andare ---------- */
+  const app = () => B.app || {};
+  const inPiazza = () => { const a = app(), s = a.stanza && a.stanza(); return !!(s && s.gruppo === a.gP); };
+  function giocatori() {
+    const a = app(), l = [];
+    if (a.io && inPiazza()) l.push({ x: a.io.x, z: a.io.z });
+    (a.npc || []).forEach(o => { if (!o.bloccato) l.push({ x: o.x, z: o.z }); });
+    return l;
+  }
+  function puntoLibero() {
+    const a = app(), st = S.r && S.r.st;
+    for (let k = 0; k < 20; k++) { const x = -24 + Math.random() * 48, z = 23 + Math.random() * 31; if (!st || !a.libero || a.libero(st, x, z, 0.6)) return { x, z }; }
+    return null;
+  }
+  const mondo = { rnd: Math.random, giocatori, puntoLibero, dorme: false, ascolta: null,
+    libero: (x, z) => { const a = app(), st = S.r && S.r.st; return !st || !a.libero || a.libero(st, x, z, 0.45); },
+    muovi: (r, dx, dz) => { const a = app(); if (r.st && a.muovi) a.muovi(r, dx, dz); else { r.x += dx; r.z += dz; } } };
+  // qualcuno ha fatto qualcosa che non va: il gufo arriva di corsa
+  function accorri(bersaglio, motivo) {
+    if (!S.r || !GR || !inPiazza()) return false;
+    GR.insegui(S.r, bersaglio, motivo); return true;
+  }
+  const versoIo = () => { const io = app().io; return io ? { x: io.x, z: io.z } : null; };
+  if (G && G.su) {
+    // un messaggio bloccato dal filtro della chat (parolacce, insulti, dati personali...)
+    G.su('bloccato', () => accorri(versoIo, 'Hoo! Niente parole cattive nel borgo, marinaio. Ti tengo d\'occhio!'));
+    // una parolaccia coperta con *** (il messaggio parte lo stesso): solo in chat, non nei messaggi privati
+    G.su('coperto', c => { if (!c || c.tipo === 'chat') accorri(versoIo, 'Hoo! Ho sentito quella parolaccia, marinaio. Nel borgo si parla bene!'); });
+    // una segnalazione: va da chi e' stato segnalato (se e' in piazza e si vede), se no da chi ha segnalato
+    G.su('segnalazione', s => {
+      const o = (app().npc || []).find(q => s && q.id === s.id);
+      if (o && !o.bloccato) accorri(() => (o.bloccato ? null : { x: o.x, z: o.z }), 'Hoo! ' + o.nick + ', mi dicono che non ti comporti bene. Qui si rispettano tutti!');
+      else accorri(versoIo, 'Hoo! Ho la tua segnalazione: ci penso io.');
+    });
+  }
+
+  // cammina, corre, si guarda intorno, sbatte le palpebre, dorme sul palo quando ha finito l'energia del giorno
   function anima(t, dt) {
     if (!S.g) return;
-    const d = dati(), dorme = d && d.sveglio === false;
+    const d = dati(), dorme = d && d.sveglio === false, r = S.r;
+    if (r && S.mob) {
+      const io = app().io;
+      mondo.dorme = dorme; mondo.ascolta = S.pannello && io ? { x: io.x, z: io.z } : null;
+      GR.passo(r, Math.min(0.1, dt > 0 ? dt : 1 / 60), mondo);
+      if (r.appena === 'arrivato' && r.motivo) dice(r.motivo);
+      S.mob.position.set(r.x, -1.56 * (1 - r.alto) + (r.salto || 0), r.z); S.mob.rotation.y = r.yaw;
+    }
+    const va = r && (r.anim === 'cammina' || r.anim === 'corre');
     if (S.mixer) {
-      const ora = S.mossa && Date.now() < S.mossaFino ? S.mossa : (dorme ? 'dorme' : 'riposo');
+      const ora = dorme && (!r || r.stato === 'palo') ? 'dorme' : va ? 'cammina' : r && r.anim === 'parla' ? 'parla' : S.mossa && Date.now() < S.mossaFino ? S.mossa : 'riposo';
       suona(ora);
+      if (S.azioni.cammina) S.azioni.cammina.timeScale = r && r.anim === 'corre' ? 2.6 : 1;
       S.mixer.update(Math.min(0.1, dt > 0 ? dt : 1 / 60));
     }
-    if (S.testa) S.testa.rotation.y = dorme ? 0 : Math.sin(t * 0.5) * 0.5 + Math.sin(t * 1.7) * 0.1;
+    // gufo semplice (finche' non arriva quello di Blender): saltella quando cammina
+    if (S.corpo && S.corpo.visible) S.corpo.position.y = 1.56 + (va ? Math.abs(Math.sin(t * (r.anim === 'corre' ? 16 : 9))) * 0.06 : 0);
+    if (S.testa) S.testa.rotation.y = dorme || va ? 0 : Math.sin(t * 0.5) * 0.5 + Math.sin(t * 1.7) * 0.1;
     if (S.testa) S.testa.rotation.z = dorme ? 0.25 : 0;
     const blink = dorme ? 0.08 : (t % 4 < 0.12 ? 0.1 : 1);
     if (S.occhi) S.occhi.forEach(o => o.scale.y = blink);
-    // il modello di Blender non ha ossa: si gira piano e respira; dormendo si piega di lato
-    if (S.modello && !S.mixer) { S.modello.rotation.y = dorme ? 0 : Math.sin(t * 0.45) * 0.35; S.modello.rotation.z = dorme ? 0.18 : Math.sin(t * 1.3) * 0.025; S.modello.scale.y = 0.42 * (1 + Math.sin(t * 2.2) * 0.012); }
-    if (dorme && !S.zzz) { S.zzz = B.etichetta('Zzz', { sfondo: '#cfd8ff', altezza: 0.3 }); S.zzz.position.set(0.4, 3.0, 0); S.g.add(S.zzz); }
-    if (!dorme && S.zzz) { S.g.remove(S.zzz); S.zzz = null; }
-    if (S.zzz) S.zzz.position.y = 3.0 + Math.sin(t * 2) * 0.05;
-    if (S.bolla && Date.now() > S.bollaFino) { S.g.remove(S.bolla); S.bolla.material.map.dispose(); S.bolla.material.dispose(); S.bolla = null; }
+    // il modello di Blender senza ossa: si gira piano e respira; dormendo si piega di lato
+    if (S.modello && !S.mixer) { S.modello.rotation.y = dorme || va ? 0 : Math.sin(t * 0.45) * 0.35; S.modello.rotation.z = dorme ? 0.18 : Math.sin(t * 1.3) * 0.025; S.modello.scale.y = 0.42 * (1 + Math.sin(t * 2.2) * 0.012); }
+    const sopra = 2.95 + (r ? (1 - r.alto) * 0.95 : 0);   // fumetto e Zzz sopra la testa, sul palo o per terra
+    const dove = S.mob || S.g;
+    if (dorme && !S.zzz) { S.zzz = B.etichetta('Zzz', { sfondo: '#cfd8ff', altezza: 0.3 }); S.zzz.position.set(0.4, sopra, 0); dove.add(S.zzz); }
+    if (!dorme && S.zzz) { dove.remove(S.zzz); S.zzz = null; }
+    if (S.zzz) S.zzz.position.y = sopra + 0.05 + Math.sin(t * 2) * 0.05;
+    if (S.bolla) S.bolla.position.y = sopra;
+    if (S.bolla && Date.now() > S.bollaFino) { dove.remove(S.bolla); S.bolla.material.map.dispose(); S.bolla.material.dispose(); S.bolla = null; }
   }
   function dice(testo) {
     if (!S.g) return;
-    if (S.bolla) { S.g.remove(S.bolla); S.bolla.material.map.dispose(); S.bolla.material.dispose(); }
-    S.bolla = B.fumetto(testo); S.bolla.position.y = 2.95; S.g.add(S.bolla); S.bollaFino = Date.now() + 9000;
+    const dove = S.mob || S.g;
+    if (S.bolla) { dove.remove(S.bolla); S.bolla.material.map.dispose(); S.bolla.material.dispose(); }
+    S.bolla = B.fumetto(testo); S.bolla.position.y = 2.95 + (S.r ? (1 - S.r.alto) * 0.95 : 0); dove.add(S.bolla); S.bollaFino = Date.now() + 9000;
     mossa('parla', Math.min(8, 2 + String(testo || '').length / 40));
   }
 
@@ -201,5 +262,5 @@
   }
 
   setInterval(() => posiziona(B.app), 2000);
-  B.Gufo = { apri, chiudi, dice, stato: S, creaGufo };
+  B.Gufo = { apri, chiudi, dice, stato: S, creaGufo, accorri };
 })();

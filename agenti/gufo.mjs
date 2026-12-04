@@ -26,7 +26,7 @@ export const REGOLE_GUFO = {
   neuroniIngresso: 9091,       // per milione di token
   neuroniUscita: 27273,
   tettoNeuroni: 8000,          // al giorno: Cloudflare ne regala 10.000, si lascia margine
-  maxUscita: 400,              // token della risposta
+  maxUscita: 900,              // token della risposta (Gemma 4 puo' ragionare prima: con 400 la risposta restava tagliata)
   rondaMin: 10,                // ogni quanti minuti rilegge i messaggi dei giocatori (solo se ce ne sono di nuovi)
   rondaMax: 20,                // messaggi letti in una ronda
   domandeOra: 6,               // domande al gufo per persona all'ora
@@ -180,11 +180,14 @@ async function chiama(stato, cervello, adesso, richiesta, regole) {
   // se Cloudflare non dice i token, si stimano (3 caratteri = 1 token) per non sforare
   const usage = r.usage && (r.usage.prompt_tokens || r.usage.input_tokens) ? r.usage : { prompt_tokens: Math.ceil((richiesta.system.length + richiesta.messaggio.length) / 3), completion_tokens: Math.ceil(String(r.testo || '').length / 3) };
   G.neuroni = Math.round((G.neuroni + neuroniDi(usage, regole)) * 100) / 100;
-  return leggiJSON(r.testo);
+  const j = leggiJSON(r.testo);
+  if (!j) nota(G, adesso, 'Risposta di Gemma non leggibile: ' + (testo(r.testo, 100) || '(vuota)'));
+  return j;
 }
 
 /* ---------------- domande e richieste ---------------- */
 const TIPI = ['domanda', 'richiesta', 'segnalazione', 'offesa', 'chiacchiera'];
+const CONFUSO = 'Hoo... ho la testa tra le nuvole e non sono riuscito a risponderti. Ho segnato il tuo messaggio: lo leggera\' chi crea il gioco. Riprova tra poco!';
 const DORME = 'Hoo... il gufo dorme fino all\'una di notte (ha finito le energie di oggi). Ho segnato il tuo messaggio: lo leggera\' chi crea il gioco.';
 
 // chi: 'g:Nick' (persona vera) o id di un abitante. opz.contro: per le segnalazioni, chi o cosa si segnala.
@@ -204,7 +207,8 @@ export async function chiediAlGufo(stato, chi, domanda, adesso, cervello, opz = 
   const messaggio = `DA: ${nick}${vero ? ' (giocatore)' : ' (abitante del borgo)'}${contro ? `\nSEGNALA: ${contro}` : ''}\nDOMANDA: ${d}`;
   const j = await chiama(stato, cervello, adesso, { system: promptGufo(), messaggio, schema: SCHEMA_GUFO }, regole);
   // senza cervello (dorme o errore): niente risposta inventata, ma il messaggio non va perso
-  let tipo = contro ? 'segnalazione' : 'richiesta', risposta = DORME, riassunto = d.slice(0, 160), gravita = 0;
+  // dorme solo se ha davvero finito le energie; un errore o una risposta tagliata non e' sonno
+  let tipo = contro ? 'segnalazione' : 'richiesta', risposta = j || !sveglio(stato, adesso, regole) || !cervello ? DORME : CONFUSO, riassunto = d.slice(0, 160), gravita = 0;
   if (j) {
     tipo = TIPI.includes(j.tipo) ? j.tipo : 'chiacchiera';
     if (contro && tipo !== 'offesa') tipo = 'segnalazione';

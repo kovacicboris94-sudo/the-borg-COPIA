@@ -48,6 +48,8 @@
       return null;
     }
     lim.registra(r.testo, ora);
+    // parolacce coperte con ***: il messaggio parte, ma il Gufo di ronda lo sente lo stesso (gufo.js)
+    if (r.livello === 'lieve') emetti('coperto', { tipo: tipo || 'chat', testo: r.testo });
     return r.testo;
   }
 
