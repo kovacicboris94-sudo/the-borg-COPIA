@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="utf-8">
-  <meta name="versione" content="f02ccfc9e382">
+  <meta name="versione" content="c5e483141c27">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
@@ -8688,6 +8688,45 @@ window.CONFIG = {
     return 0;
   }
 
+  /* ---------- panchina del borgo: fianchi di ferro battuto con bracciolo a ricciolo, doghe di legno, schienale inclinato con la cimasa ad arco ----------
+     Solo il modello (un gruppo con il centro a terra, schienale verso -z). Misure che contano per chi si siede:
+     piano della seduta a 0,585 (come prima), larga 2 m, schienale dietro z = -0,3. Posti e collisioni li mette panchina() piu' sotto. */
+  let pezziPanchina = null;
+  function modelloPanchina() {
+    if (!pezziPanchina) {
+      const arco = new T.Shape(); arco.moveTo(-0.9, 0); arco.lineTo(0.9, 0); arco.lineTo(0.9, 0.1); arco.quadraticCurveTo(0, 0.3, -0.9, 0.1); arco.lineTo(-0.9, 0);
+      const cimasa = new T.ExtrudeGeometry(arco, { depth: 0.055, bevelEnabled: false, curveSegments: 8 }); cimasa.translate(0, 0, -0.0275);
+      pezziPanchina = {
+        doga: new T.BoxGeometry(1.92, 0.055, 0.145), asse: new T.BoxGeometry(1.8, 0.19, 0.05), cimasa,
+        gambaDavanti: new T.BoxGeometry(0.07, 0.84, 0.07), montante: new T.BoxGeometry(0.07, 1.34, 0.07), longherone: new T.BoxGeometry(0.06, 0.07, 0.6),
+        bracciolo: new T.BoxGeometry(0.1, 0.055, 0.7), ricciolo: new T.TorusGeometry(0.07, 0.026, 5, 9), piede: new T.BoxGeometry(0.13, 0.05, 0.13),
+        traversa: new T.BoxGeometry(1.86, 0.05, 0.05), borchia: new T.CylinderGeometry(0.06, 0.06, 0.03, 8), pomo: new T.SphereGeometry(0.055, 6, 4)
+      };
+    }
+    const P = pezziPanchina, g = new T.Group(), fer = M('#2c2431'), leg = M('#8a5a35'), leg2 = leg, oro = M('#e3a63a');   // (un solo legno: un materiale in piu' vorrebbe dire un disegno in piu' per ogni zona della piazza)
+    const INCL = -0.105;   // lo schienale pende un po' all'indietro
+    const zSch = y => -0.3 + y * Math.tan(INCL);
+    // seduta: quattro doghe, quella davanti arrotondata in giu'
+    [-0.24, -0.08, 0.08, 0.24].forEach((z, i) => { const d = mesh(P.doga, i % 2 ? leg2 : leg, { y: i === 3 ? 0.55 : 0.5575, z, lb: 0.012 }); if (i === 3) d.rotation.x = 0.16; g.add(d); });
+    // schienale: due assi e la cimasa ad arco con la borchia d'oro
+    [0.86, 1.08].forEach((y, i) => { const a = mesh(P.asse, i ? leg : leg2, { y, z: zSch(y) + 0.005, lb: 0.012 }); a.rotation.x = INCL; g.add(a); });
+    { const c = mesh(P.cimasa, leg, { y: 1.2, z: zSch(1.26) + 0.005, l: 0.012 }); c.rotation.x = INCL; g.add(c); const b = mesh(P.borchia, oro, { y: 1.29, z: zSch(1.29) + 0.04 }); b.rotation.x = PI / 2 + INCL; g.add(b); }
+    // fianchi di ferro
+    [-1, 1].forEach(s => {
+      const x = s * 0.94;
+      g.add(mesh(P.gambaDavanti, fer, { x, y: 0.42, z: 0.27, lb: 0.012 }));
+      const m = mesh(P.montante, fer, { x, y: 0.67, z: zSch(0.67) - 0.045, lb: 0.012 }); m.rotation.x = INCL; g.add(m);
+      g.add(mesh(P.pomo, fer, { x, y: 1.37, z: zSch(1.37) - 0.045 }));
+      g.add(mesh(P.longherone, fer, { x: s * 0.92, y: 0.495, z: -0.03 }));
+      g.add(mesh(P.bracciolo, leg2, { x, y: 0.865, z: -0.04, lb: 0.012 }));
+      const r = mesh(P.ricciolo, fer, { x, y: 0.745, z: 0.375 }); r.rotation.y = PI / 2; g.add(r);
+      g.add(mesh(P.piede, fer, { x, y: 0.025, z: 0.27, lb: 0.01 })); g.add(mesh(P.piede, fer, { x, y: 0.025, z: -0.345, lb: 0.01 }));
+    });
+    g.add(mesh(P.traversa, fer, { y: 0.3, z: -0.03 }));
+    return g;
+  }
+  B.modelloPanchina = modelloPanchina;
+
   function costruisci(scene, radice) {
     const sedili = [], luci = [], anim = [], fadeVoci = [], fiori = [], porte = [], toccabili = [], aloni = [], mats = { acqua: [] };
     const blob = (r, col, o) => mesh(new T.IcosahedronGeometry(r, 2), M(col), Object.assign({ l: 0.03 }, o || {}));
@@ -8955,10 +8994,7 @@ window.CONFIG = {
     // (le pozze di luce si creano dopo il belvedere, che aggiunge altri due lampioni)
     function panchina(x, z, rot, y0) {
       const g = new T.Group(); g.position.set(x, y0 || 0, z); g.rotation.y = rot; scene.add(g);
-      const fer = M('#2c2431'), leg = M('#8a5a35');
-      for (let i = 0; i < 3; i++) g.add(mesh(new T.BoxGeometry(2.0, 0.07, 0.17), leg, { y: 0.55, z: -0.22 + i * 0.22, lb: 0.012 }));
-      for (let i = 0; i < 3; i++) g.add(mesh(new T.BoxGeometry(2.0, 0.17, 0.06), leg, { y: 0.85 + i * 0.2, z: -0.38 - i * 0.04, lb: 0.012 }));
-      [-1, 1].forEach(s => { g.add(mesh(new T.BoxGeometry(0.08, 0.55, 0.62), fer, { x: s * 0.95, y: 0.28 })); g.add(mesh(new T.BoxGeometry(0.08, 0.7, 0.07), fer, { x: s * 0.95, y: 0.9, z: -0.4 })); });
+      g.add(modelloPanchina());
       const q = Math.abs(Math.sin(rot)) > 0.5; ostBox(x, z, q ? 0.9 : 2.1, q ? 2.1 : 0.9);
       // due posti a sedere per panchina (x locale -0.5 e +0.5)
       [-0.5, 0.5].forEach(lx => { const lz = 0.12, sx = x + lx * Math.cos(rot) + lz * Math.sin(rot), sz = z - lx * Math.sin(rot) + lz * Math.cos(rot); const st = { x: sx, z: sz, y: (y0 || 0) + 0.45, yt: y0 || 0, yaw: rot }; st.azione = { sedile: st, nome: 'Siediti' }; sedili.push(st); });
