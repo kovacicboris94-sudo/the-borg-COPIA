@@ -563,7 +563,10 @@
     cam.aspect = w / h; cam.fov = Tel.fov; cam.updateProjectionMatrix();
     const fx = -Math.sin(Tel.yaw), fz = -Math.cos(Tel.yaw);
     // l'occhio sta oltre il parapetto, nella direzione in cui si guarda: cosi' si vede anche giu'
-    const oltre = TORRE.lt / 2 + 0.8;
+    // (il tetto e' quadrato e il telescopio non e' al centro: si misura quanto manca al bordo proprio in quella direzione,
+    //  altrimenti in diagonale l'occhio restava dentro la corona della Torre e si vedeva solo bianco)
+    const L2 = TORRE.lt / 2, bordo = (p, f) => Math.abs(f) < 1e-6 ? 1e9 : ((f > 0 ? L2 : -L2) - p) / f;
+    const oltre = Math.min(bordo(0.9, fx), bordo(-0.6, fz)) + 0.8;
     cam.position.set(TORRE.x + 0.9 + fx * oltre, TORRE.h + 2.0, TORRE.z - 0.6 + fz * oltre);
     cam.rotation.order = 'YXZ'; cam.rotation.set(Tel.pitch, Tel.yaw, 0);
     cam.updateMatrixWorld();

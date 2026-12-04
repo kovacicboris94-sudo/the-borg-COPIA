@@ -18,7 +18,7 @@ Dimensioni tra parentesi: file grandi da leggere a pezzi (Grep + offset).
 | `modelli-glb.js` | carica i .glb di `modelli/` |
 | `piazza-modelli.js` · `piazza.js` (48K) | la piazza: edifici, fontana, alberi, lampioni |
 | `case-medievali.js` | l'esterno delle abitazioni (casa del giocatore, case di Ada e Teo, case e ville dei lotti): lo chiama `edificio()` di `piazza.js` quando la definizione ha `abitazione` |
-| `mura-cosmo.js` | mura e cosmo: volta dello spazio e galassia calcolate pixel per pixel (shader, `B.Cosmo.volta`), stelle, pianeti, cometa, asteroidi |
+| `mura-cosmo.js` | mura e cosmo: volta dello spazio e galassia calcolate pixel per pixel (shader, `B.Cosmo.volta`), stelle, pianeti (sfere, anelli e lune calcolati: `pianeta()`, `luna()`, `B.Cosmo.pianeti`; il sole lo sposta `B.Cosmo.atmosfera`; con la camera del gioco si rimpiccioliscono, `B.Cosmo.riduci`), cometa, asteroidi |
 | `torre.js` (46K) · `torre-negozi.js` | Torre della Cometa: 15 piani, ascensore (`B.TORRE`, `B.Ascensore`) |
 | `casa.js` | la casa del giocatore |
 | `biblioteca.js` · `biblioteca-letture.js` | Biblioteca e leggio |
@@ -47,7 +47,7 @@ Dimensioni tra parentesi: file grandi da leggere a pezzi (Grep + offset).
 - `chat/filtro.js` filtro della chat (parolacce, dati personali). Prova: `test/filtro.test.mjs`.
 - `negozi/` Laugh Tale Collectibles (insegna + interno) e negozio TCG.
 - `online/amici.js` gioco con gli amici (PeerJS, oppure Nakama con `?server=`). Client Nakama: `server/client/nakama-stanza.js` (incluso da lì).
-- `minigiochi/` uno per cartella, di solito `gioco.js` + regole/modelli: `go-kart`, `paintball`, `nascondino`, `fronte` (Fronte della Cometa), `cripta` (raid, `gioco.js` 362K), `belinverse` (carte + tavolo), `borg-bubble`, `scacchi` (`motore.js` = regole), `barca` (Corsa in barca: `regole.js` = 4 mappe (`MAPPE`), percorso, fisica, salti, casse, frecce turbo, mine e alghe, avversari; `paesaggio.js` = il paesaggio di ogni mappa (`TEMI`: rive, erba, alberi, case, pareti e cascate della gola, costa e faro del mare, colori dell'acqua, nebbia e luce), tagliato in pezzi da 120 m con le piante a `InstancedMesh`; `gioco.js` = scena con l'acqua di `B.Acqua`, HUD, `B.Barca`; motore `B.Audio.motoreBarca` in `suoni.js`). `comandi-fps.js` = comandi condivisi degli sparatutto.
+- `minigiochi/` uno per cartella, di solito `gioco.js` + regole/modelli: `go-kart`, `paintball`, `nascondino`, `fronte` (Fronte della Cometa: `regole.js` regole e mappe, `texture.js` superfici disegnate da codice, `scenario.js` il campo in 3D con poche forme unite, `armi.js` armi in mano con le braccia + suoni, `effetti.js` fiammate, scie, fori ed esplosioni in una maglia sola, `soldato.js` soldato realistico spento (si accende con `F.soldatiVeri`), in campo restano i pupazzetti, `gioco.js` 118K), `cripta` (raid, `gioco.js` 362K), `belinverse` (carte + tavolo), `borg-bubble`, `scacchi` (`motore.js` = regole), `barca` (Corsa in barca: `regole.js` = 4 mappe (`MAPPE`), percorso, fisica, salti, casse, frecce turbo, mine e alghe, avversari; `paesaggio.js` = il paesaggio di ogni mappa (`TEMI`: rive, erba, alberi, case, pareti e cascate della gola, costa e faro del mare, colori dell'acqua, nebbia e luce), tagliato in pezzi da 120 m con le piante a `InstancedMesh`; `gioco.js` = scena con l'acqua di `B.Acqua`, HUD, `B.Barca`; motore `B.Audio.motoreBarca` in `suoni.js`). `comandi-fps.js` = comandi condivisi degli sparatutto.
 - `stile.css` stile dell'interfaccia.
 - `librerie/` e `dati/`: codice di terzi e immagini in base64, **non si leggono**.
 
