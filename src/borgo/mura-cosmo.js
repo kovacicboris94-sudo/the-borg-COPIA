@@ -1,8 +1,10 @@
 /* =====================================================================
    THE BORG - LE MURA E IL COSMO
    Il borgo e' un'isola murata che galleggia nel cosmo.
-   Mura: torri con il tetto di coppi agli angoli, torri merlate a meta' dei
-   lati, merli, edera e la Porta del Borgo a sud (chiusa: fuori c'e' il vuoto).
+   Mura di pietra vera (conci a corsi irregolari con le fughe, rilievo, umido al piede, muschio e colature):
+   torri con il tetto di coppi agli angoli, torri merlate a meta' dei lati, camminamento coi merli, edera
+   e la Porta del Borgo a sud (chiusa: fuori c'e' il vuoto) con i battenti ferrati e le torce.
+   Il bordo dell'isola e' una scogliera di roccia.
    Sotto l'isola: rocce sospese con i cristalli che brillano.
    Intorno: la volta del cosmo (nebulose, Via Lattea e stelle calcolate pixel per pixel), stelle che
    brillano, pianeti che ruotano (uno con gli anelli, una luna), la cometa con
@@ -73,58 +75,450 @@
   }
   B.Cosmo.geoAsteroide = geoAsteroide;
 
+  /* =====================================================================
+     LA PIETRA DELLE MURA (texture disegnate da codice, fatte una volta sola e condivise)
+     Una sola texture di pietra (colore + rilievo) per mura, torri e Porta: conci irregolari a corsi con le fughe di malta.
+     - "conci": i rettangoli delle pietre grandi; i pezzi lavorati (merli, cornici, cantonali, conci dell'arco) prendono
+       ognuno UNA pietra della texture, cosi' non hanno fughe e non serve un secondo materiale;
+     - "tas": un tassello di colore piatto dentro una pietra; ferro, foglie e altri pezzi a tinta unita puntano li' e
+       prendono il colore dai vertici. Risultato: ogni tratto di mura e' UNA mesh e UNA chiamata di disegno.
+     Sporco, umido, muschio e colature non stanno nella texture ma nel colore dei vertici (tempo()): non si ripetono mai.
+     ===================================================================== */
+  const TU = 6.4, TV = 3.2;                 // metri coperti dalla texture della pietra (1024 x 512 punti)
+  const TAS = [150, 144, 132];              // colore del tassello piatto
+  const esa = c => '#' + c.getHexString();
+  const misto = (a, b, t, d) => esa(new T.Color(a).lerp(new T.Color(b), t).multiplyScalar(1 + (d || 0)));
+  const grigio = v => { v = Math.max(0, Math.min(255, Math.round(v))); return 'rgb(' + v + ',' + v + ',' + v + ')'; };
+  const casuale = s0 => { let s = s0; return () => { s = (s * 16807) % 2147483647; return s / 2147483647; }; };
+  // dal disegno delle altezze (chiaro = sporge) alla mappa del rilievo; un po' sfocata e con la grana della pietra
+  function rilievo(hc, forza, grana, R) {
+    const w = hc.width, h = hc.height, src = hc.getContext('2d').getImageData(0, 0, w, h).data, [cv, x] = B.tela(w, h);
+    if (typeof src.length === 'number' && src.length >= w * h * 4) {
+      let a = new Float32Array(w * h), b = new Float32Array(w * h);
+      for (let i = 0; i < w * h; i++) a[i] = src[i * 4];
+      for (let giro = 0; giro < 2; giro++) {
+        for (let j = 0; j < h; j++) { const j0 = ((j + h - 1) % h) * w, j1 = j * w, j2 = ((j + 1) % h) * w; for (let i = 0; i < w; i++) { const i0 = (i + w - 1) % w, i2 = (i + 1) % w; b[j1 + i] = (a[j0 + i0] + a[j0 + i] + a[j0 + i2] + a[j1 + i0] + a[j1 + i] * 2 + a[j1 + i2] + a[j2 + i0] + a[j2 + i] + a[j2 + i2]) / 10; } }
+        const q = a; a = b; b = q;
+        if (giro === 0) for (let i = 0; i < w * h; i++) a[i] += (R() - 0.5) * grana;
+      }
+      const out = x.createImageData(w, h), d = out.data, k = forza / 255;
+      for (let j = 0; j < h; j++) { const j0 = ((j + h - 1) % h) * w, j1 = j * w, j2 = ((j + 1) % h) * w; for (let i = 0; i < w; i++) {
+        const dx = (a[j1 + (i + 1) % w] - a[j1 + (i + w - 1) % w]) * k, dy = (a[j2 + i] - a[j0 + i]) * k, l = Math.hypot(dx, dy, 1), o = (j1 + i) * 4;
+        d[o] = (-dx / l * 0.5 + 0.5) * 255; d[o + 1] = (dy / l * 0.5 + 0.5) * 255; d[o + 2] = (1 / l * 0.5 + 0.5) * 255; d[o + 3] = 255;
+      } }
+      x.putImageData(out, 0, 0);
+    }
+    const t = new T.CanvasTexture(cv); t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = 4; return t;
+  }
+  // grana fine su tutto il disegno (un punto alla volta)
+  function sgrana(x, w, h, forza, R) {
+    const im = x.getImageData(0, 0, w, h), d = im.data; if (typeof d.length !== 'number') return;
+    for (let i = 0; i < d.length; i += 4) { const n = (R() - 0.5) * forza * (R() < 0.04 ? 2.6 : 1); d[i] += n; d[i + 1] += n; d[i + 2] += n * 0.9; }
+    x.putImageData(im, 0, 0);
+  }
+  let _pietra = null;
+  function texPietraMura() {
+    if (_pietra) return _pietra;
+    const W = 1024, H = 512, [cv, x] = B.tela(W, H), [hc, hx] = B.tela(W, H), R = casuale(90210);
+    x.fillStyle = '#6a6156'; x.fillRect(0, 0, W, H); hx.fillStyle = grigio(58); hx.fillRect(0, 0, W, H);
+    for (let i = 0; i < 3200; i++) { x.fillStyle = R() < 0.5 ? 'rgba(158,146,124,0.4)' : 'rgba(36,30,26,0.32)'; x.fillRect(R() * W, R() * H, 1 + R() * 2.2, 1 + R() * 2.2); }   // sabbia della malta
+    const corsi = [96, 56, 84, 62, 100, 48, 66], toni = ['#9c9484', '#8c857a', '#a89c85', '#827f79', '#b0a590', '#93836f', '#a39a8c', '#8f8b82'];
+    const conci = []; let tas = null, y0 = 0;
+    corsi.forEach((ch, r) => {
+      const ws = []; let tot = 0; while (tot < W) { const w = R() < 0.2 ? 58 + R() * 40 : 98 + R() * 124; ws.push(w); tot += w; }
+      const k = W / tot; let px = R() * 80;
+      const posti = [];
+      ws.forEach(w0 => { const w = w0 * k; if (ch > 80 && w < 150 && R() < 0.4) { const q = ch * (0.4 + R() * 0.2); posti.push([px, w, 0, q], [px, w, q, ch - q]); } else posti.push([px, w, 0, ch]); px += w; });
+      posti.forEach(po => {
+        const px = po[0], w = po[1], f = 2.4 + R() * 1.8, X0 = px + f, Y0 = y0 + po[2] + f + (R() - 0.5) * 2, X1 = px + w - f, Y1 = y0 + po[2] + po[3] - f + (R() - 0.5) * 2, LW = X1 - X0, LH = Y1 - Y0;
+        const sm = () => 2.5 + R() * R() * 13, j = () => (R() - 0.5) * 2.4;
+        const a = [sm(), sm(), sm(), sm(), sm(), sm(), sm(), sm()];
+        const pts = [[X0, Y0 + a[0]], [X0 + a[1], Y0], [X0 + LW / 2, Y0 + j()], [X1 - a[2], Y0], [X1, Y0 + a[3]], [X1 + j() * 0.5, Y0 + LH / 2], [X1, Y1 - a[4]], [X1 - a[5], Y1], [X0 + LW / 2, Y1 + j()], [X0 + a[6], Y1], [X0, Y1 - a[7]], [X0 + j() * 0.5, Y0 + LH / 2]].map(p => [p[0] + j() * 0.5, p[1] + j() * 0.5]);
+        const primo = !tas && r === 3 && LW > 70;
+        const col = primo ? 'rgb(' + TAS.join(',') + ')' : misto(toni[(R() * toni.length) | 0], toni[(R() * toni.length) | 0], R(), (R() - 0.5) * 0.24);
+        const liv = 150 + (R() - 0.4) * 60, mac = [], buchi = [], lich = [];
+        for (let i = 0, n = 6 + R() * 9; i < n; i++) mac.push([R(), R(), 4 + R() * 16, 3 + R() * 9, R() < 0.55, 0.05 + R() * 0.1, R() * 3]);
+        for (let i = 0, n = primo ? 0 : 8 + R() * 22; i < n; i++) buchi.push([R(), R(), 0.6 + R() * 1.6]);
+        if (!primo && R() < 0.16) for (let i = 0, n = 3 + R() * 7; i < n; i++) lich.push([R(), R(), 1.5 + R() * 4.5, R() < 0.6]);
+        const crepa = !primo && R() < 0.14 ? [R(), R() < 0.5 ? 0 : 1, R() * 0.5 + 0.3, (R() - 0.5) * 0.5, (R() - 0.5) * 0.4] : null;
+        const rig = R() < 0.3 ? 6 + R() * 10 : 0, luce = (R() - 0.5) * 0.14;
+        [0, -W].forEach(dx => {
+          if (X1 + dx < -2 || X0 + dx > W + 2) return;
+          const via = g => { g.beginPath(); pts.forEach((p, i) => i ? g.lineTo(p[0] + dx, p[1]) : g.moveTo(p[0] + dx, p[1])); g.closePath(); };
+          x.save(); via(x); x.clip(); x.fillStyle = col; x.fillRect(X0 + dx - 3, Y0 - 3, LW + 6, LH + 6);
+          const sf = x.createLinearGradient(0, Y0, 0, Y1); sf.addColorStop(0, luce > 0 ? 'rgba(255,250,236,' + luce.toFixed(3) + ')' : 'rgba(30,24,20,' + (-luce).toFixed(3) + ')'); sf.addColorStop(1, 'rgba(30,24,20,0.1)'); x.fillStyle = sf; x.fillRect(X0 + dx - 3, Y0 - 3, LW + 6, LH + 6);
+          mac.forEach(m => { x.fillStyle = m[4] ? 'rgba(46,38,32,' + m[5].toFixed(3) + ')' : 'rgba(255,248,230,' + m[5].toFixed(3) + ')'; x.beginPath(); x.ellipse(X0 + dx + m[0] * LW, Y0 + m[1] * LH, m[2], m[3], m[6], 0, 7); x.fill(); });
+          if (rig) { x.strokeStyle = 'rgba(40,32,28,0.1)'; x.lineWidth = 1; for (let q = -LH; q < LW; q += rig) { x.beginPath(); x.moveTo(X0 + dx + q, Y1); x.lineTo(X0 + dx + q + LH * 0.5, Y0); x.stroke(); } }   // segni dello scalpello
+          buchi.forEach(b => { x.fillStyle = 'rgba(30,24,20,0.34)'; x.beginPath(); x.arc(X0 + dx + b[0] * LW, Y0 + b[1] * LH, b[2], 0, 7); x.fill(); x.fillStyle = 'rgba(255,250,236,0.16)'; x.fillRect(X0 + dx + b[0] * LW - b[2], Y0 + b[1] * LH + b[2], b[2] * 2, 1); });
+          lich.forEach(l => { x.fillStyle = l[3] ? 'rgba(186,188,150,0.5)' : 'rgba(196,170,96,0.42)'; x.beginPath(); x.arc(X0 + dx + l[0] * LW, Y0 + l[1] * LH, l[2], 0, 7); x.fill(); });
+          if (crepa) { x.strokeStyle = 'rgba(26,20,18,0.5)'; x.lineWidth = 1.3; x.beginPath(); const cx0 = X0 + dx + crepa[0] * LW, cy0 = crepa[1] ? Y1 : Y0, sy = crepa[1] ? -1 : 1; x.moveTo(cx0, cy0); x.lineTo(cx0 + crepa[3] * 30, cy0 + sy * LH * crepa[2] * 0.5); x.lineTo(cx0 + crepa[4] * 40, cy0 + sy * LH * crepa[2]); x.stroke(); }
+          x.lineWidth = 9; x.strokeStyle = 'rgba(34,27,22,0.16)'; via(x); x.stroke(); x.lineWidth = 3.5; x.strokeStyle = 'rgba(28,22,19,0.3)'; via(x); x.stroke();
+          x.fillStyle = 'rgba(255,250,236,0.15)'; x.fillRect(X0 + dx, Y0, LW, 3); x.fillStyle = 'rgba(22,17,15,0.2)'; x.fillRect(X0 + dx, Y1 - 4, LW, 4);
+          x.restore();
+          hx.save(); via(hx); hx.clip(); hx.fillStyle = grigio(liv); hx.fillRect(X0 + dx - 3, Y0 - 3, LW + 6, LH + 6);
+          buchi.forEach(b => { hx.fillStyle = 'rgba(0,0,0,0.5)'; hx.beginPath(); hx.arc(X0 + dx + b[0] * LW, Y0 + b[1] * LH, b[2], 0, 7); hx.fill(); });
+          if (crepa) { hx.strokeStyle = 'rgba(0,0,0,0.6)'; hx.lineWidth = 2; hx.beginPath(); const cx0 = X0 + dx + crepa[0] * LW, cy0 = crepa[1] ? Y1 : Y0, sy = crepa[1] ? -1 : 1; hx.moveTo(cx0, cy0); hx.lineTo(cx0 + crepa[3] * 30, cy0 + sy * LH * crepa[2] * 0.5); hx.lineTo(cx0 + crepa[4] * 40, cy0 + sy * LH * crepa[2]); hx.stroke(); }
+          hx.lineWidth = 16; hx.strokeStyle = grigio(liv - 22); via(hx); hx.stroke(); hx.lineWidth = 9; hx.strokeStyle = grigio(liv - 48); via(hx); hx.stroke(); hx.lineWidth = 4; hx.strokeStyle = grigio(liv - 78); via(hx); hx.stroke();
+          hx.restore();
+        });
+        if (LW > 104 && LH > 44 && !primo) conci.push([(X0 + 11) / W, 1 - (Y1 - 10) / H, (X1 - 11) / W, 1 - (Y0 + 10) / H]);
+        if (primo) { const cx = ((X0 + X1) / 2 % W + W) % W; tas = { cx: Math.max(12, Math.min(W - 12, cx)), cy: (Y0 + Y1) / 2 }; }
+      });
+      y0 += ch;
+    });
+    // muschio nelle fughe, qua e la'
+    for (let i = 0; i < 26; i++) { const yy = [96, 152, 236, 298, 398, 446, 512][(R() * 7) | 0], xx = R() * W, rx = 8 + R() * 22; [0, -W, W].forEach(dx => { x.fillStyle = 'rgba(66,82,44,0.34)'; x.beginPath(); x.ellipse(xx + dx, yy % H, rx, 2.5 + R() * 2.5, 0, 0, 7); x.fill(); }); }
+    sgrana(x, W, H, 15, R);
+    if (!tas) tas = { cx: 512, cy: 259 };
+    x.fillStyle = 'rgb(' + TAS.join(',') + ')'; x.fillRect(tas.cx - 9, tas.cy - 9, 18, 18); hx.fillStyle = grigio(150); hx.fillRect(tas.cx - 11, tas.cy - 11, 22, 22);
+    const map = B.tex(cv, true); map.anisotropy = 8;
+    return (_pietra = { map, normal: rilievo(hc, 3.0, 4, R), conci, tas: [tas.cx / W, 1 - tas.cy / H] });
+  }
+  // il legno dei battenti: 8 tavole verticali (la texture copre un battente largo 2,5 m e alto 6 m); in cima una fascia di ferro piatto
+  const FERRO_UV = [0.5, 1 - 12 / 1024], LEGNO_V = 0.96 / 6;
+  let _legno = null;
+  function texLegnoPorta() {
+    if (_legno) return _legno;
+    const W = 512, H = 1024, [cv, x] = B.tela(W, H), [hc, hx] = B.tela(W, H), R = casuale(4471), Y0 = 30;
+    x.fillStyle = '#231812'; x.fillRect(0, 0, W, H); hx.fillStyle = grigio(40); hx.fillRect(0, 0, W, H);
+    for (let p = 0; p < 8; p++) {
+      const X0 = p * 64 + 2, LW = 60, col = misto('#5d4129', R() < 0.5 ? '#6f4d2f' : '#4a3323', R(), (R() - 0.5) * 0.16), liv = 150 + (R() - 0.5) * 36;
+      x.fillStyle = col; x.fillRect(X0, Y0, LW, H - Y0); hx.fillStyle = grigio(liv); hx.fillRect(X0, Y0, LW, H - Y0);
+      for (let i = 0; i < 46; i++) {   // venature
+        const vx = X0 + R() * LW, on = R() * 6.3, am = 1 + R() * 2.5, sc = R() < 0.6, al = 0.08 + R() * 0.2;
+        x.strokeStyle = sc ? 'rgba(28,17,10,' + al.toFixed(3) + ')' : 'rgba(214,170,116,' + (al * 0.6).toFixed(3) + ')'; x.lineWidth = 0.7 + R() * 1.4; hx.strokeStyle = sc ? 'rgba(0,0,0,0.3)' : 'rgba(255,255,255,0.14)'; hx.lineWidth = x.lineWidth;
+        [x, hx].forEach(g => { g.beginPath(); for (let yy = Y0; yy <= H; yy += 32) { const xx = Math.max(X0 + 1, Math.min(X0 + LW - 1, vx + Math.sin(yy * 0.012 + on) * am)); yy === Y0 ? g.moveTo(xx, yy) : g.lineTo(xx, yy); } g.stroke(); });
+      }
+      for (let i = 0, n = R() * 2.4; i < n; i++) { const kx = X0 + 12 + R() * (LW - 24), ky = Y0 + 40 + R() * (H - Y0 - 80); for (let q = 4; q > 0; q--) { x.strokeStyle = 'rgba(26,15,9,' + (0.2 + q * 0.08) + ')'; x.lineWidth = 1.2; x.beginPath(); x.ellipse(kx, ky, q * 2.2, q * 3.6, 0, 0, 7); x.stroke(); } x.fillStyle = 'rgba(20,12,8,0.75)'; x.beginPath(); x.ellipse(kx, ky, 2.4, 3.6, 0, 0, 7); x.fill(); hx.fillStyle = 'rgba(0,0,0,0.4)'; hx.beginPath(); hx.ellipse(kx, ky, 4, 6, 0, 0, 7); hx.fill(); }
+      x.fillStyle = 'rgba(255,230,190,0.1)'; x.fillRect(X0, Y0, 2.5, H - Y0); x.fillStyle = 'rgba(12,7,4,0.36)'; x.fillRect(X0 + LW - 3.5, Y0, 3.5, H - Y0);
+      hx.fillStyle = grigio(liv - 50); hx.fillRect(X0, Y0, 3, H - Y0); hx.fillRect(X0 + LW - 3, Y0, 3, H - Y0);
+    }
+    // in basso il legno e' piu' grigio e consumato (pioggia e anni)
+    const gr = x.createLinearGradient(0, H - 260, 0, H); gr.addColorStop(0, 'rgba(120,112,100,0)'); gr.addColorStop(1, 'rgba(120,112,100,0.34)'); x.fillStyle = gr; x.fillRect(0, H - 260, W, 260);
+    sgrana(x, W, H, 14, R);
+    x.fillStyle = '#3b3633'; x.fillRect(0, 0, W, Y0 - 4); hx.fillStyle = grigio(150); hx.fillRect(0, 0, W, Y0 - 4);
+    const map = B.tex(cv, true); map.anisotropy = 8;
+    return (_legno = { map, normal: rilievo(hc, 2.6, 14, R) });
+  }
+  // la roccia del bordo dell'isola: strati orizzontali ondulati, crepe e grana
+  let _roccia = null;
+  function texRoccia() {
+    if (_roccia) return _roccia;
+    const S = 512, [cv, x] = B.tela(S, S), [hc, hx] = B.tela(S, S), R = casuale(31337);
+    x.fillStyle = '#6f6660'; x.fillRect(0, 0, S, S); hx.fillStyle = grigio(120); hx.fillRect(0, 0, S, S);
+    let yy = 0; const strati = [];
+    while (yy < S) { const h = 14 + R() * 44; strati.push([yy, Math.min(h, S - yy), misto('#756b62', R() < 0.5 ? '#5d5650' : '#8a7d6d', R(), (R() - 0.5) * 0.2), 100 + R() * 90, 1 + ((R() * 3) | 0), R() * 6.3, 2 + R() * 7]); yy += h; }
+    strati.forEach(s => [0, -S, S].forEach(dy => [x, hx].forEach((g, qi) => {
+      g.fillStyle = qi ? grigio(s[3]) : s[2]; g.beginPath(); g.moveTo(0, s[0] + dy + s[1] + 8);
+      for (let i = 0; i <= 32; i++) g.lineTo(i * 16, s[0] + dy + Math.sin(i / 32 * 6.2832 * s[4] + s[5]) * s[6] + Math.sin(i / 32 * 6.2832 * 5 + s[5] * 2) * 1.6);
+      g.lineTo(S, s[0] + dy + s[1] + 8); g.closePath(); g.fill();
+      if (!qi) { g.strokeStyle = 'rgba(24,18,16,0.34)'; g.lineWidth = 2; g.beginPath(); for (let i = 0; i <= 32; i++) { const py = s[0] + dy + Math.sin(i / 32 * 6.2832 * s[4] + s[5]) * s[6] + Math.sin(i / 32 * 6.2832 * 5 + s[5] * 2) * 1.6; i ? g.lineTo(i * 16, py) : g.moveTo(0, py); } g.stroke(); }
+    })));
+    for (let i = 0; i < 150; i++) { const px = R() * S, py = R() * S, rx = 6 + R() * 26, ry = 3 + R() * 10, sc = R() < 0.55, al = 0.05 + R() * 0.1; [0, -S, S].forEach(dx => [0, -S, S].forEach(dy => { x.fillStyle = sc ? 'rgba(34,26,24,' + al.toFixed(3) + ')' : 'rgba(236,222,196,' + al.toFixed(3) + ')'; x.beginPath(); x.ellipse(px + dx, py + dy, rx, ry, 0, 0, 7); x.fill(); hx.fillStyle = sc ? 'rgba(0,0,0,0.12)' : 'rgba(255,255,255,0.12)'; hx.beginPath(); hx.ellipse(px + dx, py + dy, rx, ry, 0, 0, 7); hx.fill(); })); }
+    for (let i = 0; i < 22; i++) {   // crepe che scendono
+      let px = R() * S, py = R() * S; const n = 3 + R() * 5, pts = [[px, py]]; for (let k = 0; k < n; k++) { px += (R() - 0.5) * 26; py += 10 + R() * 26; pts.push([px, py]); }
+      [0, -S, S].forEach(dx => [0, -S].forEach(dy => [x, hx].forEach((g, qi) => { g.strokeStyle = qi ? 'rgba(0,0,0,0.7)' : 'rgba(20,15,14,0.5)'; g.lineWidth = qi ? 3 : 1.6; g.beginPath(); pts.forEach((p, k) => k ? g.lineTo(p[0] + dx, p[1] + dy) : g.moveTo(p[0] + dx, p[1] + dy)); g.stroke(); })));
+    }
+    sgrana(x, S, S, 22, R);
+    const map = B.tex(cv, true); map.anisotropy = 4;
+    return (_roccia = { map, normal: rilievo(hc, 3.4, 30, R) });
+  }
+  let _matMura = null, _matLegno = null, _matRoccia = null, _luceMura = null;
+  const gmT = () => M('#ffffff').gradientMap;
+  const matMura = () => { if (!_matMura) { const t = texPietraMura(); _matMura = new T.MeshToonMaterial({ map: t.map, normalMap: t.normal, normalScale: new T.Vector2(1.1, 1.1), vertexColors: true, gradientMap: gmT() }); } return _matMura; };
+  const matLegnoPorta = () => { if (!_matLegno) { const t = texLegnoPorta(); _matLegno = new T.MeshToonMaterial({ map: t.map, normalMap: t.normal, normalScale: new T.Vector2(1, 1), vertexColors: true, gradientMap: gmT() }); } return _matLegno; };
+  const matRoccia = () => { if (!_matRoccia) { const t = texRoccia(); _matRoccia = new T.MeshToonMaterial({ map: t.map, normalMap: t.normal, normalScale: new T.Vector2(1.3, 1.3), vertexColors: true, gradientMap: gmT() }); } return _matRoccia; };
+  const luceMura = () => _luceMura || (_luceMura = B.Mluce('#ffb85a', 1));   // fiamme e vetri delle lanterne: si accendono la sera con le finestre
+
+  /* ---------- il tempo sulla pietra: colore dei vertici (x, z = posizione nel borgo, y = altezza) ----------
+     piede umido e piu' scuro col muschio, chiazze grandi, colature scure sotto la cornice (top = quota della cornice) */
+  const rum = (x, z) => Math.sin(x * 0.37 + 1.3) * Math.cos(z * 0.41 + 0.7) * 0.5 + Math.sin(x * 1.13 + z * 0.71 + 2.1) * 0.3 + Math.sin(x * 2.9 - z * 2.3 + 4) * 0.2;
+  const caso = (a, b) => { const h = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return h - Math.floor(h); };
+  function tempo(x, y, z, top, k0) {
+    const n = rum(x + y * 0.6, z - y * 0.4), n2 = rum(x * 2.3 + 9 + y, z * 2.3 - y * 1.7);
+    let k = (k0 || 1) * (0.97 + n * 0.1 + n2 * 0.045);
+    const um = Math.max(0, 1 - y / (1.05 + n2 * 0.4));
+    k *= 1 - um * um * 0.36;
+    let verde = Math.max(0, um * um * (0.34 + 0.4 * n));
+    if (top !== undefined) {
+      const g = Math.max(0, 1 - (top - y) / 1.5);
+      if (g > 0) { const c = caso(Math.round(x * 40), Math.round(z * 40)), st = c > 0.45 ? (c - 0.45) * 1.8 : 0; k *= 1 - g * (0.05 + st * 0.36); verde += g * st * 0.14; }
+    }
+    const caldo = n2 * 0.03;
+    return [k * (1 - verde * 0.3 + caldo), k * (1 - verde * 0.03), k * (1 - verde * 0.44 - caldo)];
+  }
+
+  /* ---------- raccolta di facce: tutto quello che ci finisce dentro diventa UNA mesh (posizioni, normali, uv, colore dei vertici) ---------- */
+  const V3 = (x, y, z) => new T.Vector3(x, y, z), SU = V3(0, 1, 0);
+  function Racc() {
+    const pos = [], nor = [], uv = [], col = [], e1 = new T.Vector3(), e2 = new T.Vector3(), n = new T.Vector3();
+    const R = {
+      n: 0,
+      tri(a, b, c, ua, ub, uc, ca, cb, cc, verso) {
+        e1.subVectors(b, a); e2.subVectors(c, a); n.crossVectors(e1, e2); if (n.lengthSq() < 1e-14) return; n.normalize();
+        if (verso && n.dot(verso) < 0) { let q = b; b = c; c = q; q = ub; ub = uc; uc = q; q = cb; cb = cc; cc = q; n.negate(); }
+        pos.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z); nor.push(n.x, n.y, n.z, n.x, n.y, n.z, n.x, n.y, n.z);
+        uv.push(ua[0], ua[1], ub[0], ub[1], uc[0], uc[1]); col.push(ca[0], ca[1], ca[2], cb[0], cb[1], cb[2], cc[0], cc[1], cc[2]); R.n++;
+      },
+      // quattro punti in giro; uvf(p, i) e colf(p, i) danno uv e colore di ogni punto
+      q(a, b, c, d, uvf, colf, verso) {
+        const ua = uvf(a, 0), ub = uvf(b, 1), uc = uvf(c, 2), ud = uvf(d, 3), ca = colf(a, 0), cb = colf(b, 1), cc = colf(c, 2), cd = colf(d, 3);
+        R.tri(a, b, c, ua, ub, uc, ca, cb, cc, verso); R.tri(a, c, d, ua, uc, ud, ca, cc, cd, verso);
+      },
+      mesh(mat) {
+        const ge = new T.BufferGeometry();
+        ge.setAttribute('position', new T.BufferAttribute(new Float32Array(pos), 3)); ge.setAttribute('normal', new T.BufferAttribute(new Float32Array(nor), 3));
+        ge.setAttribute('uv', new T.BufferAttribute(new Float32Array(uv), 2)); ge.setAttribute('color', new T.BufferAttribute(new Float32Array(col), 3));
+        ge.computeBoundingSphere(); ge.computeBoundingBox();
+        const m = new T.Mesh(ge, mat); m.castShadow = true; m.receiveShadow = true; return m;
+      }
+    };
+    return R;
+  }
+  const passi = (a, b, passo) => { const n = Math.max(1, Math.round((b - a) / passo)), out = []; for (let i = 0; i <= n; i++) out.push(a + (b - a) * i / n); return out; };
+  /* una parete a griglia: punto = O + U*u*stringi(v) + V*v (us, vs = le righe della griglia). uv in metri (texture a ripetizione).
+     o: { ou, ov, sv (metri per unita' di v), col(p), verso, salta(i, j), stringi(v) } */
+  function faccia(R, O, U, V, us, vs, o) {
+    const sv = o.sv || 1, G = [];
+    for (let j = 0; j < vs.length; j++) {
+      const riga = [], k = o.stringi ? o.stringi(vs[j]) : 1;
+      for (let i = 0; i < us.length; i++) { const p = V3(0, 0, 0).copy(O).addScaledVector(U, us[i] * k).addScaledVector(V, vs[j]); riga.push({ p, uv: [(us[i] + (o.ou || 0)) / TU, (vs[j] * sv + (o.ov || 0)) / TV], c: o.col(p) }); }
+      G.push(riga);
+    }
+    for (let j = 0; j + 1 < vs.length; j++) for (let i = 0; i + 1 < us.length; i++) {
+      if (o.salta && o.salta(i, j)) continue;
+      const a = G[j][i], b = G[j][i + 1], c = G[j + 1][i + 1], d = G[j + 1][i];
+      R.tri(a.p, b.p, c.p, a.uv, b.uv, c.uv, a.c, b.c, c.c, o.verso); R.tri(a.p, c.p, d.p, a.uv, c.uv, d.uv, a.c, c.c, d.c, o.verso);
+    }
+  }
+  /* una scatola orientata: C = centro, AX AY AZ = assi, sx sy sz = misure. facce = quali fare ('X' = verso +AX, 'x' = verso -AX, ...).
+     uvPer(wu, hv, U, V) restituisce la funzione uv della faccia (punti nell'ordine: basso-sinistra, basso-destra, alto-destra, alto-sinistra) */
+  const AXX = V3(1, 0, 0), AYY = V3(0, 1, 0), AZZ = V3(0, 0, 1);
+  function scatola(R, C, AX, AY, AZ, sx, sy, sz, facce, uvPer, colf) {
+    for (const f of facce) {
+      const l = f.toLowerCase(), sg = f === l ? -1 : 1;
+      const Nn = l === 'x' ? AX : l === 'y' ? AY : AZ, U = l === 'x' ? AZ : AX, V = l === 'y' ? AZ : AY;
+      const hn = (l === 'x' ? sx : l === 'y' ? sy : sz) / 2, wu = l === 'x' ? sz : sx, hv = l === 'y' ? sz : sy;
+      const c = V3(0, 0, 0).copy(C).addScaledVector(Nn, sg * hn), P = (a, b) => V3(0, 0, 0).copy(c).addScaledVector(U, a * wu / 2).addScaledVector(V, b * hv / 2);
+      R.q(P(-1, -1), P(1, -1), P(1, 1), P(-1, 1), uvPer(wu, hv, U, V), colf, V3(0, 0, 0).copy(Nn).multiplyScalar(sg));
+    }
+  }
+  const cassa = (R, x0, x1, y0, y1, z0, z1, facce, uvPer, colf) => scatola(R, V3((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), AXX, AYY, AZZ, Math.abs(x1 - x0), Math.abs(y1 - y0), Math.abs(z1 - z0), facce, uvPer, colf);
+  // una forma qualsiasi di three.js a tinta unita (uv = un punto solo)
+  function aggiungi(R, geo, m4, uvPunto, tinta) {
+    const g = geo.index ? geo.toNonIndexed() : geo, p = g.attributes.position, a = V3(0, 0, 0), b = V3(0, 0, 0), c = V3(0, 0, 0);
+    for (let i = 0; i + 2 < p.count; i += 3) { a.fromBufferAttribute(p, i).applyMatrix4(m4); b.fromBufferAttribute(p, i + 1).applyMatrix4(m4); c.fromBufferAttribute(p, i + 2).applyMatrix4(m4); R.tri(a, b, c, uvPunto, uvPunto, uvPunto, tinta, tinta, tinta); }
+    if (g !== geo) g.dispose();
+  }
+  const m4 = (x, y, z, rx, ry, rz, sx, sy, sz) => new T.Matrix4().compose(V3(x, y, z), new T.Quaternion().setFromEuler(new T.Euler(rx || 0, ry || 0, rz || 0)), V3(sx || 1, sy === undefined ? (sx || 1) : sy, sz === undefined ? (sx || 1) : sz));
+
   B.costruisciMuraCosmo = function (o) {
     const { scene, ostacoli, anim, fadeVoci, edifici } = o;
     const ostBox = (cx, cz, w, d) => ostacoli.push({ t: 'b', x0: cx - w / 2, x1: cx + w / 2, z0: cz - d / 2, z1: cz + d / 2 });
-    const gm = M('#ffffff').gradientMap;
-    const pietra = '#a39a8c', pietraScura = '#7a726a', pietraChiara = '#b8ae9f', merlo = '#aaa092', coppi = '#b0583f';
-    const matPietra = B.PM.matMuro(pietra);   // pietra squadrata a corsi, con il piede piu' scuro (piazza-modelli.js)
-
+    const gm = M('#ffffff').gradientMap, coppi = '#b0583f';
     /* =================================================================
-       LE MURA
+       LE MURA: pietra vera a corsi irregolari, con il tempo addosso.
+       Ogni tratto, ogni torre e la Porta sono UNA mesh di pietra (piu' i vetri delle lanterne): poche chiamate di disegno.
+       Gli ingombri per le collisioni (ostBox) e le voci che sbiadiscono (fadeVoci) sono quelli di sempre.
        ================================================================= */
+    const PT = texPietraMura(), MAT = matMura();
+    // numeri casuali delle mura: una serie a parte, cosi' il cosmo (che usa rnd) resta quello di sempre
+    let semeM = 7031977; const rm = (a, b) => { semeM = (semeM * 16807) % 2147483647; return a + (semeM / 2147483647) * (b - a); };
+    const tinta = hex => { const c = new T.Color(hex); return [c.r * 255 / TAS[0], c.g * 255 / TAS[1], c.b * 255 / TAS[2]]; };   // colore pieno, da usare col tassello piatto
+    const uvTas = () => () => PT.tas, FERRO = tinta('#2b2725'), ferroCol = () => FERRO;
+    // uv a ripetizione, in metri
+    const uvT = (ou, ov) => (wu, hv, U, V) => p => [(p.dot(U) + ou) / TU, (p.dot(V) + ov) / TV];
+    // uv di UNA pietra della texture (ritagliata sulle proporzioni della faccia, girata se serve)
+    const uvC = (wu, hv) => {
+      const c = PT.conci[(rm(0, 1) * PT.conci.length) | 0]; let u0 = c[0], v0 = c[1], u1 = c[2], v1 = c[3];
+      const rw = (u1 - u0) * TU, rh = (v1 - v0) * TV, gira = (wu < hv) !== (rw < rh), fw = gira ? hv : wu, fh = gira ? wu : hv;
+      if (fw / fh > rw / rh) { const q = (rh - rw * fh / fw) / 2 / TV; v0 += q; v1 -= q; } else { const q = (rw - rh * fw / fh) / 2 / TU; u0 += q; u1 -= q; }
+      const q = gira ? [[u0, v1], [u0, v0], [u1, v0], [u1, v1]] : [[u0, v0], [u1, v0], [u1, v1], [u0, v1]];
+      return (p, i) => q[i];
+    };
+    const perTinta = (colf, k) => p => { const c = colf(p); return [c[0] * k, c[1] * k * 0.995, c[2] * k * 0.97]; };
+    // un concio lavorato (una pietra sola, un po' piu' chiara o piu' scura delle vicine)
+    const concio = (R, C, AX, AY, AZ, sx, sy, sz, facce, colf, k) => scatola(R, C, AX, AY, AZ, sx, sy, sz, facce, uvC, perTinta(colf, (k || 1.04) * rm(0.95, 1.05)));
+    const concioA = (R, x0, x1, y0, y1, z0, z1, facce, colf, k) => concio(R, V3((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), AXX, AYY, AZZ, Math.abs(x1 - x0), Math.abs(y1 - y0), Math.abs(z1 - z0), facce, colf, k);
+    const luci = [];   // dove fanno luce lanterne e torce: { x, y, z, nx, nz } (posizione nel mondo e verso del muro)
+
+    /* ---------- edera: tralci che salgono, fatti di foglie vere (tre triangoli l'una) ---------- */
+    const VERDI = ['#243f1f', '#2f5224', '#385f28', '#43692c', '#294a21', '#33582a', '#5a6630', '#20381c'].map(tinta);
+    function foglia(R, c, U, N, s, col) {
+      const th = rm(-1, 1), cs = Math.cos(th), sn = Math.sin(th);
+      const A = V3(0, 0, 0).addScaledVector(U, cs).addScaledVector(SU, sn).addScaledVector(N, rm(-0.45, 0.45)), Bv = V3(0, 0, 0).addScaledVector(U, -sn).addScaledVector(SU, cs).addScaledVector(N, rm(-0.5, 0.15));
+      const P = (a, b) => V3(0, 0, 0).copy(c).addScaledVector(A, a * s).addScaledVector(Bv, b * s);
+      const tip = P(0, -1), r = P(0.85, -0.1), l = P(-0.85, -0.1), tr = P(0.45, 0.72), tl = P(-0.45, 0.72), sc = [col[0] * 0.74, col[1] * 0.74, col[2] * 0.74], ch = [col[0] * 1.16, col[1] * 1.16, col[2] * 1.1];
+      R.tri(tip, r, l, PT.tas, PT.tas, PT.tas, ch, col, col, N); R.tri(l, r, tr, PT.tas, PT.tas, PT.tas, col, col, sc, N); R.tri(l, tr, tl, PT.tas, PT.tas, PT.tas, col, sc, sc, N);
+    }
+    function edera(R, O, U, N, larg, alt) {
+      for (let t = 0, nt = 3 + ((rm(0, 1) * 3) | 0); t < nt; t++) {
+        let u = rm(-larg / 2, larg / 2) * 0.7, v = 0, dir = rm(-0.3, 0.3); const cima = alt * rm(0.5, 1);
+        while (v < cima) {
+          v += rm(0.1, 0.17); u += dir * 0.12 + rm(-0.05, 0.05); if (rm(0, 1) < 0.1) dir = rm(-0.6, 0.6);
+          const fitto = 1 - v / cima * 0.45;
+          for (let k = 0, nf = rm(0, 1) < 0.7 * fitto ? 3 : 2; k < nf; k++) {
+            const fuori = rm(0.025, 0.13), col = VERDI[(rm(0, 1) * VERDI.length) | 0], om = 0.66 + fuori * 3.2;
+            foglia(R, V3(0, 0, 0).copy(O).addScaledVector(U, u + rm(-0.24, 0.24) * fitto).addScaledVector(SU, v + rm(-0.1, 0.1)).addScaledVector(N, fuori), U, N, rm(0.085, 0.15), [col[0] * om, col[1] * om, col[2] * om]);
+          }
+        }
+      }
+    }
+    // ciuffi d'erba al piede del muro
+    const ERBE = ['#4a6a2c', '#5d7a34', '#75843c', '#8a8648'].map(tinta);
+    function erba(R, O, U, N, lung) {
+      for (let i = 0, n = Math.round(lung / 1.5); i < n; i++) {
+        if (rm(0, 1) < 0.35) continue;
+        const c = V3(0, 0, 0).copy(O).addScaledVector(U, rm(-lung / 2, lung / 2)).addScaledVector(N, rm(0.02, 0.12));
+        for (let k = 0, nk = 4 + ((rm(0, 1) * 4) | 0); k < nk; k++) {
+          const b = V3(0, 0, 0).copy(c).addScaledVector(U, rm(-0.14, 0.14)).addScaledVector(N, rm(-0.02, 0.1)), w = rm(0.025, 0.045), h = rm(0.14, 0.36), col = ERBE[(rm(0, 1) * ERBE.length) | 0];
+          const cima = V3(0, 0, 0).copy(b).addScaledVector(SU, h).addScaledVector(U, rm(-0.12, 0.12)).addScaledVector(N, rm(0, 0.12));
+          R.tri(V3(0, 0, 0).copy(b).addScaledVector(U, -w), V3(0, 0, 0).copy(b).addScaledVector(U, w), cima, PT.tas, PT.tas, PT.tas, [col[0] * 0.6, col[1] * 0.6, col[2] * 0.6], [col[0] * 0.6, col[1] * 0.6, col[2] * 0.6], col, N);
+        }
+      }
+    }
+    /* lanterna di ferro battuto appesa a un braccio. O = punto sul muro, N = verso fuori dal muro. Il vetro va in Rl (materiale che si accende la sera) */
+    function lanternaMura(R, Rl, O, N, mondo) {
+      const U = V3(-N.z, 0, N.x), P = (u, y, n) => V3(0, 0, 0).copy(O).addScaledVector(U, u).addScaledVector(SU, y).addScaledVector(N, n);
+      const sc = (c, sx, sy, sz, R2, col) => scatola(R2 || R, c, U, SU, N, sx, sy, sz, 'xXyYzZ', uvTas, col || ferroCol);
+      sc(P(0, 0.38, 0.02), 0.1, 0.34, 0.04); sc(P(0, 0.5, 0.2), 0.035, 0.035, 0.4); sc(P(0, 0.42, 0.36), 0.02, 0.14, 0.02);   // piastra, braccio, gancio
+      { const a = P(0, 0.34, 0.03), b = P(0, 0.48, 0.2), d = V3(0, 0, 0).subVectors(b, a), c = V3(0, 0, 0).addVectors(a, b).multiplyScalar(0.5), ax = d.clone().normalize(), ay = V3(0, 0, 0).crossVectors(ax, U).normalize(); scatola(R, c, U, ay, ax, 0.025, 0.025, d.length(), 'xXyY', uvTas, ferroCol); }   // saetta
+      const L = P(0, 0.16, 0.36);
+      sc(V3(0, 0, 0).copy(L).addScaledVector(SU, 0.165), 0.25, 0.03, 0.25); sc(V3(0, 0, 0).copy(L).addScaledVector(SU, -0.165), 0.21, 0.03, 0.21);
+      sc(V3(0, 0, 0).copy(L).addScaledVector(SU, 0.23), 0.13, 0.1, 0.13); sc(V3(0, 0, 0).copy(L).addScaledVector(SU, -0.2), 0.07, 0.05, 0.07);
+      [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(q => sc(V3(0, 0, 0).copy(L).addScaledVector(U, q[0] * 0.095).addScaledVector(N, q[1] * 0.095), 0.022, 0.3, 0.022));
+      scatola(Rl, L, U, SU, N, 0.17, 0.3, 0.17, 'xXzZ', () => () => [0, 0], () => [1, 1, 1]);
+      if (mondo) { const w = mondo(L); luci.push({ x: w[0], y: L.y, z: w[1], nx: mondo(V3(N.x, 0, N.z), true)[0], nz: mondo(V3(N.x, 0, N.z), true)[1], d: 0.36 }); }
+    }
+    /* torcia al muro (ai lati della Porta): piastra, braccio, coppa di ferro e fiamma */
+    function torciaMura(R, Rl, O, N, mondo) {
+      const U = V3(-N.z, 0, N.x), P = (u, y, n) => V3(0, 0, 0).copy(O).addScaledVector(U, u).addScaledVector(SU, y).addScaledVector(N, n);
+      scatola(R, P(0, 0, 0.02), U, SU, N, 0.14, 0.4, 0.04, 'xXyYZ', uvTas, ferroCol);
+      scatola(R, P(0, 0.1, 0.07), U, SU, N, 0.2, 0.05, 0.1, 'xXyYZ', uvTas, ferroCol);
+      const a = P(0, -0.12, 0.05), b = P(0, 0.42, 0.34), d = V3(0, 0, 0).subVectors(b, a), ax = d.clone().normalize(), ay = V3(0, 0, 0).crossVectors(ax, U).normalize(), LEGNO = tinta('#4a3524');
+      scatola(R, V3(0, 0, 0).addVectors(a, b).multiplyScalar(0.5), U, ay, ax, 0.055, 0.055, d.length(), 'xXyY', uvTas, () => LEGNO);
+      const q = new T.Quaternion().setFromUnitVectors(SU, ax), mm = (p, s, sy) => new T.Matrix4().compose(p, q, V3(s, sy || s, s));
+      aggiungi(R, new T.CylinderGeometry(0.115, 0.06, 0.16, 7, 1, true), mm(V3(0, 0, 0).copy(b).addScaledVector(ax, 0.06), 1), PT.tas, FERRO);
+      aggiungi(R, new T.CylinderGeometry(0.125, 0.125, 0.03, 7), mm(V3(0, 0, 0).copy(b).addScaledVector(ax, 0.13), 1), PT.tas, FERRO);
+      const f = V3(0, 0, 0).copy(b).addScaledVector(ax, 0.13);
+      aggiungi(Rl, new T.ConeGeometry(0.1, 0.36, 6), new T.Matrix4().makeTranslation(f.x, f.y + 0.17, f.z), [0, 0], [1, 1, 1]);
+      aggiungi(Rl, new T.ConeGeometry(0.065, 0.2, 5), new T.Matrix4().makeTranslation(f.x + U.x * 0.05, f.y + 0.1, f.z + U.z * 0.05), [0, 0], [1, 1, 1]);
+      aggiungi(Rl, new T.IcosahedronGeometry(0.085, 0), new T.Matrix4().makeTranslation(f.x, f.y + 0.03, f.z), [0, 0], [1, 1, 1]);
+      if (mondo) { const w = mondo(V3(f.x, f.y, f.z)), nn = mondo(V3(N.x, 0, N.z), true); luci.push({ x: w[0], y: f.y + 0.15, z: w[1], nx: nn[0], nz: nn[1], d: 0.36, forte: 1.25 }); }
+    }
+    // muretto con i merli e le loro copertine: lungo U da u0 a u1, spesso sp verso -N a partire dal filo esterno E (punto a u = 0, alla quota del camminamento)
+    function parapetto(R, E, U, N, u0, u1, centri, lm, colf, ou, ov) {
+      const sp = 0.38, hb = 0.4, hm = 0.56, P = (u, y, n) => V3(0, 0, 0).copy(E).addScaledVector(U, u).addScaledVector(SU, y).addScaledVector(N, n);
+      scatola(R, P((u0 + u1) / 2, hb / 2, -sp / 2), U, SU, N, u1 - u0, hb, sp, 'zZY', uvT(ou, ov), colf);
+      centri.forEach(c => {
+        scatola(R, P(c, hb + hm / 2, -sp / 2), U, SU, N, lm, hm, sp, 'xXzZ', uvT(ou + c * 0.37, ov + 0.41), colf);
+        concio(R, P(c, hb + hm + 0.05, -sp / 2), U, SU, N, lm + 0.1, 0.1, sp + 0.1, 'xXyYzZ', colf, 1.1);
+      });
+    }
+
     // un tratto di muro (diviso in pezzi da ~9 m: diventano trasparenti solo quelli davanti alla camera)
     function muro(x0, z0, x1, z1) {
       const L = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.round(L / 9)), a = Math.atan2(x1 - x0, z1 - z0);
-      // verso l'esterno del borgo (per l'edera e le pietre sporgenti)
+      // verso l'esterno del borgo (per i merli)
       const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2, cxB = (PZ.x0 + PZ.x1) / 2, czB = (PZ.z0 + PZ.z1) / 2;
       const ox = Math.abs(x1 - x0) > Math.abs(z1 - z0) ? 0 : Math.sign(mx - cxB), oz = Math.abs(x1 - x0) > Math.abs(z1 - z0) ? Math.sign(mz - czB) : 0;
+      const ca = Math.cos(a), sa = Math.sin(a), MS = MURA.sp / 2, H = MURA.h;
       for (let i = 0; i < n; i++) {
         const ax = x0 + (x1 - x0) * i / n, az = z0 + (z1 - z0) * i / n, bx = x0 + (x1 - x0) * (i + 1) / n, bz = z0 + (z1 - z0) * (i + 1) / n;
         const l = L / n, cx = (ax + bx) / 2, cz = (az + bz) / 2;
         const g = new T.Group(); g.position.set(cx, 0, cz); g.rotation.y = a; scene.add(g);
-        g.add(mesh(new T.BoxGeometry(MURA.sp + 0.3, 0.7, l), M(pietraScura), { y: 0.35, lb: 0.03 }));                 // zoccolo
-        g.add(mesh(B.PM.scatolaUV(MURA.sp, MURA.h - 0.7, l, 3.2, 0.3), matPietra, { y: 0.7 + (MURA.h - 0.7) / 2, lb: 0.03 }));
-        g.add(mesh(new T.BoxGeometry(MURA.sp + 0.25, 0.22, l + 0.02), M(pietraChiara), { y: MURA.h + 0.11, lb: 0.02 }));   // cornice
-        // merli
-        const nm = Math.max(2, Math.round(l / 1.35));
-        for (let k = 0; k < nm; k++) g.add(mesh(new T.BoxGeometry(MURA.sp * 0.8, 0.62, 0.62), M(merlo), { y: MURA.h + 0.22 + 0.31, z: -l / 2 + (k + 0.5) * l / nm, lb: 0.02 }));
-        // pietre sporgenti ed edera, sul lato esterno
         const lato = (ox || oz) ? ((Math.cos(a) * ox - Math.sin(a) * oz) >= 0 ? 1 : -1) : 1;
-        for (let k = 0; k < 3; k++) g.add(mesh(new T.BoxGeometry(0.12, rnd(0.35, 0.6), rnd(0.6, 1.2)), M(rnd(0, 1) > 0.5 ? '#8f867a' : '#b0a698'), { x: lato * (MURA.sp / 2 + 0.04), y: rnd(1.0, MURA.h - 0.4), z: rnd(-l / 2 + 0.8, l / 2 - 0.8), cast: false }));
-        if (rnd(0, 1) > 0.45) {
-          const ez = rnd(-l / 2 + 1.2, l / 2 - 1.2), eh = rnd(1.4, MURA.h - 0.2);
-          for (let k = 0; k < 6; k++) { const b = mesh(new T.IcosahedronGeometry(rnd(0.35, 0.6), 0), M(k % 2 ? '#4f8a3f' : '#5f9c48'), { x: lato * (MURA.sp / 2 + 0.1), y: rnd(0.4, eh), z: ez + rnd(-0.9, 0.9), cast: false, l: 0.015 }); b.scale.x = 0.45; g.add(b); }
-        }
+        const R = Racc(), col = (top, k) => p => tempo(cx + p.x * ca + p.z * sa, p.y, cz - p.x * sa + p.z * ca, top, k);
+        const za = -l / 2 - (i === 0 ? 0.34 : 0), zb = l / 2 + (i === n - 1 ? 0.34 : 0), lz = zb - za, us = passi(za, zb, 0.56);
+        [1, -1].forEach(sg => {
+          const N = V3(sg, 0, 0), ou = rm(0, TU), ov = rm(0, TV), fuori = sg === lato;
+          // scarpa (il piede che si allarga) e parete
+          faccia(R, V3(sg * (MS + 0.16), 0, 0), AZZ, V3(-sg * 0.14, 0.75, 0), us, [0, 0.5, 1], { ou, ov, sv: 0.76, col: col(undefined, 0.88), verso: N });
+          faccia(R, V3(sg * MS, 0, 0), AZZ, SU, us, [0.75, 1.15, 1.75, 2.4, 2.95, H], { ou, ov: ov + 0.3, col: col(H), verso: N });
+          faccia(R, V3(sg * MS, 0.75, 0), AZZ, V3(sg * 0.02, 0, 0), [za, zb], [0, 1], { ou, ov, col: col(undefined, 0.8), verso: SU });
+          // lesena dove due pezzi si incontrano (nasconde la giuntura)
+          if (i > 0) {
+            concioA(R, sg * (MS - 0.02), sg * (MS + 0.2), 0, 0.78, -l / 2 - 0.34, -l / 2 + 0.34, (sg > 0 ? 'X' : 'x') + 'zZY', col(undefined, 0.84), 1);
+            for (let k = 0, y = 0.78; k < 6; k++, y += 0.437) { const hw = 0.25; concioA(R, sg * (MS - 0.02), sg * (MS + 0.1), y, y + 0.43, -l / 2 - hw, -l / 2 + hw, (sg > 0 ? 'X' : 'x') + 'zZ', col(H), 1.02); }
+          }
+          erba(R, V3(sg * (MS + 0.17), 0.0, 0), AZZ, N, l);
+          if (rm(0, 1) < (fuori ? 0.3 : 0.42)) { const ez = rm(-l / 2 + 1.6, l / 2 - 1.6); edera(R, V3(sg * (MS + 0.01), 0.55, ez), AZZ, N, rm(1.4, 2.6), rm(1.6, fuori ? 3.6 : 2.8)); edera(R, V3(sg * (MS + 0.14), 0, ez), AZZ, N, 1.2, 0.7); }
+        });
+        // cornice in aggetto: i suoi conci sono anche le lastre del camminamento
+        const nb = Math.max(2, Math.round(lz / 1.15));
+        for (let k = 0; k < nb; k++) concioA(R, -MS - 0.13, MS + 0.13, H, H + 0.2, za + lz * k / nb, za + lz * (k + 1) / nb, 'xXyY', col(H + 2, 1), 1.02);
+        // parapetto coi merli sul lato di fuori, cordolo sul lato della piazza
+        const nm = Math.max(2, Math.round(l / 1.35)), centri = []; for (let k = 0; k < nm; k++) centri.push(-l / 2 + (k + 0.5) * l / nm);
+        parapetto(R, V3(lato * (MS + 0.1), H + 0.2, 0), AZZ, V3(lato, 0, 0), za, zb, centri, 0.78, col(H + 3), rm(0, TU), rm(0, TV));
+        const nc = Math.max(2, Math.round(lz / 1.7));
+        for (let k = 0; k < nc; k++) concioA(R, -lato * (MS + 0.1), -lato * (MS - 0.14), H + 0.2, H + 0.38, za + lz * k / nc, za + lz * (k + 1) / nc, 'xXY', col(H + 3), 1.06);
+        g.add(R.mesh(MAT));
         fadeVoci.push({ g, x: cx, z: cz, w: Math.abs(bx - ax) + MURA.sp, d: Math.abs(bz - az) + MURA.sp, tipo: 'edificio' });
         ostBox(cx, cz, Math.abs(bx - ax) + MURA.sp, Math.abs(bz - az) + MURA.sp);
       }
     }
-    // torre delle mura: pianta quadrata, merli, feritoie e tetto di coppi
-    function torre(x, z, lato, alta, tetto) {
+    // torre delle mura: pianta quadrata con la scarpa, cantonali, fasce, feritoie vere, merli o tetto di coppi. opz.lanterne: [[dx, dz, u, y]]
+    const DIR = [[0, 1], [1, 0], [0, -1], [-1, 0]];
+    function torre(x, z, lato, alta, tetto, opz) {
+      opz = opz || {};
       const g = new T.Group(); g.position.set(x, 0, z); scene.add(g);
-      g.add(mesh(new T.BoxGeometry(lato + 0.5, 0.9, lato + 0.5), M(pietraScura), { y: 0.45, lb: 0.03 }));
-      g.add(mesh(B.PM.scatolaUV(lato, alta - 0.9, lato, 3.2, 0.32), matPietra, { y: 0.9 + (alta - 0.9) / 2, lb: 0.03 }));
-      g.add(mesh(new T.BoxGeometry(lato + 0.45, 0.3, lato + 0.45), M(pietraChiara), { y: alta + 0.15, lb: 0.02 }));
-      [[0, 1], [1, 0], [0, -1], [-1, 0]].forEach(d => {
-        // feritoie
-        [alta * 0.45, alta * 0.75].forEach(y => { const f = new T.Mesh(new T.PlaneGeometry(0.22, 0.9), M('#2a1f2c')); f.position.set(d[0] * (lato / 2 + 0.02), y, d[1] * (lato / 2 + 0.02)); f.rotation.y = Math.atan2(d[0], d[1]); f.castShadow = false; g.add(f); });
-        if (!tetto) for (let k = 0; k < 3; k++) { const t = -lato / 2 + (k + 0.5) * lato / 3, m = mesh(new T.BoxGeometry(0.7, 0.66, 0.7), M(merlo), { lb: 0.02 }); m.position.set(d[0] * (lato / 2) + (d[1] ? t : 0), alta + 0.3 + 0.33, d[1] * (lato / 2) + (d[0] ? t : 0)); g.add(m); }
+      const R = Racc(), Rl = Racc(), a = lato / 2, col = (top, k) => p => tempo(x + p.x, p.y, z + p.z, top, k), mondo = (p, dir) => dir ? [p.x, p.z] : [x + p.x, z + p.z];
+      const y1 = alta * 0.45, y2 = alta * 0.75, vs = [0.9]; if (y1 - 0.45 > 2) vs.push(1.5); vs.push(y1 - 0.45, y1 + 0.45, y2 - 0.45, y2 + 0.45); if (alta - y2 - 0.45 > 1.2) vs.push(alta - 0.6); vs.push(alta);
+      const us = passi(-a, -0.085, 0.8).concat(passi(0.085, a, 0.8)), iS = us.indexOf(-0.085), jS = [vs.indexOf(y1 - 0.45), vs.indexOf(y2 - 0.45)];
+      const ou = rm(0, TU), ov = rm(0, TV);
+      DIR.forEach((d, f) => {
+        const N = V3(d[0], 0, d[1]), U = V3(-d[1], 0, d[0]), P = (u, y, n) => V3(0, 0, 0).addScaledVector(U, u).addScaledVector(SU, y).addScaledVector(N, a + n);
+        // scarpa e parete (con i fori delle feritoie)
+        faccia(R, V3(0, 0, 0).addScaledVector(N, a + 0.25), U, V3(0, 0.9, 0).addScaledVector(N, -0.19), passi(-a - 0.25, a + 0.25, 0.9), [0, 0.5, 1], { ou: ou + f * lato, ov, sv: 0.92, col: col(undefined, 0.88), verso: N, stringi: v => (a + 0.25 - 0.19 * v) / (a + 0.25) });
+        faccia(R, V3(0, 0, 0).addScaledVector(N, a), U, SU, us, vs, { ou: ou + f * lato + 1.7, ov, col: col(alta), verso: N, salta: (i, j) => i === iS && (j === jS[0] || j === jS[1]) });
+        [y1, y2].forEach(yc => {
+          // strombatura scura della feritoia e i suoi conci
+          const b = 0.3, q = (u, y, n) => P(u, yc + y, n), sc = () => [0.5, 0.48, 0.46], bu = () => [0.05, 0.045, 0.06], mix = (p, i) => (i === 0 || i === 3) ? sc() : bu();
+          R.q(q(-0.085, -0.45, 0), q(-0.05, -0.42, -b), q(-0.05, 0.42, -b), q(-0.085, 0.45, 0), uvTas(), (p, i) => (i === 0 || i === 3) ? sc() : bu(), U);
+          R.q(q(0.085, -0.45, 0), q(0.05, -0.42, -b), q(0.05, 0.42, -b), q(0.085, 0.45, 0), uvTas(), mix, V3(0, 0, 0).copy(U).negate());
+          R.q(q(-0.085, -0.45, 0), q(0.085, -0.45, 0), q(0.05, -0.42, -b), q(-0.05, -0.42, -b), uvTas(), (p, i) => i < 2 ? sc() : bu(), SU);
+          R.q(q(-0.085, 0.45, 0), q(0.085, 0.45, 0), q(0.05, 0.42, -b), q(-0.05, 0.42, -b), uvTas(), (p, i) => i < 2 ? [0.3, 0.29, 0.28] : bu(), V3(0, -1, 0));
+          R.q(q(-0.05, -0.42, -b), q(0.05, -0.42, -b), q(0.05, 0.42, -b), q(-0.05, 0.42, -b), uvTas(), bu, N);
+          concio(R, q(0, 0.56, 0.008), U, SU, N, 0.62, 0.22, 0.04, 'xXyYZ', col(alta), 1.03); concio(R, q(0, -0.54, 0.015), U, SU, N, 0.5, 0.18, 0.06, 'xXyYZ', col(alta), 1.02);
+        });
+        // fasce (cordoni) sopra la scarpa e sotto la cima, mensole e cornice in cima
+        [[0.86, 1.02, 0.08], [alta - 0.92, alta - 0.78, 0.06]].forEach(q => { const nb = Math.round(lato / 1.1), pr = q[2], lu = f % 2 ? a : a + pr; for (let k = 0; k < nb; k++) concio(R, P(-lu + (k + 0.5) * 2 * lu / nb, (q[0] + q[1]) / 2, pr / 2), U, SU, N, 2 * lu / nb, q[1] - q[0], pr, 'yYZ' + (f % 2 ? '' : 'xX'), col(alta), 1.08); });
+        { const nm = Math.round(lato / 0.62); for (let k = 0; k < nm; k++) concio(R, P(-a + (k + 0.5) * lato / nm, alta - 0.16, 0.085), U, SU, N, 0.2, 0.3, 0.17, 'xXyZ', col(alta), 0.98); }
+        { const nb = Math.round(lato / 1.2), pr = 0.225, lu = f % 2 ? a : a + pr; for (let k = 0; k < nb; k++) concio(R, P(-lu + (k + 0.5) * 2 * lu / nb, alta + 0.15, pr / 2), U, SU, N, 2 * lu / nb, 0.3, pr, 'yYZ' + (f % 2 ? '' : 'xX'), col(alta + 2), 1.1); }
+        erba(R, P(0, 0, 0.26), U, N, lato);
       });
+      // cantonali: conci lunghi e corti alternati sugli spigoli
+      [[1, 1], [1, -1], [-1, -1], [-1, 1]].forEach((c, qi) => {
+        for (let k = 0, y = 1.02; y + 0.3 < alta - 0.92; k++, y += 0.44) {
+          const lx = (k + qi) % 2 ? 0.74 : 0.42, lzz = (k + qi) % 2 ? 0.42 : 0.74, pr = 0.022, h = Math.min(0.43, alta - 0.92 - y);
+          concioA(R, c[0] * (a + pr), c[0] * (a + pr - lx), y, y + h, c[1] * (a + pr), c[1] * (a + pr - lzz), 'xXzZ', col(alta), 1.03);
+        }
+      });
+      const yt = alta + 0.3;
       if (tetto) {
-        B.PM.tettoPadiglione(g, { a: lato * 0.58, h: lato * 0.75, y: alta + 0.3, colore: coppi, r: 0.13 });   // coppi veri a corsi (piazza-modelli.js)
-        g.add(mesh(new T.SphereGeometry(0.14, 8, 6), M('#c8923a'), { y: alta + 0.3 + lato * 0.75 + 0.1, l: 0.015 }));
+        B.PM.tettoPadiglione(g, { a: lato * 0.58, h: lato * 0.75, y: yt, colore: coppi, r: 0.13 });   // coppi veri a corsi, come le case (piazza-modelli.js)
+        aggiungi(R, new T.SphereGeometry(0.14, 7, 5), m4(0, yt + lato * 0.75 + 0.1, 0), PT.tas, tinta('#b98a3c'));
+        aggiungi(R, new T.CylinderGeometry(0.03, 0.05, 0.3, 5), m4(0, yt + lato * 0.75 + 0.3, 0), PT.tas, tinta('#8a6a34'));
+      } else {
+        // terrazza lastricata, muretto e merli (agli angoli e due per lato)
+        const e = a + 0.225, ot = rm(0, TU);
+        faccia(R, V3(0, yt, 0), AXX, AZZ, passi(-e, e, 1.4), passi(-e, e, 1.4), { ou: ot, ov: ot, col: col(undefined, 0.86), verso: SU });
+        DIR.forEach((d, f) => {
+          const N = V3(d[0], 0, d[1]), U = V3(-d[1], 0, d[0]), gap = (2 * e - 1.44 - 1.24) / 3, c = 0.31 + gap / 2;
+          parapetto(R, V3(0, yt, 0).addScaledVector(N, e), U, N, -e, e, [-c, c], 0.62, col(alta + 3), ot + f * 1.3, ot);
+        });
+        [[1, 1], [1, -1], [-1, -1], [-1, 1]].forEach(c => {
+          cassa(R, c[0] * e, c[0] * (e - 0.72), yt + 0.4, yt + 0.96, c[1] * e, c[1] * (e - 0.72), 'xXzZ', uvT(ot, ot), col(alta + 3));
+          concioA(R, c[0] * (e + 0.05), c[0] * (e - 0.77), yt + 0.96, yt + 1.06, c[1] * (e + 0.05), c[1] * (e - 0.77), 'xXyYzZ', col(alta + 3), 1.1);
+        });
       }
+      // lanterne: sul lato che guarda la piazza (o dove dice opz.lanterne)
+      let lan = opz.lanterne;
+      if (!lan) { const dxc = CX - x, dzc = CZ - z, d = Math.abs(dxc) / PZ.w > Math.abs(dzc) / PZ.d ? [Math.sign(dxc), 0] : [0, Math.sign(dzc)], U = [-d[1], d[0]], su = Math.sign(U[0] * dxc + U[1] * dzc) || 1; lan = [[d[0], d[1], su * Math.min(a - 0.6, 1.45), 2.35]]; }
+      lan.forEach(q => { const N = V3(q[0], 0, q[1]), U = V3(-q[1], 0, q[0]); lanternaMura(R, Rl, V3(0, q[3], 0).addScaledVector(N, a).addScaledVector(U, q[2]), N, mondo); });
+      if (opz.edera) { const d = opz.edera, N = V3(d[0], 0, d[1]), U = V3(-d[1], 0, d[0]); edera(R, V3(0, 0.3, 0).addScaledVector(N, a + 0.02).addScaledVector(U, d[2]), U, N, 2.2, alta * 0.8); edera(R, V3(0, 0, 0).addScaledVector(N, a + 0.2).addScaledVector(U, d[2]), U, N, 1.6, 0.9); }
+      g.add(R.mesh(MAT));
+      if (Rl.n) { const v = Rl.mesh(luceMura()); v.castShadow = false; g.add(v); }
       fadeVoci.push({ g, x, z, w: lato + 0.5, d: lato + 0.5, tipo: 'edificio' });
       ostBox(x, z, lato + 0.5, lato + 0.5);
       return g;
@@ -133,10 +527,10 @@
     const { s, n, e, o: w } = MURA;
     // torri agli angoli e a meta' dei lati (a ovest, a meta', c'e' gia' la Torre dell'Orologio: la torre va piu' a sud)
     const TA = 4.4, tA = TA / 2 + 0.25;
-    [[w, n], [e, n], [w, s], [e, s]].forEach(p => torre(p[0], p[1], TA, 5.8, true));
-    torre(-27, n, 3.6, 4.8, false); torre(27, n, 3.6, 4.8, false);
-    torre(-28, s, 3.6, 4.8, false); torre(28, s, 3.6, 4.8, false);
-    torre(e, 30, 3.6, 4.8, false); torre(w, 52, 3.6, 4.8, false);
+    [[w, n], [e, n], [w, s], [e, s]].forEach((p, i) => torre(p[0], p[1], TA, 5.8, true, i === 1 ? { edera: [-1, 0, -1.2] } : i === 2 ? { edera: [0, -1, -1.2] } : null));
+    torre(-27, n, 3.6, 4.8, false); torre(27, n, 3.6, 4.8, false, { edera: [0, 1, 0.9] });
+    torre(-28, s, 3.6, 4.8, false, { edera: [0, -1, 0.9] }); torre(28, s, 3.6, 4.8, false);
+    torre(e, 30, 3.6, 4.8, false, { edera: [-1, 0, 0.9] }); torre(w, 52, 3.6, 4.8, false);
     // tratti di muro tra le torri
     muro(w + tA, n, -27 - 2, n); muro(-27 + 2, n, 27 - 2, n); muro(27 + 2, n, e - tA, n);
     muro(e, n + tA, e, 30 - 2); muro(e, 30 + 2, e, s - tA);
@@ -144,64 +538,179 @@
     muro(w + tA, s, -28 - 2, s); muro(-28 + 2, s, -PORTA.torri, s);
     muro(PORTA.torri, s, 28 - 2, s); muro(28 + 2, s, e - tA, s);
 
-    /* ---------- la Porta del Borgo (a sud) ---------- */
+    /* ---------- la Porta del Borgo (a sud) ----------
+       Arco di conci veri con la chiave di volta, battenti di tavole di quercia con bande e borchie di ferro, saracinesca alzata,
+       sbarra di legno dalla parte della piazza (la Porta e' chiusa: fuori c'e' il vuoto), torce che si accendono la sera. */
     (function porta() {
       const g = new T.Group(); g.position.set(PORTA.x, 0, s); scene.add(g);
-      const LA = 4.4, HA = 6.2, P = PORTA.mezza;
-      // muro con l'arco
-      const sh = new T.Shape(); sh.moveTo(-LA, 0); sh.lineTo(LA, 0); sh.lineTo(LA, HA); sh.lineTo(-LA, HA); sh.lineTo(-LA, 0);
-      const foro = new T.Path(); foro.moveTo(-P, 0); foro.lineTo(-P, 3.0); foro.absarc(0, 3.0, P, PI, 0, true); foro.lineTo(P, 0); foro.lineTo(-P, 0); sh.holes.push(foro);
-      const ge = new T.ExtrudeGeometry(sh, { depth: 2.2, bevelEnabled: false, curveSegments: 14 }); ge.translate(0, 0, -1.1);
-      { // stessa pietra a corsi delle mura: le uv dell'estrusione sono gia' in metri; il piede e' piu' scuro
-        const uv = ge.attributes.uv, pp = ge.attributes.position, col = new Float32Array(pp.count * 3);
-        for (let i = 0; i < uv.count; i++) { uv.setXY(i, uv.getX(i) / 3.2, uv.getY(i) / 3.2); col[i * 3] = col[i * 3 + 1] = col[i * 3 + 2] = pp.getY(i) < 0.01 ? 0.7 : 1; }
-        ge.setAttribute('color', new T.BufferAttribute(col, 3));
+      const LA = 4.4, HA = 6.2, P = PORTA.mezza, Y0 = 3.0, ZF = 1.1;
+      const R = Racc(), Rw = Racc(), Rl = Racc(), col = (top, k) => p => tempo(PORTA.x + p.x, p.y, s + p.z, top, k), mondo = (p, dir) => dir ? [p.x, p.z] : [PORTA.x + p.x, s + p.z];
+      const arco = xx => Y0 + Math.sqrt(Math.max(0, P * P - xx * xx)), ou = rm(0, TU), ov = rm(0, TV);
+      const NS = 14, xs = []; for (let k = 0; k <= NS; k++) xs.push(-P * Math.cos(k / NS * PI));
+      [1, -1].forEach(sg => {
+        const N = V3(0, 0, sg), z = sg * ZF, oq = ou + (sg > 0 ? 0 : 2.7), uvf = p => [(p.x + oq) / TU, (p.y + ov) / TV], cf = col(HA);
+        // piedritti e muro sopra l'arco
+        [[-LA, -P], [P, LA]].forEach(q => faccia(R, V3(0, 0, z), AXX, SU, passi(q[0], q[1], 0.65), [0, 0.5, 1.1, 2, 3, 4.2, 5.3, HA], { ou: oq, ov, col: cf, verso: N }));
+        for (let k = 0; k < NS; k++) {
+          const xa = xs[k], xb = xs[k + 1], ya = arco(xa), yb = arco(xb), ma = (ya + HA) / 2, mb = (yb + HA) / 2;
+          R.q(V3(xa, ya, z), V3(xb, yb, z), V3(xb, mb, z), V3(xa, ma, z), uvf, cf, N); R.q(V3(xa, ma, z), V3(xb, mb, z), V3(xb, HA, z), V3(xa, HA, z), uvf, cf, N);
+        }
+        // conci dell'arco: cunei alternati, la chiave di volta piu' grande e piu' in fuori
+        const NC = 13;
+        for (let k = 0; k < NC; k++) {
+          const chiave = k === (NC - 1) / 2, t0 = PI - k / NC * PI, t1 = PI - (k + 1) / NC * PI, r0 = P - 0.02, r1 = P + (chiave ? 0.62 : 0.46 + (k % 2) * 0.07), pr = chiave ? 0.12 : 0.055 + (k % 2) * 0.025, zz = sg * (ZF + pr);
+          const pt = (t, r, zq) => V3(Math.cos(t) * r, Y0 + Math.sin(t) * r, zq), kk = (chiave ? 1.14 : k % 2 ? 1.07 : 0.98) * rm(0.96, 1.04), c2 = perTinta(col(HA + 2), kk);
+          R.q(pt(t0, r0, zz), pt(t1, r0, zz), pt(t1, r1, zz), pt(t0, r1, zz), uvC(0.62, r1 - r0), c2, N);
+          const rad = V3(Math.cos((t0 + t1) / 2), Math.sin((t0 + t1) / 2), 0);
+          R.q(pt(t0, r1, z), pt(t1, r1, z), pt(t1, r1, zz), pt(t0, r1, zz), uvf, c2, rad);
+          R.q(pt(t0, r0, z), pt(t1, r0, z), pt(t1, r0, zz), pt(t0, r0, zz), uvf, c2, V3(-rad.x, -rad.y, 0));
+          [[t0, 1], [t1, -1]].forEach(q => R.q(pt(q[0], r0, z), pt(q[0], r1, z), pt(q[0], r1, zz), pt(q[0], r0, zz), uvf, c2, V3(-Math.sin(q[0]) * q[1], Math.cos(q[0]) * q[1], 0)));
+        }
+        // stipiti: conci lunghi e corti, imposta dell'arco, zoccolo
+        [-1, 1].forEach(sx => {
+          for (let k = 0; k < 6; k++) { const lu = k % 2 ? 0.4 : 0.64, y = 0.6 + k * 0.385; if (k === 0) concioA(R, sx * (P - 0.035), sx * (P + 0.64), 0, 0.6, sg * (ZF - 0.4), sg * (ZF + 0.1), 'xXY' + (sg > 0 ? 'Z' : 'z'), col(undefined, 0.86), 1); concioA(R, sx * (P - 0.03), sx * (P + lu), y, y + 0.38, sg * (ZF - 0.35), sg * (ZF + 0.06), 'xXyY' + (sg > 0 ? 'Z' : 'z'), cf, 1.07); }
+          concioA(R, sx * (P - 0.08), sx * (P + 0.78), 2.9, 3.08, sg * (ZF - 0.4), sg * (ZF + 0.11), 'xXyY' + (sg > 0 ? 'Z' : 'z'), cf, 1.12);
+          for (let k = 0; k < 2; k++) concioA(R, sx * (P + 0.65 + k * 0.56), sx * (P + 0.65 + (k + 1) * 0.56 - 0.01), 0, 0.56, sg * (ZF - 0.3), sg * (ZF + 0.09), 'xXY' + (sg > 0 ? 'Z' : 'z'), col(undefined, 0.86), 1);
+          torciaMura(R, Rl, V3(sx * 3.5, 2.5, z), N, mondo);
+          erba(R, V3(sx * 3.45, 0, sg * (ZF + 0.1)), AXX, N, 1.7);
+        });
+        // mensole, parapetto e merli
+        for (let k = 0; k < 15; k++) { const xx = -LA + 0.3 + k * (LA * 2 - 0.6) / 14; if (Math.abs(xx) > 1.25) concioA(R, xx - 0.1, xx + 0.1, HA - 0.28, HA, sg * ZF, sg * (ZF + 0.17), 'xXy' + (sg > 0 ? 'Z' : 'z'), cf, 0.98); }
+        const cm = []; for (let k = 0; k < 6; k++) cm.push(-LA + (k + 0.5) * LA * 2 / 6);
+        parapetto(R, V3(0, HA + 0.24, sg * (ZF + 0.14)), V3(sg, 0, 0), N, -LA, LA, cm, 0.8, col(HA + 3), rm(0, TU), rm(0, TV));
+      });
+      // l'interno dell'arco (stipiti e volta): piu' scuro, la luce ci arriva poco
+      {
+        const giro = [[-P, 0], [-P, 1], [-P, 2], [-P, Y0]]; for (let k = 1; k <= NS; k++) giro.push([xs[k], arco(xs[k])]); giro.push([P, 2], [P, 1], [P, 0]);
+        let lun = 0; const ci = col(undefined, 0.78);
+        for (let k = 0; k + 1 < giro.length; k++) {
+          const a = giro[k], b = giro[k + 1], d = Math.hypot(b[0] - a[0], b[1] - a[1]), l0 = lun, l1 = lun + d, mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
+          [[-ZF, 0], [0, ZF]].forEach(zq => R.q(V3(a[0], a[1], zq[0]), V3(a[0], a[1], zq[1]), V3(b[0], b[1], zq[1]), V3(b[0], b[1], zq[0]), (p, i) => [(p.z + ou) / TU, ((i < 2 ? l0 : l1) + ov) / TV], p => { const c = ci(p), q = 0.72 + 0.28 * Math.abs(p.z) / ZF; return [c[0] * q, c[1] * q, c[2] * q]; }, V3(-mx, my > Y0 ? Y0 - my : 0, 0)));
+          lun = l1;
+        }
       }
-      g.add(mesh(ge, matPietra, { l: 0.03 }));
-      // conci dell'arco e chiave di volta, sul lato esterno
-      for (let k = 0; k <= 8; k++) {
-        const an = PI - k / 8 * PI, cx = Math.cos(an) * (P + 0.3), cy = 3.0 + Math.sin(an) * (P + 0.3);
-        const c = mesh(new T.BoxGeometry(0.62, k === 4 ? 0.95 : 0.7, 0.2), M(k === 4 ? '#e2d4c6' : pietraChiara), { x: cx, y: cy, z: 1.15, lb: 0.012 }); c.rotation.z = an - PI / 2; g.add(c);
+      // cornice (le sue lastre sono il camminamento sopra la Porta)
+      for (let k = 0; k < 8; k++) concioA(R, -LA + k * LA / 4, -LA + (k + 1) * LA / 4, HA, HA + 0.24, -ZF - 0.18, ZF + 0.18, 'yYzZ', col(HA + 2), 1.03);
+      edera(R, V3(-3.5, 0.5, -ZF - 0.01), AXX, V3(0, 0, -1), 1.6, 4.6); edera(R, V3(-3.5, 0, -ZF - 0.12), AXX, V3(0, 0, -1), 1.4, 0.8);
+      g.add(R.mesh(MAT));
+
+      /* --- i battenti: tavole di quercia fino in cima all'arco, bande e borchie di ferro, anelli; dietro, traverse e la sbarra --- */
+      const ZA = 0.32, ZB = 0.14, PD = P + 0.05, top = xx => Y0 + 0.05 + Math.sqrt(Math.max(0, PD * PD - xx * xx));
+      const legnoCol = p => { const k = (0.74 + 0.26 * Math.min(1, p.y / 1.1)) * (0.94 + 0.1 * caso(Math.floor((p.x + P) / 0.3125 + 0.001), 3)); return [k, k, k]; };
+      const fe = () => () => FERRO_UV, feCol = p => { const k = 0.92 + 0.16 * caso(Math.round(p.x * 31), Math.round(p.y * 17)); return [k, k, k * 1.04]; };
+      for (let k = 0; k < 16; k++) {
+        const xa = -P + k * 0.3125 - (k === 0 ? 0.05 : 0), xb = -P + (k + 1) * 0.3125 + (k === 15 ? 0.05 : 0), uvw = p => [(p.x + P) / 2.5, p.y * LEGNO_V];
+        [[ZA, 1], [ZB, -1]].forEach(q => {
+          const N = V3(0, 0, q[1]);
+          Rw.q(V3(xa, 0, q[0]), V3(xb, 0, q[0]), V3(xb, Y0, q[0]), V3(xa, Y0, q[0]), uvw, legnoCol, N); Rw.q(V3(xa, Y0, q[0]), V3(xb, Y0, q[0]), V3(xb, top(xb), q[0]), V3(xa, top(xa), q[0]), uvw, legnoCol, N);
+        });
       }
-      g.add(mesh(new T.BoxGeometry(LA * 2 + 0.3, 0.26, 2.5), M(pietraChiara), { y: HA + 0.13, lb: 0.02 }));
-      for (let k = 0; k < 6; k++) g.add(mesh(new T.BoxGeometry(0.7, 0.66, 1.4), M(merlo), { x: -LA + (k + 0.5) * LA * 2 / 6, y: HA + 0.26 + 0.33, lb: 0.02 }));
-      // stemma del borgo sopra l'arco: scudo con la stella della cometa
+      // una trave: la venatura corre lungo il lato piu' lungo
+      const uvTrave = (wu, hv) => { const pl = (rm(0, 8) | 0) * 0.125 + 0.02, lu = wu >= hv, Lq = Math.max(wu, hv), v0 = rm(0, Math.max(0, 5.6 - Lq)); return (p, i) => [pl + (lu ? [0, 0, 1, 1] : [0, 1, 1, 0])[i] * 0.085, (v0 + (lu ? [0, 1, 1, 0] : [0, 0, 1, 1])[i] * Lq) * LEGNO_V]; };
+      const trave = (x0, x1, y0, y1, z0, z1, facce, k) => cassa(Rw, x0, x1, y0, y1, z0, z1, facce || 'xXyYzZ', uvTrave, () => [k || 0.9, k || 0.9, k || 0.9]);
+      const ferro = (x0, x1, y0, y1, z0, z1, facce) => cassa(Rw, x0, x1, y0, y1, z0, z1, facce || 'xXyYzZ', fe, feCol);
+      const borchia = (x, y, z, r, sg) => aggiungi(Rw, new T.ConeGeometry(r, r * 0.9, 4), m4(x, y, z + sg * r * 0.4, sg * PI / 2, 0, 0), FERRO_UV, [1.15, 1.15, 1.2]);
+      trave(-0.075, 0.075, 0, top(0) - 0.05, ZA, ZA + 0.07, 'xXZ', 0.8);                                   // battuta al centro
+      [-1, 1].forEach(sx => {
+        [0.55, 1.75, 2.95].forEach(y => {   // bande di ferro con la punta a lancia verso il centro, borchie in fila
+          ferro(sx * 0.42, sx * (P - 0.01), y - 0.085, y + 0.085, ZA, ZA + 0.035, 'xXyYZ');
+          ferro(sx * 0.2, sx * 0.42, y - 0.05, y + 0.05, ZA, ZA + 0.03, 'xXyYZ');
+          for (let k = 0; k < 6; k++) borchia(sx * (0.6 + k * 0.36), y, ZA + 0.035, 0.036, 1);
+        });
+        for (let k = 0; k < 4; k++) for (let j = 0; j < 2; j++) borchia(sx * (0.5 + k * 0.56), 1.15 + j * 1.2, ZA, 0.03, 1);
+        ferro(sx * 0.36, sx * 0.62, 1.2, 1.5, ZA, ZA + 0.025, 'xXyYZ');                                   // piastra e anello
+        aggiungi(Rw, new T.TorusGeometry(0.13, 0.022, 5, 10), m4(sx * 0.49, 1.27, ZA + 0.06, 0.25, 0, 0), FERRO_UV, [1.25, 1.25, 1.3]);
+        // dietro (verso la piazza): traverse, saetta e staffe della sbarra
+        [0.55, 1.75, 2.95].forEach(y => trave(sx * 0.1, sx * (P - 0.02), y - 0.1, y + 0.1, ZB - 0.07, ZB, 'xXyYz', 0.82));
+        trave(sx * 0.1, sx * 2.1, 4.25, 4.43, ZB - 0.07, ZB, 'xXyYz', 0.82);
+        { const a = V3(sx * 0.25, 0.7, ZB - 0.035), b = V3(sx * 2.3, 2.85, ZB - 0.035), d = V3(0, 0, 0).subVectors(b, a), ax = d.clone().normalize(), ay = V3(0, 0, 0).crossVectors(AZZ, ax).normalize(); scatola(Rw, V3(0, 0, 0).addVectors(a, b).multiplyScalar(0.5), ax, ay, AZZ, d.length(), 0.17, 0.07, 'yYz', uvTrave, () => [0.8, 0.8, 0.8]); }
+        [0.75, 1.95].forEach(xx => { ferro(sx * xx - 0.045, sx * xx + 0.045, 1.2, 1.62, ZB - 0.33, ZB - 0.3, 'xXyYzZ'); ferro(sx * xx - 0.045, sx * xx + 0.045, 1.2, 1.25, ZB - 0.3, ZB, 'xXyY'); });
+      });
+      trave(-PD + 0.12, PD - 0.12, 1.26, 1.5, ZB - 0.29, ZB - 0.08, 'xXyYzZ', 0.95);                       // la sbarra
+      // saracinesca alzata, dentro l'arco dalla parte di fuori
+      { const zs = 0.74, sp = 0.035;
+        for (let k = 0; k < 11; k++) { const xx = -2.2 + k * 0.44, yt = arco(xx) + 0.05, yb = 4.28 + (k % 2) * 0.0; if (yt - yb < 0.2) continue; ferro(xx - sp, xx + sp, yb, yt, zs - sp, zs + sp, 'xXzZ'); aggiungi(Rw, new T.ConeGeometry(0.055, 0.2, 4), m4(xx, yb - 0.1, zs, PI, PI / 4, 0), FERRO_UV, [1, 1, 1.05]); }
+        [4.5, 5.0].forEach(y => { const hw = Math.sqrt(P * P - (y - Y0) * (y - Y0)) + 0.03; ferro(-hw, hw, y - sp, y + sp, zs - sp * 0.8, zs + sp * 0.8, 'yYzZ'); });
+      }
+      g.add(Rw.mesh(matLegnoPorta()));
+      { const v = Rl.mesh(luceMura()); v.castShadow = false; g.add(v); }
+      // stemma del borgo sulla chiave di volta: scudo con la stella della cometa
       const [cv, x] = B.tela(256, 300);
       x.fillStyle = '#2f2342'; x.beginPath(); x.moveTo(20, 20); x.lineTo(236, 20); x.lineTo(236, 170); x.quadraticCurveTo(236, 260, 128, 290); x.quadraticCurveTo(20, 260, 20, 170); x.closePath(); x.fill();
-      x.lineWidth = 14; x.strokeStyle = '#f2c76e'; x.stroke();
-      x.fillStyle = '#f2c76e'; x.beginPath(); for (let i = 0; i < 10; i++) { const r = i % 2 ? 30 : 74, an = -PI / 2 + i * PI / 5; x.lineTo(128 + Math.cos(an) * r, 150 + Math.sin(an) * r); } x.closePath(); x.fill();
-      const st = new T.Mesh(new T.PlaneGeometry(1.3, 1.52), new T.MeshToonMaterial({ map: B.tex(cv), gradientMap: gm, transparent: true, alphaTest: 0.5 }));
-      st.position.set(0, 4.9, 1.13); st.castShadow = false; g.add(st);
-      // battenti di legno chiusi: fuori dalle mura c'e' il cosmo
+      x.lineWidth = 14; x.strokeStyle = '#d9b15e'; x.stroke();
+      x.fillStyle = '#d9b15e'; x.beginPath(); for (let i = 0; i < 10; i++) { const r = i % 2 ? 30 : 74, an = -PI / 2 + i * PI / 5; x.lineTo(128 + Math.cos(an) * r, 150 + Math.sin(an) * r); } x.closePath(); x.fill();
+      const st = new T.Mesh(new T.PlaneGeometry(0.74, 0.865), new T.MeshToonMaterial({ map: B.tex(cv), gradientMap: gm, transparent: true, alphaTest: 0.5 }));
+      st.position.set(0, 5.74, ZF + 0.135); st.castShadow = false; g.add(st);
+      // torri ai lati della porta, con le lanterne (fuori e dentro) e lo stendardo
       [-1, 1].forEach(lato => {
-        const pv = new T.Group(); pv.position.set(lato * P, 0, 0.2); pv.rotation.y = 0; g.add(pv);
-        const b = mesh(new T.BoxGeometry(P - 0.05, 3.9, 0.2), M('#6b4126'), { x: -lato * (P - 0.05) / 2 * -1, y: 1.95, lb: 0.015 });
-        b.position.x = lato * (P - 0.05) / 2 * -1; pv.add(b);
-        [0.7, 2.0, 3.3].forEach(y => pv.add(mesh(new T.BoxGeometry(P - 0.1, 0.12, 0.25), M('#2c2431'), { x: b.position.x, y, cast: false })));
-      });
-      // lunetta di legno sopra i battenti: l'arco e' chiuso del tutto
-      const lu = mesh(new T.CircleGeometry(P, 16, 0, PI), M('#5a361f'), { y: 3.0, z: 0.25, cast: false }); g.add(lu);
-      // torri ai lati della porta, con le lanterne
-      [-1, 1].forEach(lato => {
-        const t = torre(lato * (LA + 2.2), s, 4.4, 7.4, true);
-        B.PM.lanterna(t, -lato * 1.2, 3.0, 2.2);
-        // stendardo
-        const [c2, x2] = B.tela(64, 192); x2.fillStyle = '#2f2342'; x2.fillRect(0, 0, 64, 192); x2.fillStyle = '#f2c76e'; x2.fillRect(0, 0, 64, 14); x2.beginPath(); x2.moveTo(0, 150); x2.lineTo(32, 192); x2.lineTo(64, 150); x2.lineTo(64, 192); x2.lineTo(0, 192); x2.fill();
+        const t = torre(lato * (LA + 2.2), s, 4.4, 7.4, true, { lanterne: [[0, 1, lato * 1.25, 2.7], [0, -1, -lato * 1.25, 2.7]] });
+        const [c2, x2] = B.tela(64, 192); x2.fillStyle = '#2f2342'; x2.fillRect(0, 0, 64, 192); x2.fillStyle = '#d9b15e'; x2.fillRect(0, 0, 64, 14); x2.beginPath(); x2.moveTo(0, 150); x2.lineTo(32, 192); x2.lineTo(64, 150); x2.lineTo(64, 192); x2.lineTo(0, 192); x2.fill();
         x2.beginPath(); for (let i = 0; i < 10; i++) { const r = i % 2 ? 7 : 17, an = -PI / 2 + i * PI / 5; x2.lineTo(32 + Math.cos(an) * r, 80 + Math.sin(an) * r); } x2.closePath(); x2.fill();
         const sb = new T.Mesh(new T.PlaneGeometry(0.9, 2.7), new T.MeshToonMaterial({ map: B.tex(c2), gradientMap: gm, transparent: true, alphaTest: 0.5, side: T.DoubleSide }));
-        sb.position.set(lato * 0.6, 4.6, 2.23); sb.castShadow = false; t.add(sb);
+        sb.position.set(lato * 0.6, 4.75, 2.3); sb.castShadow = false; t.add(sb);
       });
       ostBox(-(P + LA) / 2 - 0.0, s, LA - P, 2.2); ostBox((P + LA) / 2, s, LA - P, 2.2);
       fadeVoci.push({ g, x: PORTA.x, z: s, w: LA * 2, d: 2.2, tipo: 'edificio' });
       edifici.push({ g: new T.Group(), x: PORTA.x, z: s - 3, w: 0, d: 0, nome: 'Porta del Borgo', soloNome: true });
     })();
 
+    /* ---------- la luce di lanterne e torce: aloni sul muro e a terra, tutti in UNA mesh che si accende la sera (nessuna luce vera) ---------- */
+    {
+      const n = luci.length * 2, pos = new Float32Array(n * 12), uv = new Float32Array(n * 8), idx = [];
+      luci.forEach((q, i) => {
+        const r = 1.5 * (q.forte || 1), tx = -q.nz, tz = q.nx, wx = q.x - q.nx * (q.d - 0.05), wz = q.z - q.nz * (q.d - 0.05), y = q.y - 0.1;
+        pos.set([wx - tx * r, y - r, wz - tz * r, wx + tx * r, y - r, wz + tz * r, wx + tx * r, y + r, wz + tz * r, wx - tx * r, y + r, wz - tz * r], i * 24);
+        const gx = q.x + q.nx * 1.0, gz = q.z + q.nz * 1.0, rt = 2.5 * (q.forte || 1);
+        pos.set([gx - rt, 0.045, gz - rt, gx + rt, 0.045, gz - rt, gx + rt, 0.045, gz + rt, gx - rt, 0.045, gz + rt], i * 24 + 12);
+        for (let k = 0; k < 2; k++) { uv.set([0, 0, 1, 0, 1, 1, 0, 1], (i * 2 + k) * 8); const b = (i * 2 + k) * 4; idx.push(b, b + 1, b + 2, b, b + 2, b + 3, b, b + 2, b + 1, b, b + 3, b + 2); }
+      });
+      const ge = new T.BufferGeometry(); ge.setAttribute('position', new T.BufferAttribute(pos, 3)); ge.setAttribute('uv', new T.BufferAttribute(uv, 2)); ge.setIndex(idx); ge.computeBoundingSphere();
+      const m = new T.Mesh(ge, B.PM.matLuceTerra()); m.renderOrder = 2; m.userData.vivo = true; m.castShadow = m.receiveShadow = false; scene.add(m);
+    }
+    seme = 222053634;   // il cosmo riparte dallo stesso numero di quando le mura consumavano la serie comune: asteroidi, rocce e cristalli restano dov'erano
 
     /* =================================================================
        SOTTO L'ISOLA: rocce sospese e cristalli
        ================================================================= */
-    // la lastra dell'isola, larga abbastanza da reggere le mura
-    scene.add(mesh(new T.BoxGeometry(PZ.w + 4.8, 2.2, PZ.d + 4.8), M('#8a7a82'), { x: CX, y: -1.12, z: CZ, lb: 0.05, cast: false }));
+    /* il bordo dell'isola: una scogliera di roccia a strati che regge le mura (prima era una lastra liscia).
+       In cima un ripiano di terra e muschio fuori dalle mura; sotto si stringe verso la radice. Una mesh sola. */
+    {
+      const R = Racc(), hx = PZ.w / 2 + 3.8, hz = PZ.d / 2 + 3.8, per = [];
+      [[-hx, -hz, 1, 0, 2 * hx], [hx, -hz, 0, 1, 2 * hz], [hx, hz, -1, 0, 2 * hx], [-hx, hz, 0, -1, 2 * hz]].forEach(q => {
+        const nn = Math.round(q[4] / 1.7);
+        for (let i = 0; i < nn; i++) { const t = i / nn * q[4], ang = i === 0; per.push({ x: CX + q[0] + q[2] * t, z: CZ + q[1] + q[3] * t, nx: ang ? Math.sign(q[0]) * 0.7071 : q[3], nz: ang ? Math.sign(q[1]) * 0.7071 : -q[2] }); }   // agli spigoli la roccia esce in diagonale
+      });
+      const prof = [[0, -0.02], [0.14, -0.34], [0.36, -1.0], [0.06, -1.7], [-0.8, -2.4], [-2.0, -3.1]], NP = per.length, G = [];
+      let cum = 0;
+      per.forEach((p, i) => {
+        const gobba = Math.sin(i * 0.37) * 0.22 + Math.sin(i * 0.13 + 1) * 0.2, riga = [];
+        prof.forEach((q, j) => {
+          const fr = j === 0 ? (caso(i, 7) - 0.5) * 0.3 : (caso(i * 1.7, j * 3.1) - 0.5) * 0.62, off = q[0] + gobba + fr, y = q[1] + (j > 0 && j < 5 ? (caso(i * 2.3, j * 5.7) - 0.5) * 0.3 : 0);
+          const k = (j === 0 ? 0.95 : 0.86 - j * 0.045) * (0.9 + caso(i * 0.9, j * 1.3) * 0.2), viola = j / 5 * 0.16;
+          riga.push({ p: V3(p.x + p.nx * off, y, p.z + p.nz * off), c: [k * (1 - viola * 0.3), k * (1 - viola), k * (1 + viola * 0.2)] });
+        });
+        G.push({ riga, u: cum }); const q = per[(i + 1) % NP]; cum += Math.hypot(q.x - p.x, q.z - p.z);
+      });
+      const TR = 4.2;
+      for (let i = 0; i < NP; i++) {
+        const A = G[i], Bq = G[(i + 1) % NP], uB = i === NP - 1 ? cum : Bq.u, p = per[i], N = V3(p.nx, 0, p.nz);
+        for (let j = 0; j + 1 < prof.length; j++) {
+          const a = A.riga[j], b = Bq.riga[j], c = Bq.riga[j + 1], d = A.riga[j + 1];
+          R.tri(a.p, b.p, c.p, [A.u / TR, a.p.y / TR], [uB / TR, b.p.y / TR], [uB / TR, c.p.y / TR], a.c, b.c, c.c, N); R.tri(a.p, c.p, d.p, [A.u / TR, a.p.y / TR], [uB / TR, c.p.y / TR], [A.u / TR, d.p.y / TR], a.c, c.c, d.c, N);
+        }
+        // il ripiano in cima: terra, sassi e chiazze di muschio
+        const ix = PZ.w / 2 + 0.45, iz = PZ.d / 2 + 0.45, dentro = q => V3(Math.max(CX - ix, Math.min(CX + ix, q.x)), -0.02, Math.max(CZ - iz, Math.min(CZ + iz, q.z)));
+        const a = A.riga[0], b = Bq.riga[0], ai = dentro(a.p), bi = dentro(b.p), uvp = q => [q.x / TR, q.z / TR];
+        const cp = q => { const m = rum(q.x * 1.7, q.z * 1.7), v = Math.max(0, Math.min(1, m * 2.2 + 0.25)), k = 0.86 + rum(q.x * 3 + 5, q.z * 3) * 0.12; return [k * (1.0 - v * 0.26), k * (0.97 - v * 0.1), k * (0.9 - v * 0.36)]; };
+        R.tri(a.p, b.p, bi, uvp(a.p), uvp(b.p), uvp(bi), cp(a.p), cp(b.p), cp(bi), SU); R.tri(a.p, bi, ai, uvp(a.p), uvp(bi), uvp(ai), cp(a.p), cp(bi), cp(ai), SU);
+      }
+      { // sotto il selciato e il fondo
+        const ix = PZ.w / 2 + 0.45, iz = PZ.d / 2 + 0.45, sc = () => [0.5, 0.48, 0.48], uvp = q => [q.x / TR, q.z / TR];
+        R.q(V3(CX - ix, -0.02, CZ - iz), V3(CX + ix, -0.02, CZ - iz), V3(CX + ix, -0.02, CZ + iz), V3(CX - ix, -0.02, CZ + iz), uvp, sc, SU);
+        const bx = hx - 1.6, bz = hz - 1.6; R.q(V3(CX - bx, -3.08, CZ - bz), V3(CX + bx, -3.08, CZ - bz), V3(CX + bx, -3.08, CZ + bz), V3(CX - bx, -3.08, CZ + bz), uvp, () => [0.62, 0.52, 0.66], V3(0, -1, 0));
+      }
+      const m = R.mesh(matRoccia()); m.castShadow = false; scene.add(m);
+    }
     const roccia = ['#6f6270', '#5f5463', '#7a6c78'];
     // uno spuntone di roccia che pende sotto l'isola: facce piatte e irregolari, strati di colore (terra chiara in alto, roccia viola in fondo)
     const matSpuntoni = M('#ffffff', { vertexColors: true }), matBordoS = B.PM.matLinea(0.05);
