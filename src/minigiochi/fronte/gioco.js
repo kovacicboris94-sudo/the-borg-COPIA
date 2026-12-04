@@ -11,7 +11,7 @@
    ===================================================================== */
 (function () {
   'use strict';
-  const B = window.B3, T = B.T, PI = Math.PI, RG = B.FronteRegole, CF = B.ComandiFPS, AR = B.FronteArmi, SN = AR.suoni, FX = B.FronteEffetti;
+  const B = window.B3, T = B.T, PI = Math.PI, RG = B.FronteRegole, CF = B.ComandiFPS, AR = B.FronteArmi, SN = AR.suoni, FX = B.FronteEffetti, FS = B.FronteSoldato;
   if (!RG || !CF || !AR) return;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), rnd = (a, b) => a + Math.random() * (b - a);
   const angDiff = (a, b) => ((b - a + PI) % (2 * PI) + 2 * PI) % (2 * PI) - PI;
@@ -28,7 +28,7 @@
   const VEL = 5.0, GRAV = 17, SALTO = 5.4, RAGGIO = 0.38, GITTATA = 160;
 
   /* ---------- stato della partita ---------- */
-  let scena = null, camFps = null, scen = null, fx = null, mp = null, lista = [], grid = null, mini = null;
+  let scena = null, camFps = null, scen = null, fx = null, ombre = null, mp = null, lista = [], grid = null, mini = null;
   let stato = 'menu', tStato = 0, tGara = 0, modo = RG.MODALITA.scontro, soldati = [], io = null, punti = [0, 0], limite = 0;
   let lampioni = [], sig = null, round = 0, vinti = [0, 0], cerchi = null, bottino = [], gufo = [0, 0], fineInfo = null, nPartita = 0;
   let C = null, corpo = null, vista = null, mirK = 0, tCambio = 0, tCalcio = 0, scossa = 0, tColpo = 0, tFlash = 0, azione = null, spettaI = 0, tZonaDanno = 0;
@@ -45,6 +45,7 @@
     camFps = new T.PerspectiveCamera(75, 2, 0.05, 420); camFps.rotation.order = 'YXZ'; scena.add(camFps);
     vista = { g: new T.Group(), m: null, id: '', fatte: {}, oy: 0, op: 0, yaw: 0, pitch: 0 }; camFps.add(vista.g);
     vista.luce = new T.PointLight(0xffd59a, 0, 6); camFps.add(vista.luce); vista.luce.position.set(0.2, -0.1, -0.8);
+    ombre = FS.ombre(scena, 24);
     fx = FX.crea(scena); vista.lampo = fx.lampoArma();   // fiammate, scie, colpi sui muri, esplosioni: una chiamata sola
   }
   // libera la memoria grafica della mappa di prima (geometrie e materiali condivisi si ricaricano da soli se servono ancora)
@@ -70,8 +71,14 @@
     if (!s.io && o.conAvatar !== false) creaAvatar(s);
     return s;
   }
+  // nel Fronte gli abitanti si vedono da soldati (soldato.js); F.soldatiBorgo = true li lascia con l'aspetto del borgo
   function creaAvatar(s) {
     const tm = modo.squadre ? RG.SQUADRE[s.team] : null, look = Object.assign({}, s.look || {}, tm ? { giacca: tm.giacca } : {});
+    if (!F.soldatiBorgo) {
+      const av = FS.crea({ look: s.look, squadra: tm, arma: s.armi[0] ? s.armi[0].id : 'falco' }); scena.add(av.root); s.av = av; s.gun = null; s.gunId = s.armi[0] ? s.armi[0].id : 'falco';
+      if (tm && io && s.team === io.team && !s.io) { s.et = B.etichetta(s.nome, { sfondo: tm.scuro, colore: '#fff', altezza: 0.19 }); s.et.position.y = 2.04; av.root.add(s.et); }
+      return;
+    }
     const av = B.unisciAvatar(B.creaAvatar(look)); av.root.scale.setScalar(0.9); scena.add(av.root);
     // elmetto e giubbetto: grigio-verde, con la fascia del colore della squadra
     const el = new T.Mesh(new T.SphereGeometry(0.5, 16, 10, 0, PI * 2, 0, PI * 0.52), B.M('#5f6650')); el.position.set(0, 0.06, -0.01); el.scale.set(1.04, 0.92, 1.06); av.testa.add(el);
@@ -81,7 +88,7 @@
     s.av = av; s.gun = gun; s.gunId = s.armi[0] ? s.armi[0].id : 'falco';
     if (tm && io && s.team === io.team && !s.io) { s.et = B.etichetta(s.nome, { sfondo: tm.scuro, colore: '#fff', altezza: 0.32 }); s.et.position.y = 2.45; av.root.add(s.et); }
   }
-  function togliAvatar(s) { if (!s.av) return; if (scena) scena.remove(s.av.root); B.liberaAvatar(s.av); s.av = null; }
+  function togliAvatar(s) { if (!s.av) return; if (scena) scena.remove(s.av.root); if (s.av.vero) { s.av.libera(); if (s.et) { if (s.et.material.map) s.et.material.map.dispose(); s.et.material.dispose(); } } else B.liberaAvatar(s.av); s.av = null; s.et = null; }
   function armaDi(id, rar) { const d = Object.assign({}, RG.ARMI[id]); return { id, rar: rar || 0, arma: CF.arma(d) }; }
   function equipaggia(s, classe) {
     const c = RG.CLASSI[clamp(classe | 0, 0, RG.CLASSI.length - 1)];
@@ -90,6 +97,7 @@
   }
   function cambiaSagoma(s) {
     if (!s.av) return; const id = s.armi[s.ai] ? s.armi[s.ai].id : 'grillo'; if (id === s.gunId) return;
+    if (s.av.vero) { s.av.arma(id); s.gunId = id; return; }
     s.av.parti.busto.remove(s.gun); s.gun = AR.sagoma(id); s.gun.position.set(-0.16, 0.36, 0.38); s.av.parti.busto.add(s.gun); s.gunId = id;
   }
   function muovi(s, dx, dz) {
@@ -736,14 +744,17 @@
 
   /* ---------- avatar degli altri ---------- */
   function aggAvatar(dt, t) {
+    let nOmbre = 0;
     soldati.forEach(s => {
-      if (!s.av) return; const r = s.av.root;
+      if (!s.av) return; const r = s.av.root, sc0 = s.av.vero ? 1 : 0.9;
       if (!s.vivo) {
-        if (s.morto > 0) { s.morto += dt; r.rotation.x = -Math.min(1, s.morto * 3) * PI / 2 * 0.9; const k = clamp(1.4 - s.morto, 0, 1); r.scale.setScalar(0.9 * (0.3 + 0.7 * k)); if (s.morto > 1.4) r.visible = false; }
+        if (s.morto > 0) { s.morto += dt; r.rotation.x = -Math.min(1, s.morto * 3) * PI / 2 * 0.9; const k = clamp(1.4 - s.morto, 0, 1); r.scale.setScalar(sc0 * (0.3 + 0.7 * k)); if (s.morto > 1.4) r.visible = false; }
         return;
       }
-      r.visible = !(spetta && spetta === s); r.scale.setScalar(0.9);
+      r.visible = !(spetta && spetta === s); r.scale.setScalar(sc0);
       r.position.set(s.x, s.y, s.z); r.rotation.y = s.yaw; r.rotation.x = 0;
+      if (r.visible && s.y < 3) ombre.metti(nOmbre++, s.x, s.z, 1.15 - Math.min(0.5, s.y * 0.2));
+      if (s.av.vero) { s.av.aggiorna(dt, s, t); if (s.et) s.et.visible = true; return; }
       s.av.aggiorna(dt, s.vel, t);
       // posa con l'arma: braccia avanti, il busto segue lo sguardo
       const P_ = s.av.parti, p = s.pitch || 0;
@@ -751,6 +762,7 @@
       s.gun.rotation.x = -p; s.av.corpo.position.y -= (1.8 - s.alt) * 0.42;
       if (s.et) s.et.visible = s.vivo;
     });
+    ombre.fine(nOmbre);
   }
 
   /* ---------- flusso della partita ---------- */
@@ -1173,7 +1185,7 @@ body.fr-attivo #fr-hud{display:block}
   F.esci = function () {
     F.attivo = false; gara = 0; stato = 'menu'; if (C) C.mostra(false); document.body.classList.remove('fr-attivo');
     liberaScena(); if (menuScena) { butta(menuScena); if (menuScen.libera) menuScen.libera(); menuScena = null; menuScen = null; }   // anche la scena del menu: si rifa' al prossimo ingresso
-    AR.libera(); FX.liberaTexture();
+    AR.libera(); FX.liberaTexture(); FS.libera();
     io = null; ui.pausa.hidden = true; ui.imp.hidden = true; ui.azione.style.display = 'none';
     try { screen.orientation.unlock(); } catch (e) { } orienta();
   };
