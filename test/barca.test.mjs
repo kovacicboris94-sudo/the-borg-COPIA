@@ -7,7 +7,10 @@ import assert from 'node:assert/strict';
 
 let n = 0; const ok = (c, m) => { assert.ok(c, m); n++; };
 const leggi = f => readFileSync(new URL('../' + f, import.meta.url), 'utf8');
-const ctx = { window: {}, Math, JSON, console };
+// le distrazioni dei piloti del computer usano Math.random: qui un caso ripetibile, cosi' la prova da' sempre lo stesso risultato
+let semeCaso = 20261204; const MathFisso = Object.create(Math);
+MathFisso.random = () => { semeCaso = (semeCaso * 16807) % 2147483647; return semeCaso / 2147483647; };
+const ctx = { window: {}, Math: MathFisso, JSON, console };
 vm.runInNewContext(leggi('src/minigiochi/barca/regole.js'), ctx);
 const R = ctx.window.B3.BarcaRegole, K = R.K;
 const DT = 1 / 60;
