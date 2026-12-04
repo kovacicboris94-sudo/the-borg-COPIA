@@ -26,7 +26,7 @@
   const ARIA = {
     borgo: { sole: [-0.55, 0.6, 0.42], cSole: [1.0, 0.87, 0.7], kSole: 1.08, cCielo: [0.6, 0.68, 0.82], cSuolo: [0.42, 0.36, 0.3], kEmi: 0.52, nebbia: [0.74, 0.71, 0.66], vicino: 14, lontano: 210, zenit: [0.26, 0.40, 0.62], nuvole: 0.55, base: ['selciato', 'terra', 'asfalto'], passo: [2.5, 3.6, 4.2] },
     cava: { sole: [0.5, 0.5, 0.55], cSole: [1.0, 0.80, 0.58], kSole: 1.08, cCielo: [0.7, 0.66, 0.72], cSuolo: [0.56, 0.44, 0.34], kEmi: 0.66, nebbia: [0.78, 0.66, 0.54], vicino: 12, lontano: 190, zenit: [0.36, 0.42, 0.56], nuvole: 0.7, base: ['ghiaia', 'terra', 'roccia'], passo: [3, 3.6, 7] },
-    ultima: { sole: [-0.45, 0.66, -0.5], cSole: [1.0, 0.93, 0.80], kSole: 1.05, cCielo: [0.60, 0.68, 0.84], cSuolo: [0.36, 0.40, 0.28], kEmi: 0.54, nebbia: [0.70, 0.76, 0.80], vicino: 26, lontano: 270, zenit: [0.26, 0.45, 0.72], nuvole: 0.4, base: ['erba', 'terra', 'ghiaia'], passo: [3, 3.6, 3] }
+    ultima: { sole: [-0.45, 0.66, -0.5], cSole: [1.0, 0.93, 0.80], kSole: 1.05, cCielo: [0.60, 0.68, 0.84], cSuolo: [0.36, 0.40, 0.28], kEmi: 0.54, nebbia: [0.74, 0.80, 0.84], vicino: 48, lontano: 340, zenit: [0.24, 0.47, 0.76], nuvole: 0.4, base: ['erba', 'terra', 'ghiaia'], passo: [3, 3.6, 3] }
   };
   const norma = v => { const k = 1 / Math.hypot(v[0], v[1], v[2]); return [v[0] * k, v[1] * k, v[2] * k]; };
 
