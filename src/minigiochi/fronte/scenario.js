@@ -447,7 +447,156 @@
   };
 
   const RICETTE = {};
-  const FASE = 1;
+  const FASE = 2;
+  /* ---------- edifici: muri veri (intonaco scrostato, mattoni, cemento), finestre, porte, danni, tetti ---------- */
+  const INTONACI = [[1.0, 0.96, 0.88], [1.0, 0.9, 0.72], [1.0, 0.88, 0.8], [0.9, 0.93, 0.88], [1.05, 1.04, 1.0], [0.86, 0.9, 0.95], [0.98, 0.84, 0.66], [0.92, 0.9, 0.86]];
+  const SCURO = [0.2, 0.2, 0.21], RUGGINE = [0.62, 0.38, 0.24];
+  // pezzo che sporge da una faccia (davanzale, grondaia, condizionatore): u lungo il muro, sp = quanto esce
+  function sporge(C, m, f, u, y0, lw, hh, sp, o) { const rx = f.nz, rz = -f.nx; C.box(m, f.cx + rx * u + f.nx * sp / 2, y0, f.cz + rz * u + f.nz * sp / 2, f.nx ? sp : lw, hh, f.nx ? lw : sp, o); }
+  function finestre(C, s, porte) {
+    const piani = s.h >= 4.4 ? (s.h >= 7.5 ? 3 : 2) : 1, hp = s.h / piani;
+    for (let k = 0; k < 4; k++) {
+      const f = faccia(s, k), n = Math.max(1, Math.floor(f.L / 2.5)), porta = porte && k < 2;
+      for (let p = 0; p < piani; p++) for (let j = 0; j < n; j++) {
+        const u = ((j + 0.5) / n - 0.5) * f.L, id = s.i * 31 + k * 7 + p * 3 + j, y0 = p * hp + (p ? 0.85 : 1.05), r = h(id, 1);
+        if ((porta && p === 0 && Math.abs(u) < 1.0) || y0 + 1.5 > s.h - 0.1 || h(id, 2) < 0.08) continue;
+        C.decal(r < 0.3 ? 'finestra1' : r < 0.52 ? 'finestra2' : r < 0.76 ? 'finestra3' : 'finestra0', f.cx, f.cz, f.nx, f.nz, u, y0, 1.0, 1.4, 0.03);
+        if (s.lontano) continue;
+        sporge(C, 'cemento', f, u, y0 - 0.07, 1.16, 0.08, 0.15, { c: [0.86, 0.84, 0.8], ao: 0.3, sotto: true });
+        if (h(id, 3) < 0.18 && p > 0) sporge(C, 'metallo', f, u + 0.2, y0 - 0.75, 0.75, 0.5, 0.32, { c: [0.8, 0.8, 0.78], ao: 0.4, sotto: true });   // condizionatore
+      }
+      if (porta && !s.lontano) { C.decal(pick(['porta0', 'porta1', 'porta2', 'porta0'], s.i, k), f.cx, f.cz, f.nx, f.nz, 0, 0, 1.2, 2.25, 0.03); sporge(C, 'cemento', f, 0, 0, 1.5, 0.12, 0.4, { c: [0.8, 0.78, 0.74], ao: 0.3 }); }
+      if (s.lontano && h(s.i, 20 + k) > 0.3) continue;
+      // danni: buco di granata, crepe, raffiche
+      if (h(s.i, 20 + k) < 0.4 && s.h > 3.5) { const lato = f.L / 2 - 1.1, u = (h(s.i, 30 + k) * 2 - 1) * Math.max(0, lato), y = 1.4 + h(s.i, 40 + k) * Math.max(0, s.h - 3.4); C.decal('buco', f.cx, f.cz, f.nx, f.nz, u, y, 1.7, 1.7, 0.05); }
+      if (h(s.i, 50 + k) < 0.6) C.decal('crepe', f.cx, f.cz, f.nx, f.nz, (h(s.i, 51 + k) - 0.5) * (f.L - 1.4), s.h - 2.4 - h(s.i, 52 + k) * Math.max(0, s.h - 3.2), 1.3, 2.2, 0.035, [0.9, 0.9, 0.9]);
+      for (let j = 0; j < 2; j++) if (h(s.i, 60 + k * 3 + j) < 0.55) C.decal('fori', f.cx, f.cz, f.nx, f.nz, (h(s.i, 61 + k * 5 + j) - 0.5) * (f.L - 1.2), 0.7 + h(s.i, 63 + k + j) * 1.3, 1.0, 1.0, 0.04);
+      if (h(s.i, 70 + k) < 0.5) { const lato = h(s.i, 71 + k) < 0.5 ? -1 : 1; sporge(C, 'metallo', f, lato * (f.L / 2 - 0.22), 0.1, 0.09, s.h - 0.3, 0.09, { c: [0.45, 0.42, 0.4], ao: 0.2, t: 1 }); }   // pluviale
+    }
+  }
+  // tetto a due falde (colmo lungo il lato lungo), con i triangoli del timpano
+  function tettoFalde(C, s, m, tinta, cMuro, mMuro) {
+    const lungoZ = s.d > s.w, W = lungoZ ? s.w : s.d, D = lungoZ ? s.d : s.w, rh = 1.3 + W * 0.13, sb = 0.38, xe = W / 2 + sb, ye = s.h - rh * sb / (W / 2), yr = s.h + rh, De = D / 2 + sb, t = 2.2, sl = Math.hypot(xe, yr - ye) / t;
+    C.porta(s.x, s.z, lungoZ ? 0 : PI / 2);
+    const scuro = per(tinta, 0.82);
+    C.quad(m, [xe, ye, De], [xe, ye, -De], [0, yr, -De], [0, yr, De], [0, 0, 2 * De / t, sl], scuro, tinta);
+    C.quad(m, [-xe, ye, -De], [-xe, ye, De], [0, yr, De], [0, yr, -De], [0.37, 0, 0.37 + 2 * De / t, sl], scuro, tinta);
+    const tm = mMuro === 'mattoni' ? 2.4 : 4;
+    [1, -1].forEach(sg => { const a = [-sg * W / 2, s.h, sg * D / 2], b = [sg * W / 2, s.h, sg * D / 2], c = [0, yr - 0.06, sg * D / 2]; C.tri(mMuro, a, b, c, [0, s.h / tm], [W / tm, s.h / tm], [W / 2 / tm, (yr) / tm], cMuro); });
+    C.box('cemento', 0, yr - 0.1, 0, 0.3, 0.16, 2 * De, { c: per(tinta, 0.9), ao: 0, t: 1.5 });   // colmo
+    C.porta();
+    return yr;
+  }
+  RICETTE.casa = (C, s) => {
+    const v = h(s.i, 11), tipo = v < 0.5 ? 0 : v < 0.8 ? 1 : 2, mat = h(s.i, 12) < 0.16 ? 'mattoni' : tipo === 1 && h(s.i, 13) < 0.45 ? 'cemento' : 'intonaco';
+    const tinta = mat === 'intonaco' ? pick(INTONACI, s.i, 3) : mat === 'mattoni' ? [1, 0.96, 0.92] : [0.96, 0.95, 0.92];
+    C.box(mat, s.x, 0, s.z, s.w, s.h, s.d, { c: tinta, t: mat === 'mattoni' ? 2.4 : 4, ao: 0.32, no: 'T' });
+    C.box('cemento', s.x, 0, s.z, s.w + 0.14, 0.45 + h(s.i, 4) * 0.3, s.d + 0.14, { c: [0.72, 0.7, 0.66], ao: 0.5, t: 2.5 });
+    finestre(C, s, true);
+    if (tipo === 1) {
+      // tetto piano: soletta, parapetto sbrecciato, cisterna
+      C.quad('cemento', [s.x0, s.h, s.z1], [s.x1, s.h, s.z1], [s.x1, s.h, s.z0], [s.x0, s.h, s.z0], [0, 0, s.w / 3, s.d / 3], [0.7, 0.69, 0.66]);
+      C.box('cemento', s.x, s.h - 0.25, s.z, s.w + 0.24, 0.25, s.d + 0.24, { c: [0.8, 0.78, 0.74], ao: 0.25, no: 'T', sotto: true });
+      for (let k = 0; k < 4; k++) { const f = faccia(s, k), n = Math.max(2, Math.round(f.L / 1.1)); for (let j = 0; j < n; j++) { const alto = h(s.i * 13 + k * 5 + j, 5), hh = alto < 0.16 ? 0.08 : 0.2 + alto * 0.38; sporge(C, mat, f, ((j + 0.5) / n - 0.5) * f.L, s.h, f.L / n + 0.01, hh, -0.24, { c: per(tinta, 0.95), ao: 0.15, t: mat === 'mattoni' ? 2.4 : 4 }); } }
+      const tx = s.x + (h(s.i, 6) - 0.5) * (s.w - 2.4), tz = s.z + (h(s.i, 7) - 0.5) * (s.d - 2.4);
+      C.forma('metallo', geo().cil, mtx(tx, s.h + 0.35, tz, 1.1, 1.0, 1.1, 0), [0.7, 0.72, 0.74], { su: 3, ao: 0.35 }); [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(q => C.box('metallo', tx + q[0] * 0.38, s.h, tz + q[1] * 0.38, 0.07, 0.36, 0.07, { c: SCURO }));
+    } else {
+      const m = tipo === 2 ? 'lamiera' : 'tegole', tt = tipo === 2 ? pick([[0.78, 0.6, 0.48], [0.7, 0.72, 0.7], [0.62, 0.7, 0.62]], s.i, 8) : pick([[1, 1, 1], [0.92, 0.88, 0.84], [1.06, 0.98, 0.9]], s.i, 8);
+      C.box('cemento', s.x, s.h - 0.2, s.z, s.w + 0.3, 0.2, s.d + 0.3, { c: [0.82, 0.8, 0.76], ao: 0.25, no: 'T', sotto: true });
+      const yr = tettoFalde(C, s, m, tt, tinta, mat);
+      if (tipo === 0) C.box('mattoni', s.x + (s.d > s.w ? 0.9 : s.w * 0.25), s.h + 0.3, s.z + (s.d > s.w ? s.d * 0.2 : 0.8), 0.55, yr - s.h + 0.25, 0.55, { c: [0.9, 0.86, 0.82], t: 1.2, ao: 0.2, cima: SCURO });
+    }
+  };
+  RICETTE.torre = (C, s) => {
+    const tinta = [0.9, 0.9, 0.9], ex = s.w / 2 + 0.36, ez = s.d / 2 + 0.36, rh = clamp(Math.min(s.w, s.d) * 0.9, 2, 3.4), t = 2.2, alta = s.h > 7;
+    C.box('mattoni', s.x, 0, s.z, s.w, s.h, s.d, { c: tinta, t: 2.4, ao: 0.3, no: 'T' });
+    C.box('cemento', s.x, 0, s.z, s.w + 0.22, 0.9, s.d + 0.22, { c: [0.74, 0.72, 0.68], ao: 0.5, t: 2 });
+    [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(q => C.box('cemento', s.x + q[0] * (s.w / 2 - 0.14), 0.9, s.z + q[1] * (s.d / 2 - 0.14), 0.34, s.h - 0.9, 0.34, { c: [0.88, 0.86, 0.82], ao: 0.2, t: 1.2, no: 'T' }));
+    if (alta) C.box('cemento', s.x, s.h - 3.3, s.z, s.w + 0.2, 0.16, s.d + 0.2, { c: [0.84, 0.82, 0.78], ao: 0.2, sotto: true });
+    C.box('cemento', s.x, s.h - 0.28, s.z, s.w + 0.4, 0.28, s.d + 0.4, { c: [0.84, 0.82, 0.78], ao: 0.25, sotto: true });
+    for (let k = 0; k < 4; k++) {
+      const f = faccia(s, k);
+      C.decal('arco', f.cx, f.cz, f.nx, f.nz, 0, s.h - 2.7, 1.1, 1.9, 0.03);
+      if (alta && h(s.i, k) < 0.7) C.decal('finestra3', f.cx, f.cz, f.nx, f.nz, 0, s.h * 0.42, 0.7, 1.0, 0.03);
+      if (alta && h(s.i, 20 + k) < 0.45) C.decal('buco', f.cx, f.cz, f.nx, f.nz, (h(s.i, 30 + k) - 0.5) * 0.8, 2.6 + h(s.i, 40 + k) * 1.2, 1.5, 1.5, 0.05);
+      C.decal('crepe', f.cx, f.cz, f.nx, f.nz, (h(s.i, 51 + k) - 0.5) * 1.2, Math.max(0.2, s.h - 6 + h(s.i, 52 + k)), 1.3, Math.min(2.4, s.h - 3), 0.035);
+      if (h(s.i, 60 + k) < 0.6) C.decal('fori', f.cx, f.cz, f.nx, f.nz, (h(s.i, 61 + k) - 0.5), 0.9 + h(s.i, 62 + k), 1.0, 1.0, 0.04);
+    }
+    C.decal('porta0', s.x, s.z1, 0, 1, 0, 0, 1.15, 2.2, 0.035);
+    const y = s.h, a = [s.x, y + rh, s.z], c0 = [0.86, 0.84, 0.82];
+    [[-1, 1, 1, 1], [1, 1, 1, -1], [1, -1, -1, -1], [-1, -1, -1, 1]].forEach((q, i) => { const e = i % 2 ? ez : ex, sl = Math.hypot(i % 2 ? ex : ez, rh) / t; C.tri('tegole', [s.x + q[0] * ex, y, s.z + q[1] * ez], [s.x + q[2] * ex, y, s.z + q[3] * ez], a, [i * 0.3, 0], [i * 0.3 + 2 * e / t, 0], [i * 0.3 + e / t, sl], c0); });
+  };
+  RICETTE.muro = (C, s) => {
+    const lx = s.w >= s.d, L = lx ? s.w : s.d, mat = h(s.i, 2) < 0.55 ? 'mattoni' : 'cemento', tinta = mat === 'mattoni' ? [0.98, 0.94, 0.9] : [0.92, 0.91, 0.88], t = mat === 'mattoni' ? 2.4 : 2.5, rotto = 0.34;
+    C.box(mat, s.x, 0, s.z, s.w, s.h - rotto, s.d, { c: tinta, t, ao: 0.35 });
+    C.box('cemento', s.x, 0, s.z, s.w + 0.12, 0.22, s.d + 0.12, { c: [0.7, 0.68, 0.64], ao: 0.5 });
+    const n = Math.round(L / 0.5);
+    for (let j = 0; j < n; j++) { const k = h(s.i * 17 + j, 3), hh = k < 0.2 ? 0 : rotto * (0.35 + 0.65 * h(s.i * 17 + j, 4)), u = ((j + 0.5) / n - 0.5) * L; if (hh) C.box(mat, s.x + (lx ? u : 0), s.h - rotto, s.z + (lx ? 0 : u), lx ? L / n : s.w, hh, lx ? s.d : L / n, { c: tinta, t, ao: 0 }); }
+    [lx ? 0 : 2, lx ? 1 : 3].forEach((k, q) => {
+      const f = faccia(s, k);
+      if (h(s.i, 10 + q) < 0.7) C.decal('fori', f.cx, f.cz, f.nx, f.nz, (h(s.i, 11 + q) - 0.5) * (L - 1.2), 0.8 + h(s.i, 12 + q) * 0.8, 1.0, 1.0, 0.03);
+      if (h(s.i, 14 + q) < 0.6) C.decal('crepe', f.cx, f.cz, f.nx, f.nz, (h(s.i, 15 + q) - 0.5) * (L - 1.4), 0.1, 1.2, s.h - 0.6, 0.03);
+      if (h(s.i, 16 + q) < 0.45) C.decal('cartello', f.cx, f.cz, f.nx, f.nz, (h(s.i, 17 + q) - 0.5) * (L - 1.6), 1.25, 0.8, 0.56, 0.04);
+      else if (h(s.i, 18 + q) < 0.5) C.decal(pick(['st1', 'st0', 'st5'], s.i, q), f.cx, f.cz, f.nx, f.nz, (h(s.i, 19 + q) - 0.5) * (L - 2), 1.3, 1.4, 0.44, 0.03, [0.9, 0.9, 0.86]);
+    });
+    if (h(s.i, 22) < 0.6) { const y = s.h - 0.12; C.quad('foglio', lx ? [s.x0, y, s.z] : [s.x, y, s.z0], lx ? [s.x1, y, s.z] : [s.x, y, s.z1], lx ? [s.x1, y + 0.5, s.z] : [s.x, y + 0.5, s.z1], lx ? [s.x0, y + 0.5, s.z] : [s.x, y + 0.5, s.z0], (r => [r[0], r[1], r[0] + (r[2] - r[0]) * Math.min(1, L / 4), r[3]])(TX.RITAGLI.filo), [0.8, 0.8, 0.8]); }
+  };
+  // barriere di cemento (tipo "new jersey"), un pezzo ogni due metri circa
+  RICETTE.muretto = (C, s) => {
+    const lx = s.w >= s.d, L = lx ? s.w : s.d, W = (lx ? s.d : s.w) / 2, n = Math.max(1, Math.round(L / 1.9)), pr = [[W, 0], [W, 0.13], [W * 0.56, 0.4], [W * 0.4, s.h]], t = 2;
+    C.porta(s.x, s.z, lx ? 0 : PI / 2);
+    for (let j = 0; j < n; j++) {
+      const x0 = -L / 2 + j * L / n + 0.03, x1 = -L / 2 + (j + 1) * L / n - 0.03, id = s.i * 23 + j, v = h(id, 1), tinta = v < 0.18 ? [1.0, 0.93, 0.72] : v < 0.28 ? [0.84, 0.86, 0.8] : per([0.94, 0.93, 0.9], 0.9 + h(id, 2) * 0.2), f = h(id, 3);
+      for (let q = 0; q < 3; q++) {
+        const a = pr[q], b = pr[q + 1], c0 = per(tinta, 0.62 + 0.38 * a[1] / s.h), c1 = per(tinta, 0.62 + 0.38 * b[1] / s.h), uv = [x0 / t + f, a[1] / t + f, x1 / t + f, b[1] / t + f + (a[0] - b[0]) / t];
+        C.quad('cemento', [x0, a[1], a[0]], [x1, a[1], a[0]], [x1, b[1], b[0]], [x0, b[1], b[0]], uv, c0, c1);
+        C.quad('cemento', [x1, a[1], -a[0]], [x0, a[1], -a[0]], [x0, b[1], -b[0]], [x1, b[1], -b[0]], uv, c0, c1);
+        C.quad('cemento', [x1, a[1], a[0]], [x1, a[1], -a[0]], [x1, b[1], -b[0]], [x1, b[1], b[0]], [f, a[1] / t, f + 2 * a[0] / t, b[1] / t], per(c0, 0.9), per(c1, 0.9));
+        C.quad('cemento', [x0, a[1], -a[0]], [x0, a[1], a[0]], [x0, b[1], b[0]], [x0, b[1], -b[0]], [f, a[1] / t, f + 2 * a[0] / t, b[1] / t], per(c0, 0.9), per(c1, 0.9));
+      }
+      const zt = pr[3][0]; C.quad('cemento', [x0, s.h, zt], [x1, s.h, zt], [x1, s.h, -zt], [x0, s.h, -zt], [x0 / t, 0, x1 / t, 2 * zt / t], tinta);
+      // scritta a stampino sulla faccia inclinata
+      if (h(id, 4) < 0.5) { const sg = h(id, 5) < 0.5 ? 1 : -1, r = TX.RITAGLI[pick(['st0', 'st1', 'st5', 'st3'], id, 6)], xm = (x0 + x1) / 2, w = 0.5, za = (pr[2][0] + 0.012) * sg, zb = (pr[3][0] + 0.012) * sg, ya = 0.48, yb = 0.82, zy = y => mix(za, zb, (y - 0.4) / (s.h - 0.4));
+        if (r) C.quad('foglio', [xm - sg * w, ya, zy(ya)], [xm + sg * w, ya, zy(ya)], [xm + sg * w, yb, zy(yb)], [xm - sg * w, yb, zy(yb)], r, [0.85, 0.85, 0.82]); }
+    }
+    C.porta();
+  };
+  RICETTE.capanno = (C, s) => {
+    const tinta = pick([[0.78, 0.82, 0.76], [0.86, 0.7, 0.58], [0.74, 0.8, 0.86]], s.i, 1), o = 0.45, ya = s.h + 0.55, yb = s.h + 0.05;
+    C.box('lamiera', s.x, 0, s.z, s.w, s.h, s.d, { c: tinta, t: 2, ao: 0.35, no: 'T' });
+    C.box('cemento', s.x, 0, s.z, s.w + 0.16, 0.3, s.d + 0.16, { c: [0.7, 0.68, 0.64], ao: 0.5 });
+    [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(q => C.box('metallo', s.x + q[0] * (s.w / 2), 0.3, s.z + q[1] * (s.d / 2), 0.14, s.h - 0.3, 0.14, { c: [0.4, 0.38, 0.36], t: 1, ao: 0.2 }));
+    // tetto a una falda, piu' alto sul davanti
+    const tt = per(tinta, 0.8);
+    C.quad('lamiera', [s.x0 - o, ya + 0.06, s.z1 + o], [s.x1 + o, ya + 0.06, s.z1 + o], [s.x1 + o, yb, s.z0 - o], [s.x0 - o, yb, s.z0 - o], [0, 0, (s.w + 2 * o) / 2, (s.d + 2 * o) / 2], tt);
+    C.quad('lamiera', [s.x0, s.h, s.z1], [s.x1, s.h, s.z1], [s.x1, ya, s.z1], [s.x0, ya, s.z1], [0, s.h / 2, s.w / 2, ya / 2], tinta);
+    C.tri('lamiera', [s.x1, s.h, s.z1], [s.x1, s.h, s.z0], [s.x1, ya, s.z1], [0, s.h / 2], [s.d / 2, s.h / 2], [0, ya / 2], tinta); C.tri('lamiera', [s.x0, s.h, s.z0], [s.x0, s.h, s.z1], [s.x0, ya, s.z1], [0, s.h / 2], [s.d / 2, s.h / 2], [s.d / 2, ya / 2], tinta);
+    C.decal('porta1', s.x, s.z1, 0, 1, -s.w * 0.22, 0.05, 1.15, 2.2, 0.03); C.decal('finestra2', s.x, s.z1, 0, 1, s.w * 0.22, 1.2, 1.0, 1.3, 0.03); C.decal('cartello', s.x, s.z1, 0, 1, -s.w * 0.22 + 1.2, 1.5, 0.7, 0.5, 0.035);
+    C.decal('finestra1', s.x, s.z0, 0, -1, 0, 1.3, 1.0, 1.3, 0.03); C.decal('fori', s.x1, s.z, 1, 0, 0.4, 0.9, 1.0, 1.0, 0.03); C.decal('st5', s.x0, s.z, -1, 0, 0, 2.2, 1.6, 0.5, 0.03, [0.9, 0.9, 0.86]);
+  };
+  RICETTE.silo = (C, s) => {
+    const G = geo(), tinta = [0.82, 0.8, 0.76], r = s.w;
+    C.forma('cemento', G.cil, mtx(s.x, 0, s.z, r * 1.06, 0.35, r * 1.06, 0), [0.7, 0.68, 0.64], { su: 4, sv: 0.2, ao: 0.4 });
+    C.forma('metallo', G.cil, mtx(s.x, 0.3, s.z, r, s.h - 0.3, r, h(s.i) * 3), tinta, { su: 4, sv: s.h / 2.5, ao: 0.4, aoK: 3 });
+    for (let k = 1; k < 5; k++) C.forma('metallo', G.cil, mtx(s.x, s.h * k / 5, s.z, r * 1.03, 0.09, r * 1.03, 0), [0.5, 0.42, 0.36], { su: 4, sv: 0.05 });
+    C.forma('metallo', G.cono, mtx(s.x, s.h, s.z, r * 1.05, 1.3, r * 1.05, 0), [0.66, 0.6, 0.54], { su: 3, sv: 0.6 });
+    [-0.2, 0.2].forEach(o => C.box('metallo', s.x + o, 0.3, s.z1 + 0.1, 0.045, s.h - 0.2, 0.045, { c: SCURO, ao: 0 })); for (let y = 0.6; y < s.h; y += 0.4) C.box('metallo', s.x, y, s.z1 + 0.1, 0.4, 0.035, 0.035, { c: SCURO, ao: 0 });
+  };
+  // intorno al Borgo Vecchio il paese continua: case danneggiate a ridosso del campo e palazzi piu' alti dietro
+  const finta = (i, x, z, w, d, hh) => ({ i, t: 'b', x, z, w, d, h: hh, x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2 });
+  function dintorni(C, mp, R) {
+    const A = mp.AX, Z = mp.AZ; let id = 500;
+    const fila = (lungoX, sg) => {
+      const L = lungoX ? A + 10 : Z + 0.6, bordo = lungoX ? Z : A;
+      for (let u = -L; u < L;) {
+        const w = 6 + R() * 4.5, d = 7 + R() * 2, hh = 5.6 + R() * 5.4, c = sg * (bordo + 0.75 + d / 2);
+        RICETTE.casa(C, lungoX ? finta(id++, u + w / 2, c, w, d, hh) : finta(id++, c, u + w / 2, d, w, hh)); u += w;
+        if (R() < 0.32) { const g = 2.2 + R() * 2.6, m = sg * (bordo + 1.1); RICETTE.muro(C, lungoX ? finta(id++, u + g / 2, m, g, 0.6, 3) : finta(id++, m, u + g / 2, 0.6, g, 3)); u += g; } else u += 0.1;
+      }
+    };
+    fila(true, -1); fila(true, 1); fila(false, -1); fila(false, 1);
+    for (let i = 0; i < 30; i++) { const a = R() * PI * 2, d = 26 + R() * 60, x = Math.cos(a) * (A + d), z = Math.sin(a) * (Z + d); const s = finta(id++, x, z, 8 + R() * 9, 8 + R() * 7, 8 + R() * 9); s.lontano = true; RICETTE.casa(C, s); }
+  }
 
   /* ---------- fuori dal campo ---------- */
   // pareti a gradoni della cava, tutto intorno
