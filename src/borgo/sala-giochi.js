@@ -1,6 +1,6 @@
 /* =====================================================================
    THE BORG 3D - LA SALA GIOCHI (interno): cabinati arcade, il cabinato dei Go-Kart,
-   tavolo da air hockey. Le pareti davanti alla
+   la vasca della Corsa in barca, tavolo da air hockey. Le pareti davanti alla
    camera diventano trasparenti, come in casa.
    ===================================================================== */
 (function () {
@@ -234,6 +234,45 @@
       const pr = new T.Mesh(new T.BoxGeometry(3.0, 3.2, 1.2), new T.MeshBasicMaterial()); pr.position.set(px, 1.6, pz); pr.visible = false; scena.add(pr);
       toccabili.push({ obj: pr, tipo: 'azione', testo: 'Fronte della Cometa: sparatutto a squadre in prima persona (anche con gli amici)' });
       porte.push({ id: 'gioco-fronte', nome: 'Fronte della Cometa', testo: 'Gioca al Fronte', gioco: 'fronte', x: px, z: pz + 1.6, r: 2.0 });
+    })();
+
+    /* ---------- SALA CENTRALE: CORSA IN BARCA (una vasca d'acqua vera con la barchetta, il pontile e le boe) ---------- */
+    (function () {
+      const px = 0, pz = HZ0 + 3.2, VX = 2.6, VZ = 1.5;
+      const g = new T.Group(); g.position.set(px, 0, pz); scena.add(g);
+      // bordo della vasca in pietra chiara e fondo
+      scatola(g, 2 * VX + 0.8, 0.5, 0.4, '#d9cbb0', 0, 0.25, VZ + 0.2, 0.02); scatola(g, 2 * VX + 0.8, 0.5, 0.4, '#d9cbb0', 0, 0.25, -VZ - 0.2, 0.02);
+      [-1, 1].forEach(s => scatola(g, 0.4, 0.5, 2 * VZ, '#d9cbb0', s * (VX + 0.2), 0.25, 0, 0.02));
+      g.add(mesh(new T.BoxGeometry(2 * VX, 0.1, 2 * VZ), M('#5f8f96'), { y: 0.06, cast: false }));
+      // acqua vera (B3.Acqua, la stessa del Laghetto)
+      let acquaV = null;
+      if (B.Acqua) {
+        const mat = B.Acqua.materiale({ forma: [VX, VZ], scala: 0.6, forza: 0.5, basso: '#3fb0b0', profondo: '#126a86', sabbia: '#a99a7e', alfa: 0.93, riflesso: 0.8, schiuma: 0.5, caust: 2.4 });
+        acquaV = new T.Mesh(new T.PlaneGeometry(2 * VX, 2 * VZ), mat); acquaV.rotation.x = -PI / 2; acquaV.position.y = 0.4; g.add(acquaV);
+        B.Acqua.collega(acquaV, { centro: new T.Vector3(px, 1.2, pz), anim });
+        const cc = B.Acqua.cerchi(mat); let tc = 0;
+        anim.push((t, dt) => { cc.passa(dt || 0.016); tc -= dt || 0.016; if (tc <= 0) { tc = 1.4; cc.tocca(Math.sin(t * 0.7) * 1.4, -0.2, 0.7); } });
+      }
+      // la barchetta che dondola e due boe
+      if (B.Barca && B.Barca.modello) {
+        const bm = B.Barca.modello('#2fb59a'); bm.root.scale.setScalar(0.42); bm.root.position.set(-0.6, 0.38, 0); bm.root.rotation.y = PI / 2 - 0.25; g.add(bm.root);
+        anim.push(t => { bm.root.position.y = 0.38 + Math.sin(t * 1.6) * 0.03; bm.corpo.rotation.z = Math.sin(t * 1.3) * 0.06; bm.corpo.rotation.x = Math.sin(t * 1.1) * 0.03; });
+      }
+      [[1.4, -0.6, '#e0453a'], [1.9, 0.7, '#ffd36a']].forEach(([x, z, c], i) => {
+        const b = new T.Group(); b.position.set(x, 0.42, z); g.add(b); cil(b, 0.14, 0.18, 0.36, c, 0, 0.1, 0, 10); cil(b, 0.16, 0.16, 0.09, '#f4efe6', 0, 0.12, 0, 10); b.add(mesh(new T.SphereGeometry(0.06, 8, 6), B.Mluce('#ffd36a', 0.8), { y: 0.32 }));
+        anim.push(t => { b.rotation.z = Math.sin(t * 1.8 + i * 2) * 0.12; b.position.y = 0.42 + Math.sin(t * 2.1 + i) * 0.025; });
+      });
+      // pontile davanti alla vasca (si sale da qui)
+      scatola(g, 1.6, 0.12, 1.0, legno, 0, 0.5, VZ + 0.75, 0.02); [-0.65, 0.65].forEach(x => scatola(g, 0.14, 0.5, 0.14, legnoS, x, 0.25, VZ + 1.15, 0.01));
+      // insegna sul cavalletto
+      const [cv, cx] = B.tela(512, 128); cx.fillStyle = '#0e2a3a'; B.rr(cx, 4, 4, 504, 120, 18); cx.fill(); cx.lineWidth = 7; cx.strokeStyle = '#5ad6c4'; cx.stroke();
+      cx.font = '900 54px Arial Black, Impact, sans-serif'; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.lineWidth = 9; cx.strokeStyle = '#0c4a66'; cx.strokeText('CORSA IN BARCA', 256, 66); cx.fillStyle = '#ffd36a'; cx.fillText('CORSA IN BARCA', 256, 66);
+      [-1, 1].forEach(s => scatola(g, 0.14, 2.6, 0.14, legnoS, s * 2.0, 1.3, -VZ - 0.5, 0.01));
+      const ins = new T.Mesh(new T.PlaneGeometry(4.2, 1.05), new T.MeshBasicMaterial({ map: B.tex(cv) })); ins.position.set(0, 2.35, -VZ - 0.4); g.add(ins);
+      ostBox(px, pz, 2 * VX + 0.8, 2 * VZ + 0.8);
+      const pr = new T.Mesh(new T.BoxGeometry(2 * VX, 1.4, 2 * VZ), new T.MeshBasicMaterial()); pr.position.set(px, 0.7, pz); pr.visible = false; scena.add(pr);
+      toccabili.push({ obj: pr, tipo: 'azione', testo: 'Corsa in barca: gara sul lago contro 3 barche (schiva le boe, prendi le monete, salta le onde)' });
+      porte.push({ id: 'gioco-barca', nome: 'Corsa in barca', testo: 'Gioca alla Corsa in barca', gioco: 'barca', x: px, z: pz + VZ + 1.3, r: 1.8 });
     })();
 
     /* la Cripta del Re non e' piu' qui: si entra dal portale in piazza (js/portale-cripta.js) */

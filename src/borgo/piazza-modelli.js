@@ -167,29 +167,6 @@
     normal.wrapS = normal.wrapT = T.ClampToEdgeWrapping;
     return { map, normal };
   }
-  // acqua: increspature che scorrono
-  function texAcqua() {
-    const S = 256, [cv, x] = B.tela(S, S);
-    x.fillStyle = '#3f93b0'; x.fillRect(0, 0, S, S);
-    for (let i = 0; i < 70; i++) {
-      const px = rnd(0, S), py = rnd(0, S), w = rnd(14, 46);
-      for (let ox = -1; ox <= 1; ox++) for (let oy = -1; oy <= 1; oy++) {
-        x.strokeStyle = 'rgba(220,250,255,' + rnd(0.25, 0.6).toFixed(2) + ')'; x.lineWidth = rnd(1.5, 3.5);
-        x.beginPath(); x.ellipse(px + ox * S, py + oy * S, w, w * 0.32, 0, PI * 1.1, PI * 1.9); x.stroke();
-      }
-    }
-    return B.tex(cv, true);
-  }
-  function texCascata() {
-    const [cv, x] = B.tela(64, 256);
-    x.clearRect(0, 0, 64, 256);
-    for (let i = 0; i < 26; i++) {
-      const px = rnd(0, 64), l = rnd(40, 140), py = rnd(0, 256), a = rnd(0.35, 0.85);
-      for (let oy = -1; oy <= 1; oy++) { const g = x.createLinearGradient(0, py + oy * 256, 0, py + l + oy * 256); g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.5, 'rgba(235,252,255,' + a + ')'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(px, py + oy * 256, rnd(2, 5), l); }
-    }
-    const t = B.tex(cv, true); return t;
-  }
-
   /* ---------------------------------------------------------------
      SUOLO: lastra della piazza con pietre in rilievo e macchie di colore (niente ripetizione evidente)
      --------------------------------------------------------------- */
@@ -241,26 +218,26 @@
       const s = new T.Group(); s.rotation.y = PI / 8; f.add(s);
       s.add(mesh(new T.BoxGeometry(0.22, 0.8, 0.22), pietraChiara, { y: 0.48, z: 2.66 / Math.cos(PI / 8) * Math.cos(PI / 8) + 0.02, lb: 0.014 }));
     }
-    // acqua della vasca grande
-    const tA = texAcqua(); tA.repeat.set(2.2, 2.2);
-    const matAcqua = new T.MeshToonMaterial({ color: new T.Color('#93cfdc'), map: tA, emissive: new T.Color('#1f6f8f'), emissiveIntensity: 0.36, gradientMap: gm(), transparent: true, opacity: 0.92 });
+    // acqua della vasca grande (B3.Acqua: onde, riflessi, schiuma dove cade il velo)
+    const A = B.Acqua;
+    const matAcqua = A.materiale({ forma: { lati: 8, apotema: 2.3 * Math.cos(PI / 8), rot: PI / 8 }, scala: 0.36, forza: 0.38, impatto: 1.62, basso: '#2fb0b8', profondo: '#0f6a8c', sabbia: '#8f8a7e', alfa: 0.93, riflesso: 0.65, schiuma: 0.25, caust: 1.8 });
     const acqua = new T.Mesh(new T.CircleGeometry(2.3, 8, FASE + PI / 8 - PI / 8), matAcqua); acqua.rotation.x = -PI / 2; acqua.rotation.z = FASE; acqua.position.y = 0.74; g.add(acqua);
     // colonna centrale (balaustro) e vasca di mezzo
     g.add(tornio([[0.0, 0.34], [0.78, 0.34], [0.8, 0.46], [0.6, 0.56], [0.42, 0.7], [0.36, 0.95], [0.46, 1.15], [0.34, 1.32], [0.28, 1.55], [0.4, 1.66], [0.0, 1.66]], 16, pietra, { l: 0.025 }));
     g.add(tornio([[0.0, 1.62], [0.42, 1.62], [0.9, 1.72], [1.22, 1.88], [1.36, 2.04], [1.32, 2.1], [1.18, 2.06], [0.0, 2.0]], 16, pietraChiara, { l: 0.025 }));
-    const tA2 = texAcqua(); tA2.repeat.set(1.2, 1.2);
-    const matAcqua2 = matAcqua.clone(); matAcqua2.map = tA2;
-    const acq2 = new T.Mesh(new T.CircleGeometry(1.2, 20), matAcqua2); acq2.rotation.x = -PI / 2; acq2.position.y = 2.03; g.add(acq2);
+    const matAcqua2 = A.materiale({ forma: [1.2, 1.2], scala: 0.5, forza: 0.35, impatto: 0.62, basso: '#36b4bc', profondo: '#137290', sabbia: '#9a9486', alfa: 0.9, riflesso: 0.65, schiuma: 0.2, caust: 2.6 });
+    const acq2 = new T.Mesh(new T.CircleGeometry(1.2, 32), matAcqua2); acq2.rotation.x = -PI / 2; acq2.position.y = 2.03; g.add(acq2);
     // colonnina e vasca piccola
     g.add(tornio([[0.0, 2.0], [0.26, 2.0], [0.2, 2.2], [0.14, 2.45], [0.22, 2.62], [0.16, 2.75], [0.0, 2.75]], 12, pietra, { l: 0.02 }));
     g.add(tornio([[0.0, 2.72], [0.22, 2.72], [0.5, 2.8], [0.64, 2.92], [0.6, 2.97], [0.0, 2.92]], 14, pietraChiara, { l: 0.02 }));
-    const acq3 = new T.Mesh(new T.CircleGeometry(0.56, 14), matAcqua2); acq3.rotation.x = -PI / 2; acq3.position.y = 2.94; g.add(acq3);
+    const matAcqua3 = A.materiale({ forma: [0.56, 0.56], scala: 0.7, forza: 0.45, impatto: 0.0, basso: '#36b4bc', profondo: '#137290', sabbia: '#9a9486', alfa: 0.9, riflesso: 0.65, schiuma: 0.3, caust: 3 });
+    const acq3 = new T.Mesh(new T.CircleGeometry(0.56, 24), matAcqua3); acq3.rotation.x = -PI / 2; acq3.position.y = 2.94; g.add(acq3);
     // veli d'acqua che scendono dalle vasche
-    const tC = texCascata(), matC = new T.MeshBasicMaterial({ map: tC, transparent: true, opacity: 0.75, depthWrite: false, side: T.DoubleSide, color: 0xe8fbff });
-    const vel1 = new T.Mesh(new T.CylinderGeometry(1.36, 1.62, 1.3, 24, 1, true), matC); vel1.position.y = 1.39; g.add(vel1);
-    const tC2 = tC.clone(); tC2.needsUpdate = true; const matC2 = matC.clone(); matC2.map = tC2;
-    const vel2 = new T.Mesh(new T.CylinderGeometry(0.62, 0.86, 0.9, 16, 1, true), matC2); vel2.position.y = 2.5; g.add(vel2);
-    tC.repeat.set(6, 1); tC2.repeat.set(3, 1);
+    // il velo si allarga un po' mentre cade (profilo curvo, non un cono dritto)
+    const veloGeo = (r0, r1, h, seg) => { const pts = []; for (let i = 0; i <= 8; i++) { const u = i / 8; pts.push(new T.Vector2(r0 + (r1 - r0) * Math.sqrt(u), h / 2 - u * h)); } return new T.LatheGeometry(pts.reverse(), seg); };
+    const matC = A.materialeVelo(7, 1.1), matC2 = A.materialeVelo(4, 1.25);
+    const vel1 = new T.Mesh(veloGeo(1.36, 1.62, 1.3, 48), matC); vel1.position.y = 1.39; g.add(vel1);
+    const vel2 = new T.Mesh(veloGeo(0.62, 0.86, 0.9, 32), matC2); vel2.position.y = 2.5; g.add(vel2);
     // zampilli: gocce che salgono dalla statua e ricadono nella vasca di mezzo
     const NZ = 70, zp = new Float32Array(NZ * 3), zv = [];
     for (let i = 0; i < NZ; i++) zv.push({ t: rnd(0, 1.2), a: rnd(0, PI * 2), v: rnd(0.55, 0.9) });
@@ -274,9 +251,6 @@
     const spruzzi = new T.Points(sg, new T.PointsMaterial({ size: 0.13, map: B.texAlone('rgba(240,252,255,1)'), transparent: true, depthWrite: false, color: 0xe8fbff, opacity: 0.8 }));
     spruzzi.frustumCulled = false; g.add(spruzzi);
     anim.push((t, dt) => {
-      tA.offset.set(t * 0.03, t * 0.02); tA2.offset.set(-t * 0.04, t * 0.03);
-      tC.offset.y = t * 0.9; tC2.offset.y = t * 1.1;
-      matAcqua.emissiveIntensity = 0.42 + Math.sin(t * 1.6) * 0.08;
       dt = dt || 0.016;
       for (let i = 0; i < NZ; i++) {
         const z = zv[i]; z.t += dt; if (z.t > 1.25) { z.t = 0; z.a = rnd(0, PI * 2); z.v = rnd(0.55, 0.9); }
@@ -314,6 +288,9 @@
     [-1, 1].forEach(s => { const w = mesh(geoAla, marmo, { y: 0.92, z: -0.1, l: 0.012 }); w.scale.set(s, 1, 1); w.rotation.y = s * 0.5; st.add(w); });
     // gruppo vivo: ottimizza.js non deve unire acqua, veli e gocce (si muovono)
     [acqua, acq2, acq3, vel1, vel2, gocce, spruzzi, aloneS].forEach(o => { o.userData.vivo = true; });
+    // riflessi: una foto a 360 gradi presa sopra la vasca grande (acqua e veli nascosti mentre si scatta)
+    g.updateMatrixWorld(true);
+    A.collega([acqua, acq2, acq3], { centro: new T.Vector3(g.position.x + 1.9, 1.1, g.position.z), nascondi: [vel1, vel2, gocce, spruzzi], extra: [matC, matC2], anim });
   }
 
   /* ---------------------------------------------------------------

@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="utf-8">
-  <meta name="versione" content="27975c1beea3">
+  <meta name="versione" content="63b151052148">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
@@ -5912,6 +5912,325 @@ window.CONFIG = {
 </script>
 <script>
 /* =====================================================================
+   BORGO LUME 3D - ACQUA VERA (B3.Acqua)
+   Un solo materiale per tutta l'acqua ferma del borgo (laghetto e vasche della fontana):
+   - onde fatte da due mappe di normali che scorrono in direzioni diverse + increspature a cerchio
+   - riflesso: il laghetto si specchia davvero (seconda camera sotto l'acqua, poca risoluzione,
+     un fotogramma si' e uno no); la fontana usa una "foto a 360 gradi" del posto, rifatta solo
+     quando cambia l'ora del giorno (non costa niente mentre si gioca)
+   - Fresnel: guardando di taglio l'acqua specchia, guardando dall'alto si vede il fondo
+   - colore che passa da basso (chiaro, si vede la sabbia con le caustiche) a profondo
+   - scintille del sole (o della luna) sulle onde, schiuma lungo la riva
+   Velo d'acqua che cade (fontana): strisce che scendono, riflessi e schiuma dove tocca la vasca.
+   Grafica "leggera": niente specchio vero, solo la foto a 360 gradi.
+   ===================================================================== */
+(function () {
+  'use strict';
+  const B = window.B3, T = B.T;
+
+  /* ---------- mappa di normali delle onde (si ripete senza giunture) ---------- */
+  let mappaOnde = null;
+  function normaliOnde() {
+    if (mappaOnde) return mappaOnde;
+    const S = 256, h = new Float32Array(S * S);
+    // somma di onde con frequenze intere (cosi' il bordo combacia) in direzioni sparse + un po' di rumore liscio
+    let seme = 7; const caso = () => { seme = (seme * 16807) % 2147483647; return seme / 2147483647; };
+    const onde = [];
+    for (let i = 0; i < 26; i++) {
+      const kx = Math.round((caso() - 0.5) * 2 * (2 + i * 0.55)), ky = Math.round((caso() - 0.5) * 2 * (2 + i * 0.55));
+      if (!kx && !ky) continue;
+      onde.push([kx, ky, 1 / Math.pow(Math.hypot(kx, ky), 1.15), caso() * Math.PI * 2]);
+    }
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+      let v = 0; const u = x / S * Math.PI * 2, w = y / S * Math.PI * 2;
+      for (const o of onde) { const s = Math.sin(o[0] * u + o[1] * w + o[3]); v += o[2] * (1 - Math.abs(s)) * (1 - Math.abs(s)); }   // creste un po' a punta
+      h[y * S + x] = v;
+    }
+    const dati = new Uint8Array(S * S * 4), F = 3.2;
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+      const hx = h[y * S + ((x + 1) % S)] - h[y * S + ((x - 1 + S) % S)], hy = h[((y + 1) % S) * S + x] - h[((y - 1 + S) % S) * S + x];
+      let nx = -hx * F, ny = -hy * F, nz = 1; const l = Math.hypot(nx, ny, nz); nx /= l; ny /= l; nz /= l;
+      const i = (y * S + x) * 4; dati[i] = (nx * 0.5 + 0.5) * 255; dati[i + 1] = (ny * 0.5 + 0.5) * 255; dati[i + 2] = (nz * 0.5 + 0.5) * 255; dati[i + 3] = 255;
+    }
+    mappaOnde = new T.DataTexture(dati, S, S, T.RGBAFormat);
+    mappaOnde.wrapS = mappaOnde.wrapT = T.RepeatWrapping;
+    mappaOnde.magFilter = T.LinearFilter; mappaOnde.minFilter = T.LinearMipmapLinearFilter; mappaOnde.generateMipmaps = true;
+    mappaOnde.needsUpdate = true;
+    return mappaOnde;
+  }
+
+  /* ---------- luce del momento (la cambia l'atmosfera) ---------- */
+  const luce = {
+    sole: new T.Vector3(-7.5, 15, 10.4).normalize(), soleCol: new T.Color(0xffe8be), amb: new T.Color(0xffffff),
+    notte: 0, versione: 0
+  };
+  const materiali = [];
+  function atmosfera(nome) {
+    const a = B.CFG.atmosfere[nome]; if (!a) return;
+    const d = a.soleDir || [-10, 15, -5]; luce.sole.set(d[0], d[1], d[2]).normalize();
+    luce.soleCol.setHex(a.sole).multiplyScalar(a.soleInt * 1.25);
+    luce.amb.setHex(a.hemiCielo).multiplyScalar(a.hemi * 1.25).add(new T.Color(a.sole).multiplyScalar(a.soleInt * 0.55));
+    luce.notte = nome === 'notte' ? 1 : 0;
+    luce.versione++;
+    materiali.forEach(m => { m.uniforms.uSole.value.copy(luce.sole); m.uniforms.uSoleCol.value.copy(luce.soleCol); m.uniforms.uAmb.value.copy(luce.amb); m.uniforms.uNotte.value = luce.notte; });
+  }
+
+  const graficaLeggera = () => { const G = window.Gioco; return !!(G && G.stato && G.stato.grafica === 'leggera'); };
+
+  /* ---------- shader dell'acqua ferma ---------- */
+  const VERT = `
+    uniform mat4 uMatRifl; uniform vec2 uCentro;
+    varying vec3 vMondo; varying vec2 vLoc; varying vec4 vRifl; varying float vDist;
+    void main() {
+      vec4 m = modelMatrix * vec4(position, 1.0); vMondo = m.xyz;
+      vLoc = m.xz - uCentro;          // coordinate in metri rispetto al centro della vasca
+      vRifl = uMatRifl * vec4(position, 1.0);
+      vec4 mv = viewMatrix * m; vDist = -mv.z;
+      gl_Position = projectionMatrix * mv;
+    }`;
+  const FRAG = `
+    uniform float uRiflK, uT, uScala, uForza, uUsaRifl, uNotte, uAlfa, uSchiuma, uImpatto, uLati, uRot, uCaust;
+    uniform vec2 uForma;            // forma: semiassi dell'ellisse (lati = 0) o apotema del poligono (lati > 0)
+    uniform vec3 uSole, uSoleCol, uAmb, uBasso, uProfondo, uSabbia;
+    uniform sampler2D uOnde, uRifl; uniform samplerCube uEnv;
+    uniform vec4 uCerchi[6];        // increspature: x, z (locali), eta' (s), forza
+    varying vec3 vMondo; varying vec2 vLoc; varying vec4 vRifl; varying float vDist;
+
+    // 0 al centro, 1 sul bordo
+    float bordo(vec2 p) {
+      if (uLati < 0.5) return length(p / uForma);
+      float a = atan(p.y, p.x) - uRot, s = 6.2831853 / uLati;
+      a = mod(a + s * 0.5, s) - s * 0.5;
+      return length(p) * cos(a) / uForma.x;
+    }
+    void main() {
+      vec2 p = vMondo.xz;
+      // onde: due strati che scorrono in direzioni diverse, il secondo piu' fine
+      vec2 uv1 = p * uScala + vec2(uT * 0.021, uT * 0.013);
+      vec2 uv2 = p * uScala * 2.37 + vec2(-uT * 0.017, uT * 0.029);
+      vec2 uv3 = p * uScala * 0.43 + vec2(uT * 0.006, -uT * 0.009);
+      vec3 n1 = texture2D(uOnde, uv1).xyz * 2.0 - 1.0, n2 = texture2D(uOnde, uv2).xyz * 2.0 - 1.0, n3 = texture2D(uOnde, uv3).xyz * 2.0 - 1.0;
+      vec2 pend = (n1.xy * 0.5 + n2.xy * 0.22 + n3.xy * 0.6) * uForza;
+      // cerchi nell'acqua (gocce, galleggiante, pesci)
+      float spuma = 0.0;
+      for (int i = 0; i < 6; i++) {
+        vec4 c = uCerchi[i]; if (c.w <= 0.0) continue;
+        vec2 d = vLoc - c.xy; float r = length(d), fronte = c.z * 1.35;
+        float x = r - fronte, inv = exp(-x * x * 9.0) * exp(-c.z * 1.4) * c.w;
+        pend += normalize(d + 1e-4) * sin(x * 22.0) * inv * 0.55;
+        spuma += inv * 0.25 * smoothstep(0.08, 0.0, abs(x));
+      }
+      // velo della fontana che cade nella vasca: onde che partono dall'anello d'impatto
+      float e = bordo(vLoc);
+      if (uImpatto > 0.0) {
+        float r = length(vLoc), x = r - uImpatto;
+        float k = exp(-abs(x) * 2.2);
+        pend += normalize(vLoc + 1e-4) * sin(x * 16.0 - uT * 9.0) * k * 0.35;
+        spuma += smoothstep(0.32, 0.0, abs(x)) * (0.55 + 0.45 * n2.x);
+      }
+      vec3 N = normalize(vec3(pend.x, 1.0, pend.y));
+      vec3 V = normalize(cameraPosition - vMondo);
+      float nv = max(dot(N, V), 0.0);
+      float fres = 0.02 + 0.98 * pow(1.0 - nv, 5.0);
+      fres = clamp(fres * 1.1 + 0.16, 0.0, 0.94);    // un po' piu' specchio del vero: sul telefono si legge meglio
+
+      // riflesso: specchio vero (laghetto) o foto a 360 gradi (fontana)
+      vec3 R = reflect(-V, N);
+      vec3 rifl = textureCube(uEnv, vec3(R.x, max(R.y, 0.02), R.z)).rgb;
+      if (uUsaRifl > 0.5) {
+        vec4 q = vRifl; q.xy += pend * 0.045 * q.w;
+        rifl = texture2DProj(uRifl, q).rgb;
+      }
+
+      // corpo dell'acqua: basso e chiaro sul bordo (si vede la sabbia), profondo al centro
+      float prof = smoothstep(1.0, 0.25, e);
+      vec3 fondo = uSabbia * (1.0 - prof * 0.5);
+      // caustiche sul fondo dove l'acqua e' bassa
+      vec2 cp = p * uCaust + n3.xy * 0.9;
+      float ca = abs(sin(cp.x * 2.1 + sin(cp.y * 1.3 + uT * 0.6) * 1.7 + uT * 0.5) * sin(cp.y * 2.3 + sin(cp.x * 1.1 - uT * 0.5) * 1.7 - uT * 0.4));
+      ca = pow(1.0 - ca, 9.0) * (1.0 - prof) * (1.0 - uNotte * 0.8) * 0.45;
+      vec3 corpo = mix(mix(fondo, uBasso, 0.55 + prof * 0.2), uProfondo, prof * 0.9) + ca * vec3(0.6, 0.7, 0.6);
+      corpo *= uAmb;
+      // luce che passa sotto le creste (verde-azzurro)
+      corpo += uBasso * uAmb * max(0.0, n3.x + n1.y * 0.5) * 0.15;
+
+      vec3 col = mix(corpo, rifl, fres * uRiflK);
+      // sole o luna sull'acqua: un riflesso stretto e le scintille sulle creste
+      vec3 H = normalize(uSole + V);
+      float nh = max(dot(N, H), 0.0);
+      float spec = pow(nh, 260.0) * 2.4 + pow(nh, 1800.0) * 9.0 + pow(nh, 40.0) * 0.08;
+      float scint = step(0.9965, nh) * (0.5 + 0.5 * sin(uT * 7.0 + p.x * 40.0 + p.y * 33.0));
+      col += uSoleCol * (spec + scint * 3.0) * (1.0 - uNotte * 0.35);
+      // schiuma lungo la riva e dove cade l'acqua
+      float riva = smoothstep(0.86, 1.0, e) * (0.55 + 0.45 * sin(e * 60.0 - uT * 1.6 + n1.y * 3.0));
+      float sch = clamp(riva * uSchiuma + spuma, 0.0, 1.0) * smoothstep(-0.25, 0.4, n1.x + n2.x + 0.2);
+      col = mix(col, uAmb * vec3(0.95, 0.98, 1.0), sch * 0.75);
+
+      float a = mix(uAlfa * 0.62, uAlfa, prof);
+      a = clamp(max(a, fres * 1.1) + sch * 0.4 + spec * 0.2, 0.0, 1.0);
+      a *= smoothstep(1.03, 0.97, e);   // bordo morbido sulla riva
+      gl_FragColor = vec4(col, a);
+    }`;
+
+  /* materiale dell'acqua ferma. o: { forma: [rx, rz] o { lati, apotema, rot }, scala, forza, basso, profondo, sabbia, alfa, schiuma, impatto, caust } */
+  function materiale(o) {
+    o = o || {};
+    const poli = o.forma && o.forma.lati;
+    const m = new T.ShaderMaterial({
+      uniforms: {
+        uCentro: { value: new T.Vector2() }, uRiflK: { value: o.riflesso || 1 }, uT: { value: 0 }, uScala: { value: o.scala || 0.22 }, uForza: { value: o.forza || 0.55 },
+        uUsaRifl: { value: 0 }, uNotte: { value: luce.notte }, uAlfa: { value: o.alfa || 0.94 }, uSchiuma: { value: o.schiuma === undefined ? 0.6 : o.schiuma },
+        uImpatto: { value: o.impatto || 0 }, uCaust: { value: o.caust || 1.6 },
+        uLati: { value: poli ? o.forma.lati : 0 }, uRot: { value: poli ? (o.forma.rot || 0) : 0 },
+        uForma: { value: poli ? new T.Vector2(o.forma.apotema, o.forma.apotema) : new T.Vector2(o.forma ? o.forma[0] : 1, o.forma ? o.forma[1] : 1) },
+        uSole: { value: luce.sole.clone() }, uSoleCol: { value: luce.soleCol.clone() }, uAmb: { value: luce.amb.clone() },
+        uBasso: { value: new T.Color(o.basso || '#3f9e9c') }, uProfondo: { value: new T.Color(o.profondo || '#0e4258') }, uSabbia: { value: new T.Color(o.sabbia || '#c8b48a') },
+        uOnde: { value: normaliOnde() }, uRifl: { value: null }, uEnv: { value: null }, uMatRifl: { value: new T.Matrix4() },
+        uCerchi: { value: [0, 1, 2, 3, 4, 5].map(() => new T.Vector4(0, 0, 0, 0)) }
+      },
+      vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false
+    });
+    materiali.push(m);
+    return m;
+  }
+
+  /* ---------- foto a 360 gradi del posto (riflesso economico) ---------- */
+  function fotoAmbiente(pos, dim) {
+    const rt = new T.WebGLCubeRenderTarget(dim || 128, { generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter });
+    const cc = new T.CubeCamera(0.3, 900, rt); cc.position.copy(pos);
+    return { rt, cc, versione: -1 };
+  }
+
+  /* ---------- specchio vero sotto l'acqua (adattato da three.js Reflector, licenza MIT) ---------- */
+  function specchio() {
+    const rt = new T.WebGLRenderTarget(256, 256, { samples: 0 });
+    rt.texture.generateMipmaps = false;
+    return { rt, cam: new T.PerspectiveCamera(), n: 0, piano: new T.Plane(), clip: new T.Vector4(), q: new T.Vector4(), pronto: false };
+  }
+  const _p = new T.Vector3(), _c = new T.Vector3(), _n = new T.Vector3(), _v = new T.Vector3(), _look = new T.Vector3(), _t = new T.Vector3(), _rot = new T.Matrix4();
+  let dentro = false;   // niente specchi dentro gli specchi
+  function aggiornaSpecchio(S, acque, mesh, renderer, scene, camera, uniforms) {
+    _p.setFromMatrixPosition(mesh.matrixWorld); _c.setFromMatrixPosition(camera.matrixWorld);
+    _rot.extractRotation(mesh.matrixWorld); _n.set(0, 0, 1).applyMatrix4(_rot);
+    _v.subVectors(_p, _c); if (_v.dot(_n) > 0) return false;
+    _v.reflect(_n).negate().add(_p);
+    _rot.extractRotation(camera.matrixWorld); _look.set(0, 0, -1).applyMatrix4(_rot).add(_c);
+    _t.subVectors(_p, _look).reflect(_n).negate().add(_p);
+    const vc = S.cam;
+    vc.position.copy(_v); vc.up.set(0, 1, 0).applyMatrix4(_rot).reflect(_n); vc.lookAt(_t);
+    vc.far = camera.far; vc.updateMatrixWorld();   // (il cielo e' lo sfondo: arriva comunque) vc.projectionMatrix.copy(camera.projectionMatrix);
+    const M = uniforms.uMatRifl.value;
+    M.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
+    M.multiply(vc.projectionMatrix); M.multiply(vc.matrixWorldInverse); M.multiply(mesh.matrixWorld);
+    S.piano.setFromNormalAndCoplanarPoint(_n, _p); S.piano.applyMatrix4(vc.matrixWorldInverse);
+    const cl = S.clip.set(S.piano.normal.x, S.piano.normal.y, S.piano.normal.z, S.piano.constant), P = vc.projectionMatrix.elements, q = S.q;
+    q.x = (Math.sign(cl.x) + P[8]) / P[0]; q.y = (Math.sign(cl.y) + P[9]) / P[5]; q.z = -1; q.w = (1 + P[10]) / P[14];
+    cl.multiplyScalar(2 / cl.dot(q));
+    P[2] = cl.x; P[6] = cl.y; P[10] = cl.z + 1 - 0.003; P[14] = cl.w;
+    // risoluzione bassa (un terzo dello schermo): il riflesso e' mosso dalle onde, non serve di piu'
+    const tela = renderer.domElement, w = Math.max(64, Math.min(640, Math.round(tela.width * 0.38))), h = Math.max(64, Math.min(640, Math.round(tela.height * 0.38)));
+    if (S.rt.width !== w || S.rt.height !== h) S.rt.setSize(w, h);
+    const vis = acque.map(a => a.visible); acque.forEach(a => { a.visible = false; });
+    const rtPrima = renderer.getRenderTarget(), ombre = renderer.shadowMap.autoUpdate, xr = renderer.xr.enabled;
+    renderer.xr.enabled = false; renderer.shadowMap.autoUpdate = false;
+    dentro = true;
+    try {
+      renderer.setRenderTarget(S.rt); renderer.state.buffers.depth.setMask(true);
+      if (renderer.autoClear === false) renderer.clear();
+      renderer.render(scene, vc);
+    } finally {
+      dentro = false;
+      renderer.xr.enabled = xr; renderer.shadowMap.autoUpdate = ombre; renderer.setRenderTarget(rtPrima);
+      if (camera.viewport !== undefined) renderer.state.viewport(camera.viewport);
+      acque.forEach((a, i) => { a.visible = vis[i]; });
+    }
+    return true;
+  }
+
+  /* collega una o piu' superfici d'acqua a riflessi e tempo.
+     o: { specchio: true (specchio vero, solo per acqua grande e piatta), centro: Vector3 (dove si scatta la foto a 360 gradi),
+          nascondi: [oggetti da nascondere nella foto], anim: lista anim della stanza } */
+  function collega(acque, o) {
+    acque = [].concat(acque);
+    const mats = acque.map(a => a.material);
+    const foto = fotoAmbiente(o.centro, o.dimFoto || 128);
+    const S = o.specchio ? specchio() : null;
+    mats.forEach(m => { m.uniforms.uEnv.value = foto.rt.texture; });
+    if (S) mats.forEach(m => { m.uniforms.uRifl.value = S.rt.texture; });
+    const extra = o.extra || [];   // altri materiali (veli) che usano la stessa foto
+    extra.forEach(m => { if (m.uniforms.uEnv) m.uniforms.uEnv.value = foto.rt.texture; });
+    const prima = acque[0];
+    acque.forEach(a => { a.onBeforeRender = function () { this.material.uniforms.uCentro.value.set(this.matrixWorld.elements[12], this.matrixWorld.elements[14]); }; });
+    const centro = prima.onBeforeRender;
+    prima.onBeforeRender = function (renderer, scene, camera) {
+      centro.call(this);
+      if (dentro || renderer.getRenderTarget() !== null) return;
+      // foto a 360 gradi: alla prima occhiata e quando cambia la luce (6 viste in un colpo solo, poi niente)
+      if (foto.versione !== luce.versione) {
+        foto.versione = luce.versione;
+        const nasc = acque.concat(o.nascondi || []), vis = nasc.map(a => a.visible); nasc.forEach(a => { a.visible = false; });
+        dentro = true;
+        try { foto.cc.update(renderer, scene); } finally { dentro = false; nasc.forEach((a, i) => { a.visible = vis[i]; }); }
+      }
+      if (S) {
+        // specchio vero solo da vicino (da lontano basta la foto a 360 gradi) e mai con la grafica leggera
+        const dx = camera.matrixWorld.elements[12] - this.matrixWorld.elements[12], dz = camera.matrixWorld.elements[14] - this.matrixWorld.elements[14];
+        const usa = !graficaLeggera() && dx * dx + dz * dz < (o.vicino || 48) * (o.vicino || 48);
+        if (usa && (S.n++ % 2 === 0 || !S.pronto)) S.pronto = aggiornaSpecchio(S, acque, prima, renderer, scene, camera, prima.material.uniforms) || S.pronto;
+        const u = usa && S.pronto ? 1 : 0;
+        mats.forEach(m => { m.uniforms.uUsaRifl.value = u; });
+      }
+    };
+    acque.forEach(a => { a.userData.vivo = true; a.frustumCulled = true; });
+    if (o.anim) o.anim.push(t => { mats.concat(extra).forEach(m => { m.uniforms.uT.value = t; }); });
+    return { foto, specchio: S };
+  }
+
+  /* ---------- velo d'acqua che cade (cilindro aperto) ---------- */
+  const VERT_VELO = `
+    varying vec2 vUv; varying vec3 vMondo; varying vec3 vNor;
+    void main() { vUv = uv; vec4 m = modelMatrix * vec4(position, 1.0); vMondo = m.xyz; vNor = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * viewMatrix * m; }`;
+  const FRAG_VELO = `
+    uniform float uT, uRip, uVel; uniform vec3 uAmb, uSole, uSoleCol; uniform sampler2D uOnde; uniform samplerCube uEnv;
+    varying vec2 vUv; varying vec3 vMondo; varying vec3 vNor;
+    void main() {
+      // fili d'acqua lunghi e verticali (la mappa delle onde stirata in altezza) che scorrono verso il basso
+      vec2 uv = vec2(vUv.x * uRip, vUv.y * 0.12 + uT * uVel * 0.25);
+      vec3 n = texture2D(uOnde, uv).xyz * 2.0 - 1.0, n2 = texture2D(uOnde, vec2(vUv.x * uRip * 2.7 + 0.37, vUv.y * 0.2 + uT * uVel * 0.32)).xyz * 2.0 - 1.0;
+      float fili = smoothstep(0.35, 0.9, abs(n.x * 1.2 + n2.x * 0.7));
+      vec3 V = normalize(cameraPosition - vMondo), N = normalize(vNor + vec3(n.x, 0.0, n.y) * 0.5);
+      float nv = abs(dot(N, V)), fres = 0.12 + 0.88 * pow(1.0 - nv, 3.0);
+      vec3 env = textureCube(uEnv, reflect(-V, N)).rgb;
+      float giu = 1.0 - vUv.y;                       // 0 in alto, 1 in basso
+      float schiuma = smoothstep(0.8, 1.0, giu) * (0.5 + 0.5 * n2.y);
+      vec3 col = mix(uAmb * vec3(0.72, 0.86, 0.9), env, fres * 0.8) + uSoleCol * pow(max(dot(reflect(-uSole, N), V), 0.0), 30.0) * 0.6;
+      col = mix(col, uAmb * vec3(1.0, 1.0, 1.02), max(fili * 0.45, schiuma * 0.8));
+      float a = (0.07 + fili * 0.38 + fres * 0.3) * smoothstep(0.0, 0.08, vUv.y) + schiuma * 0.3;
+      gl_FragColor = vec4(col, clamp(a, 0.0, 0.8));
+    }`;
+  function materialeVelo(rip, vel) {
+    const m = new T.ShaderMaterial({
+      uniforms: { uT: { value: 0 }, uRip: { value: rip || 3 }, uVel: { value: vel || 0.9 }, uAmb: { value: luce.amb.clone() }, uSole: { value: luce.sole.clone() }, uSoleCol: { value: luce.soleCol.clone() }, uNotte: { value: 0 }, uOnde: { value: normaliOnde() }, uEnv: { value: null } },
+      vertexShader: VERT_VELO, fragmentShader: FRAG_VELO, transparent: true, depthWrite: false, side: T.DoubleSide
+    });
+    materiali.push(m);
+    return m;
+  }
+
+  /* increspature a cerchio (fino a 6 alla volta) per un materiale d'acqua: tocca(x, z in metri dal centro, forza), passa(dt) */
+  function cerchi(mat) {
+    const C = mat.uniforms.uCerchi.value;
+    return {
+      tocca(x, z, f) { let v = C[0]; C.forEach(c => { if (c.w <= 0 || c.z > v.z) v = c; }); v.set(x, z, 0, f || 1); },
+      passa(dt) { C.forEach(c => { if (c.w > 0) { c.z += dt; if (c.z > 3) c.w = 0; } }); }
+    };
+  }
+
+  B.Acqua = { materiale, materialeVelo, collega, cerchi, atmosfera, normaliOnde, luce };
+})();
+</script>
+<script>
+/* =====================================================================
    BORGO LUME 3D - AVATAR CHIBI ANIME (modello 3D costruito da codice)
    Il "look" e' un oggetto di numeri (vedi CONFIG.avatar): pettinatura,
    colori, abito, accessorio. creaAvatar(look) costruisce il modello.
@@ -7290,29 +7609,6 @@ window.CONFIG = {
     normal.wrapS = normal.wrapT = T.ClampToEdgeWrapping;
     return { map, normal };
   }
-  // acqua: increspature che scorrono
-  function texAcqua() {
-    const S = 256, [cv, x] = B.tela(S, S);
-    x.fillStyle = '#3f93b0'; x.fillRect(0, 0, S, S);
-    for (let i = 0; i < 70; i++) {
-      const px = rnd(0, S), py = rnd(0, S), w = rnd(14, 46);
-      for (let ox = -1; ox <= 1; ox++) for (let oy = -1; oy <= 1; oy++) {
-        x.strokeStyle = 'rgba(220,250,255,' + rnd(0.25, 0.6).toFixed(2) + ')'; x.lineWidth = rnd(1.5, 3.5);
-        x.beginPath(); x.ellipse(px + ox * S, py + oy * S, w, w * 0.32, 0, PI * 1.1, PI * 1.9); x.stroke();
-      }
-    }
-    return B.tex(cv, true);
-  }
-  function texCascata() {
-    const [cv, x] = B.tela(64, 256);
-    x.clearRect(0, 0, 64, 256);
-    for (let i = 0; i < 26; i++) {
-      const px = rnd(0, 64), l = rnd(40, 140), py = rnd(0, 256), a = rnd(0.35, 0.85);
-      for (let oy = -1; oy <= 1; oy++) { const g = x.createLinearGradient(0, py + oy * 256, 0, py + l + oy * 256); g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.5, 'rgba(235,252,255,' + a + ')'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(px, py + oy * 256, rnd(2, 5), l); }
-    }
-    const t = B.tex(cv, true); return t;
-  }
-
   /* ---------------------------------------------------------------
      SUOLO: lastra della piazza con pietre in rilievo e macchie di colore (niente ripetizione evidente)
      --------------------------------------------------------------- */
@@ -7364,26 +7660,26 @@ window.CONFIG = {
       const s = new T.Group(); s.rotation.y = PI / 8; f.add(s);
       s.add(mesh(new T.BoxGeometry(0.22, 0.8, 0.22), pietraChiara, { y: 0.48, z: 2.66 / Math.cos(PI / 8) * Math.cos(PI / 8) + 0.02, lb: 0.014 }));
     }
-    // acqua della vasca grande
-    const tA = texAcqua(); tA.repeat.set(2.2, 2.2);
-    const matAcqua = new T.MeshToonMaterial({ color: new T.Color('#93cfdc'), map: tA, emissive: new T.Color('#1f6f8f'), emissiveIntensity: 0.36, gradientMap: gm(), transparent: true, opacity: 0.92 });
+    // acqua della vasca grande (B3.Acqua: onde, riflessi, schiuma dove cade il velo)
+    const A = B.Acqua;
+    const matAcqua = A.materiale({ forma: { lati: 8, apotema: 2.3 * Math.cos(PI / 8), rot: PI / 8 }, scala: 0.36, forza: 0.38, impatto: 1.62, basso: '#2fb0b8', profondo: '#0f6a8c', sabbia: '#8f8a7e', alfa: 0.93, riflesso: 0.65, schiuma: 0.25, caust: 1.8 });
     const acqua = new T.Mesh(new T.CircleGeometry(2.3, 8, FASE + PI / 8 - PI / 8), matAcqua); acqua.rotation.x = -PI / 2; acqua.rotation.z = FASE; acqua.position.y = 0.74; g.add(acqua);
     // colonna centrale (balaustro) e vasca di mezzo
     g.add(tornio([[0.0, 0.34], [0.78, 0.34], [0.8, 0.46], [0.6, 0.56], [0.42, 0.7], [0.36, 0.95], [0.46, 1.15], [0.34, 1.32], [0.28, 1.55], [0.4, 1.66], [0.0, 1.66]], 16, pietra, { l: 0.025 }));
     g.add(tornio([[0.0, 1.62], [0.42, 1.62], [0.9, 1.72], [1.22, 1.88], [1.36, 2.04], [1.32, 2.1], [1.18, 2.06], [0.0, 2.0]], 16, pietraChiara, { l: 0.025 }));
-    const tA2 = texAcqua(); tA2.repeat.set(1.2, 1.2);
-    const matAcqua2 = matAcqua.clone(); matAcqua2.map = tA2;
-    const acq2 = new T.Mesh(new T.CircleGeometry(1.2, 20), matAcqua2); acq2.rotation.x = -PI / 2; acq2.position.y = 2.03; g.add(acq2);
+    const matAcqua2 = A.materiale({ forma: [1.2, 1.2], scala: 0.5, forza: 0.35, impatto: 0.62, basso: '#36b4bc', profondo: '#137290', sabbia: '#9a9486', alfa: 0.9, riflesso: 0.65, schiuma: 0.2, caust: 2.6 });
+    const acq2 = new T.Mesh(new T.CircleGeometry(1.2, 32), matAcqua2); acq2.rotation.x = -PI / 2; acq2.position.y = 2.03; g.add(acq2);
     // colonnina e vasca piccola
     g.add(tornio([[0.0, 2.0], [0.26, 2.0], [0.2, 2.2], [0.14, 2.45], [0.22, 2.62], [0.16, 2.75], [0.0, 2.75]], 12, pietra, { l: 0.02 }));
     g.add(tornio([[0.0, 2.72], [0.22, 2.72], [0.5, 2.8], [0.64, 2.92], [0.6, 2.97], [0.0, 2.92]], 14, pietraChiara, { l: 0.02 }));
-    const acq3 = new T.Mesh(new T.CircleGeometry(0.56, 14), matAcqua2); acq3.rotation.x = -PI / 2; acq3.position.y = 2.94; g.add(acq3);
+    const matAcqua3 = A.materiale({ forma: [0.56, 0.56], scala: 0.7, forza: 0.45, impatto: 0.0, basso: '#36b4bc', profondo: '#137290', sabbia: '#9a9486', alfa: 0.9, riflesso: 0.65, schiuma: 0.3, caust: 3 });
+    const acq3 = new T.Mesh(new T.CircleGeometry(0.56, 24), matAcqua3); acq3.rotation.x = -PI / 2; acq3.position.y = 2.94; g.add(acq3);
     // veli d'acqua che scendono dalle vasche
-    const tC = texCascata(), matC = new T.MeshBasicMaterial({ map: tC, transparent: true, opacity: 0.75, depthWrite: false, side: T.DoubleSide, color: 0xe8fbff });
-    const vel1 = new T.Mesh(new T.CylinderGeometry(1.36, 1.62, 1.3, 24, 1, true), matC); vel1.position.y = 1.39; g.add(vel1);
-    const tC2 = tC.clone(); tC2.needsUpdate = true; const matC2 = matC.clone(); matC2.map = tC2;
-    const vel2 = new T.Mesh(new T.CylinderGeometry(0.62, 0.86, 0.9, 16, 1, true), matC2); vel2.position.y = 2.5; g.add(vel2);
-    tC.repeat.set(6, 1); tC2.repeat.set(3, 1);
+    // il velo si allarga un po' mentre cade (profilo curvo, non un cono dritto)
+    const veloGeo = (r0, r1, h, seg) => { const pts = []; for (let i = 0; i <= 8; i++) { const u = i / 8; pts.push(new T.Vector2(r0 + (r1 - r0) * Math.sqrt(u), h / 2 - u * h)); } return new T.LatheGeometry(pts.reverse(), seg); };
+    const matC = A.materialeVelo(7, 1.1), matC2 = A.materialeVelo(4, 1.25);
+    const vel1 = new T.Mesh(veloGeo(1.36, 1.62, 1.3, 48), matC); vel1.position.y = 1.39; g.add(vel1);
+    const vel2 = new T.Mesh(veloGeo(0.62, 0.86, 0.9, 32), matC2); vel2.position.y = 2.5; g.add(vel2);
     // zampilli: gocce che salgono dalla statua e ricadono nella vasca di mezzo
     const NZ = 70, zp = new Float32Array(NZ * 3), zv = [];
     for (let i = 0; i < NZ; i++) zv.push({ t: rnd(0, 1.2), a: rnd(0, PI * 2), v: rnd(0.55, 0.9) });
@@ -7397,9 +7693,6 @@ window.CONFIG = {
     const spruzzi = new T.Points(sg, new T.PointsMaterial({ size: 0.13, map: B.texAlone('rgba(240,252,255,1)'), transparent: true, depthWrite: false, color: 0xe8fbff, opacity: 0.8 }));
     spruzzi.frustumCulled = false; g.add(spruzzi);
     anim.push((t, dt) => {
-      tA.offset.set(t * 0.03, t * 0.02); tA2.offset.set(-t * 0.04, t * 0.03);
-      tC.offset.y = t * 0.9; tC2.offset.y = t * 1.1;
-      matAcqua.emissiveIntensity = 0.42 + Math.sin(t * 1.6) * 0.08;
       dt = dt || 0.016;
       for (let i = 0; i < NZ; i++) {
         const z = zv[i]; z.t += dt; if (z.t > 1.25) { z.t = 0; z.a = rnd(0, PI * 2); z.v = rnd(0.55, 0.9); }
@@ -7437,6 +7730,9 @@ window.CONFIG = {
     [-1, 1].forEach(s => { const w = mesh(geoAla, marmo, { y: 0.92, z: -0.1, l: 0.012 }); w.scale.set(s, 1, 1); w.rotation.y = s * 0.5; st.add(w); });
     // gruppo vivo: ottimizza.js non deve unire acqua, veli e gocce (si muovono)
     [acqua, acq2, acq3, vel1, vel2, gocce, spruzzi, aloneS].forEach(o => { o.userData.vivo = true; });
+    // riflessi: una foto a 360 gradi presa sopra la vasca grande (acqua e veli nascosti mentre si scatta)
+    g.updateMatrixWorld(true);
+    A.collega([acqua, acq2, acq3], { centro: new T.Vector3(g.position.x + 1.9, 1.1, g.position.z), nascondi: [vel1, vel2, gocce, spruzzi], extra: [matC, matC2], anim });
   }
 
   /* ---------------------------------------------------------------
@@ -9337,7 +9633,7 @@ window.CONFIG = {
    Mura: torri con il tetto di coppi agli angoli, torri merlate a meta' dei
    lati, merli, edera e la Porta del Borgo a sud (chiusa: fuori c'e' il vuoto).
    Sotto l'isola: rocce sospese con i cristalli che brillano.
-   Intorno: la volta del cosmo (nebulose e stelle disegnate), stelle che
+   Intorno: la volta del cosmo (nebulose, Via Lattea e stelle calcolate pixel per pixel), stelle che
    brillano, pianeti che ruotano (uno con gli anelli, una luna), la cometa con
    la coda, asteroidi che girano attorno all'isola e stelle cadenti.
    Lo chiama piazza.js (B3.costruisciMuraCosmo); la minimappa disegna le mura
@@ -9656,56 +9952,129 @@ window.CONFIG = {
     /* =================================================================
        IL COSMO
        ================================================================= */
-    /* ---------- la volta: nebulose, Via Lattea e stelle disegnate su una grande sfera ---------- */
+    /* ---------- la volta: lo spazio profondo calcolato pixel per pixel (niente disegno da ingrandire: resta nitido a ogni zoom) ----------
+       Una sola sfera, un solo materiale. Per ogni pixel si parte dalla direzione in cui si guarda (dal centro della sfera):
+       - nebulose e Via Lattea: rumore morbido a piu' ottave, con le strisce di polvere scura;
+       - stelle: il cielo e' diviso in caselle (a fasce di latitudine, tutte grandi uguali) e ogni casella ha la sua stella,
+         tonda e larga pochi pixel dello schermo comunque si guardi (camera del gioco, telescopio, zoom);
+         sette strati di caselle sempre piu' fitte: zoomando col telescopio compaiono stelle nuove invece di quadretti;
+       - una grana finissima toglie le bande di colore nelle sfumature scure;
+       - si disegna in fondo a tutto e per ultima: costa solo nei pixel dove il cielo si vede.
+       B.Cosmo.volta = la sfera (per le prove e per chi vuole regolarla). */
     (function volta() {
       // numeri casuali suoi: cambiare il disegno del cielo non sposta il resto del cosmo
       let sv = 60221; const rv = (a, b) => { sv = (sv * 16807) % 2147483647; return a + (sv / 2147483647) * (b - a); };
-      const W = 2048, H = 1024, [cv, x] = B.tela(W, H);
-      const g = x.createLinearGradient(0, 0, 0, H);
-      g.addColorStop(0, '#100b2c'); g.addColorStop(0.4, '#1b1240'); g.addColorStop(0.7, '#130d34'); g.addColorStop(1, '#060417');
-      x.fillStyle = g; x.fillRect(0, 0, W, H);
-      // vicino ai poli la sfera stringe il disegno: li' le forme si disegnano piu' larghe, cosi' restano tonde
-      const largo = py => 1 / Math.max(0.3, Math.sin(PI * Math.min(0.98, Math.max(0.02, py / H))));
-      // una macchia morbida; se tocca il bordo destro o sinistro si ripete dall'altra parte (niente riga di giunzione nel cielo)
-      const macchia = (px, py, rx, ry, rot, c0, c1) => {
-        [0, -W, W].forEach(dx => {
-          if (px + dx + rx * 1.1 < 0 || px + dx - rx * 1.1 > W) return;
-          const rg = x.createRadialGradient(0, 0, 0, 0, 0, 1); rg.addColorStop(0, c0); rg.addColorStop(1, c1);
-          x.save(); x.translate(px + dx, py); x.rotate(rot); x.scale(rx, ry); x.fillStyle = rg; x.beginPath(); x.arc(0, 0, 1, 0, 7); x.fill(); x.restore();
-        });
-      };
-      // nebulose: macchie morbide colorate
-      const neb = [['rgba(170,90,220,', 0.4], ['rgba(80,170,230,', 0.32], ['rgba(240,110,170,', 0.3], ['rgba(110,90,240,', 0.36], ['rgba(60,200,190,', 0.24]];
-      for (let i = 0; i < 52; i++) {
-        const n = neb[i % neb.length], py = rv(H * 0.08, H * 0.92), r = rv(80, 290);
-        macchia(rv(0, W), py, r * rv(1.2, 2.2) * largo(py), r, rv(-0.4, 0.4), n[0] + n[1] + ')', n[0] + '0)');
+      // il rumore: 256x256 numeri a caso. Nel verde c'e' il rosso spostato di (37,17), nell'alfa il blu spostato:
+      // cosi' una sola lettura da' due "fette" vicine e il rumore in 3D costa pochissimo
+      const N = 256, ca = new Uint8Array(N * N), cb = new Uint8Array(N * N), dati = new Uint8Array(N * N * 4);
+      for (let i = 0; i < N * N; i++) { ca[i] = Math.floor(rv(0, 256)); cb[i] = Math.floor(rv(0, 256)); }
+      for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+        const i = y * N + x, j = ((y + 17) & 255) * N + ((x + 37) & 255);
+        dati[i * 4] = ca[i]; dati[i * 4 + 1] = ca[j]; dati[i * 4 + 2] = cb[i]; dati[i * 4 + 3] = cb[j];
       }
-      // la Via Lattea: una fascia chiara che attraversa tutto il cielo, con le sue strisce di polvere scura
-      const viaY = u => H * (0.5 + 0.27 * Math.sin(u * PI * 2 + 0.9));
-      for (let i = 0; i < 150; i++) { const u = rv(0, 1), py = viaY(u) + rv(-34, 34), r = rv(30, 95); macchia(u * W, py, r * 1.9 * largo(py), r, rv(-0.5, 0.5), 'rgba(200,205,255,' + rv(0.05, 0.11).toFixed(3) + ')', 'rgba(170,180,255,0)'); }
-      for (let i = 0; i < 46; i++) { const u = rv(0, 1), py = viaY(u) + rv(-13, 13), r = rv(10, 30); macchia(u * W, py, r * 3.2 * largo(py), r, rv(-0.3, 0.3), 'rgba(8,5,26,' + rv(0.3, 0.55).toFixed(2) + ')', 'rgba(8,5,26,0)'); }
-      // stelle: bianche, azzurre, dorate, qualcuna arancio. Quelle piu' grosse sono tonde con un piccolo alone
-      const COL = ['255,255,255', '255,255,255', '255,255,255', '214,228,255', '190,212,255', '200,220,255', '255,244,214', '255,226,170', '255,200,160'];
-      const stella = (px, py, s, a) => {
-        const c = COL[Math.floor(rv(0, COL.length))], lw = largo(py);
-        if (s < 1.5) { x.fillStyle = 'rgba(' + c + ',' + a.toFixed(2) + ')'; x.fillRect(px, py, s * lw, s); return; }
-        x.fillStyle = 'rgba(' + c + ',' + (a * 0.22).toFixed(2) + ')'; x.beginPath(); x.ellipse(px, py, s * 1.7 * lw, s * 1.7, 0, 0, 7); x.fill();
-        x.fillStyle = 'rgba(' + c + ',' + a.toFixed(2) + ')'; x.beginPath(); x.ellipse(px, py, s * 0.62 * lw, s * 0.62, 0, 0, 7); x.fill();
+      const rum = new T.DataTexture(dati, N, N, T.RGBAFormat); rum.wrapS = rum.wrapT = T.RepeatWrapping; rum.magFilter = rum.minFilter = T.LinearFilter; rum.generateMipmaps = false; rum.needsUpdate = true;
+      // rumore morbido in 3D, due valori per volta (una sola lettura)
+      const GLSL_RUMORE = 'vec2 rumore(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);\n' +
+        '  vec4 c = texture2D(rum, (i.xy + vec2(37.0, 17.0) * i.z + f.xy + 0.5) / 256.0); return mix(c.rb, c.ga, f.z); }';
+      // prima di ogni disegno: quanti pixel veri ha il telefono per punto e, per i telefoni vecchissimi senza le "derivate",
+      // quanto e' grande un pixel (cosi' le stelle si calcolano in modo piu' semplice). quanto(cam) = grandezza dello schermo intero
+      const regola = (mat, quanto) => {
+        const dim = new T.Vector2(); let visto = false;
+        return (r, sc, cam) => {
+          if (!visto) { visto = true; if (!(r.capabilities.isWebGL2 || r.extensions.has('OES_standard_derivatives'))) { delete mat.defines.DERIVATE; mat.extensions.derivatives = false; mat.needsUpdate = true; } }
+          r.getDrawingBufferSize(dim); mat.uniforms.pr.value = r.getPixelRatio(); mat.uniforms.px.value = quanto(cam) / Math.max(1, dim.y);
+        };
       };
-      for (let i = 0; i < 4200; i++) stella(rv(0, W), rv(0, H), rv(0, 1) > 0.94 ? rv(1.6, 2.6) : rv(0.7, 1.5), rv(0.25, 1));
-      for (let i = 0; i < 2600; i++) { const u = rv(0, 1), d = (rv(-1, 1) + rv(-1, 1) + rv(-1, 1)) * 30; stella(u * W, viaY(u) + d, rv(0.5, 1.3), rv(0.2, 0.85)); }   // polvere di stelle lungo la Via Lattea
-      for (let k = 0; k < 7; k++) { const cx = rv(0, W), cy = rv(H * 0.2, H * 0.8); for (let i = 0; i < 26; i++) { const a = rv(0, 7), d = rv(0, 1) * rv(0, 1) * 26; stella(cx + Math.cos(a) * d * largo(cy), cy + Math.sin(a) * d, rv(0.7, 1.9), rv(0.5, 1)); } }   // ammassi
-      // qualche stella grande con la croce di luce
-      for (let i = 0; i < 44; i++) {
-        const px = rv(20, W - 20), py = rv(H * 0.14, H * 0.9), r = rv(7, 17), lw = largo(py), c = COL[3 + i % 5];
-        macchia(px, py, r * lw, r, 0, 'rgba(' + c + ',1)', 'rgba(' + c + ',0)'); macchia(px, py, r * 0.3 * lw, r * 0.3, 0, 'rgba(255,255,255,1)', 'rgba(255,255,255,0.2)');
-        x.fillStyle = 'rgba(' + c + ',.5)'; x.fillRect(px - r * 1.7 * lw, py - 0.6, r * 3.4 * lw, 1.2); x.fillRect(px - 0.6 * lw, py - r * 1.7, 1.2 * lw, r * 3.4);
-        x.fillStyle = 'rgba(' + c + ',.22)'; x.save(); x.translate(px, py); x.scale(lw, 1); x.rotate(PI / 4); x.fillRect(-r * 0.8, -0.5, r * 1.6, 1); x.fillRect(-0.5, -r * 0.8, 1, r * 1.6); x.restore();
-      }
-      const t = B.tex(cv); t.encoding = T.sRGBEncoding;
-      const sfera = new T.Mesh(new T.SphereGeometry(165, 48, 32), new T.MeshBasicMaterial({ map: t, side: T.BackSide, depthWrite: false, fog: false }));
-      sfera.position.set(CX, -10, CZ); sfera.renderOrder = -10; sfera.userData.vivo = true; sfera.castShadow = sfera.receiveShadow = false;
-      scene.add(sfera);
+      B.Cosmo.rumore = { tex: rum, glsl: GLSL_RUMORE, regola };   // lo usa anche la galassia
+      // la Via Lattea: una fascia inclinata che attraversa tutto il cielo; "cuore" e' la direzione del suo centro luminoso
+      const viaN = new T.Vector3(0.44, 0.66, -0.61).normalize(), viaC = new T.Vector3(-0.72, 0.05, -0.69); viaC.addScaledVector(viaN, -viaC.dot(viaN)).normalize();
+      const v3 = v => 'vec3(' + v.x.toFixed(5) + ', ' + v.y.toFixed(5) + ', ' + v.z.toFixed(5) + ')';
+      const RAGGIO = 165;
+      const mat = new T.ShaderMaterial({
+        uniforms: { rum: { value: rum }, t: { value: 0 }, pr: { value: 1 }, px: { value: 0.0006 } },
+        defines: { DERIVATE: '' }, extensions: { derivatives: true },
+        // la volta sta sempre in fondo a tutto (profondita' massima) e si disegna per ultima fra le cose piene:
+        // cosi' il telefono calcola il cielo solo nei pixel dove si vede davvero, non sotto la piazza e le case
+        vertexShader: 'varying vec3 vP;\nvoid main(){ vP = position; gl_Position = (projectionMatrix * modelViewMatrix * vec4(position, 1.0)).xyww; }',
+        fragmentShader: [
+          'uniform sampler2D rum; uniform float t; uniform float pr; uniform float px;',
+          'varying vec3 vP;',
+          'const float PI = 3.14159265;',
+          'const mat3 GIRA = mat3(0.00, 0.80, 0.60, -0.80, 0.36, -0.48, -0.60, -0.48, 0.64);',
+          'const vec3 VIA_N = ' + v3(viaN) + '; const vec3 VIA_C = ' + v3(viaC) + ';',
+          GLSL_RUMORE,
+          'vec2 nubi5(vec3 p){ vec2 s = vec2(0.0); float a = 0.5; for (int k = 0; k < 5; k++) { s += a * rumore(p); p = GIRA * p * 2.02 + vec3(11.7, 5.3, 8.1); a *= 0.5; } return s; }',
+          'vec2 nubi4(vec3 p){ vec2 s = vec2(0.0); float a = 0.5; for (int k = 0; k < 4; k++) { s += a * rumore(p); p = GIRA * p * 2.03 + vec3(3.1, 14.2, 6.7); a *= 0.5; } return s; }',
+          'void main(){',
+          '  vec3 d = normalize(vP);',
+          // ----- nebulose
+          '  vec3 q = d * 1.7 + vec3(4.1, 2.7, 6.3);',
+          '  vec2 w1 = rumore(q), w2 = rumore(GIRA * q * 2.1 + vec3(7.7, 1.3, 3.9));',
+          '  vec3 qq = d * 2.6 + 1.1 * (vec3(w1, w2.x) - 0.5) + vec3(1.7, 9.2, 5.5);',
+          '  vec2 f = nubi5(qq);',
+          '  vec2 g = nubi4(GIRA * qq * 3.1 + vec3(f.yx - 0.5, 0.0) * 0.9);',
+          '  vec3 col = mix(vec3(0.016, 0.013, 0.046), vec3(0.036, 0.026, 0.092), smoothstep(0.25, 0.75, w1.y * 0.6 + f.y * 0.5));',
+          '  float zona = smoothstep(0.32, 0.62, w2.y * 0.55 + w1.x * 0.45);',
+          '  float neb = smoothstep(0.40, 0.80, f.x); neb *= (0.45 + 1.1 * g.y) * zona;',
+          '  float tinta = w1.y * 0.65 + f.y * 0.6;',
+          '  vec3 cn = mix(vec3(0.46, 0.13, 0.56), vec3(0.11, 0.25, 0.66), smoothstep(0.34, 0.56, tinta)); cn = mix(cn, vec3(0.05, 0.40, 0.44), smoothstep(0.60, 0.82, tinta));',
+          '  col += cn * neb * 0.82 + vec3(0.62, 0.20, 0.34) * neb * smoothstep(0.62, 0.92, f.x) * 0.5;',
+          // ----- Via Lattea: fascia chiara, cuore caldo, strisce di polvere scura
+          '  float la = dot(d, VIA_N) + 0.11 * (f.y - 0.5) + 0.05 * (g.y - 0.5);',
+          '  float cuore = smoothstep(-0.35, 1.0, dot(d, VIA_C));',
+          '  float lw = 0.12 + 0.13 * cuore * cuore;',
+          '  float fascia = exp(-la * la / (lw * lw));',
+          '  float polv = smoothstep(0.40, 0.74, g.x * 0.75 + f.x * 0.25) * exp(-la * la / (lw * lw * 0.34));',
+          '  float lum = fascia * (0.20 + 0.50 * cuore) * (0.55 + 0.9 * f.x);',
+          '  col *= 1.0 - 0.55 * polv;',
+          '  col += mix(vec3(0.46, 0.53, 0.86), vec3(1.0, 0.82, 0.60), cuore * fascia) * lum * (1.0 - 0.88 * polv) + vec3(0.11, 0.035, 0.02) * polv * lum;',
+          // ----- stelle
+          '  float lat = asin(clamp(d.y, -1.0, 1.0)), lon = atan(d.z, d.x), cl = max(length(d.xz), 0.0001);',
+          '  #ifdef DERIVATE',
+          // quanto cielo c'e' in un pixel, in orizzontale e in verticale: le stelle restano tonde sullo schermo anche se la volta e' vista di sbieco
+          '  vec3 est = vec3(-d.z, 0.0, d.x) / cl, nord = vec3(-d.y * d.x, cl * cl, -d.y * d.z) / cl, gx = dFdx(vP), gy = dFdy(vP); float il = 1.0 / length(vP);',
+          '  float ja = dot(gx, est) * il, jb = dot(gy, est) * il, jc = dot(gx, nord) * il, jd = dot(gy, nord) * il;',
+          '  #else',
+          '  float ja = px, jb = 0.0, jc = 0.0, jd = px;',
+          '  #endif',
+          '  float det = ja * jd - jb * jc, idet = (det < 0.0 ? -1.0 : 1.0) / max(abs(det), 1e-13);',
+          '  float pf = max(sqrt(0.5 * (ja * ja + jb * jb + jc * jc + jd * jd)), 1e-7);',
+          '  float fitte = 0.7 + 1.7 * fascia * (1.0 - 0.75 * polv);',
+          '  vec3 st = vec3(0.0); float R = 14.0, clat = cos(lat), x01 = lon / (2.0 * PI) + 0.5, y01 = lat / PI + 0.5;',
+          '  for (int k = 0; k < 7; k++) {',
+          '    float c = PI / R, cpx = c / (pf * pr);',                                   // lato di una casella, in pixel "veri" del telefono
+          '    float y = y01 * R, r = min(floor(y), R - 1.0), fy = y - r;',
+          '    float n = max(1.0, floor(2.0 * R * cos((r + 0.5) * c - 0.5 * PI)));',
+          '    float x = x01 * n, co = min(floor(x), n - 1.0), fx = x - co;',
+          '    vec4 h = texture2D(rum, (vec2(co, r) + float(k) * vec2(53.0, 91.0) + 0.5) / 256.0);',
+          '    vec2 j = 0.25 + 0.5 * h.rg, o = vec2(fx - j.x, fy - j.y);',
+          '    vec2 e = vec2(o.x * (2.0 * PI / n) * clat, o.y * c);',               // distanza dalla stella, in cielo
+          '    vec2 p = vec2(jd * e.x - jb * e.y, ja * e.y - jc * e.x) * idet;',   // ... e in pixel dello schermo
+          '    float u = h.a, m = u * u * u, rr = length(p) / pr;',
+          '    float grande = m * m * smoothstep(40.0, 130.0, cpx);',
+          '    float s = 0.55 + 0.6 * m + 1.1 * grande;',
+          '    float luce = exp(-rr * rr / (2.0 * s * s)) + (0.10 * m + 0.25 * grande) * exp(-rr / (2.4 * s));',
+          '    vec2 ap = abs(p) / (pr * s); luce += 0.55 * grande * smoothstep(0.80, 0.97, u) * exp(-min(ap.x, ap.y) * 2.4 - max(ap.x, ap.y) * 0.17);',   // la croce di luce delle piu' grosse
+          '    float lim = 0.17 * cpx, vivo = smoothstep(13.0, 26.0, cpx) * (1.0 - smoothstep(0.55 * lim, lim, rr)) * step(max(abs(o.x), abs(o.y)), 0.25) * step(0.42, h.b);',
+          '    float cu = fract(h.g * 9.7 + h.b * 5.3);',
+          '    vec3 tc = mix(mix(vec3(1.0, 0.68, 0.46), vec3(1.0, 0.95, 0.84), smoothstep(0.0, 0.35, cu)), vec3(0.68, 0.80, 1.0), smoothstep(0.55, 1.0, cu));',
+          '    float brilla = 1.0 + 0.22 * sin(t * (1.2 + 2.8 * h.g) + 40.0 * h.r);',
+          '    st += tc * (luce * (0.16 + 1.5 * m * m) * vivo * brilla * (1.25 - 0.07 * float(k)));',
+          '    R *= 2.5;',
+          '  }',
+          '  col += st * fitte;',
+          // ----- grana finissima (meno di un gradino di colore, diversa a ogni pixel): niente bande nelle sfumature scure
+          '  vec4 gr = texture2D(rum, gl_FragCoord.xy / 256.0); col += (gr.r + gr.b - 1.0) / 255.0;',
+          '  gl_FragColor = vec4(col, 1.0);',
+          '}'
+        ].join('\n'),
+        side: T.BackSide, depthWrite: false, fog: false
+      });
+      const sfera = new T.Mesh(new T.SphereGeometry(RAGGIO, 32, 16), mat);
+      sfera.position.set(CX, -10, CZ); sfera.renderOrder = 10; sfera.frustumCulled = false; sfera.userData.vivo = true; sfera.castShadow = sfera.receiveShadow = false;
+      sfera.onBeforeRender = regola(mat, cam => cam.isOrthographicCamera ? (cam.top - cam.bottom) / cam.zoom / RAGGIO : 2 * Math.tan(cam.fov * PI / 360) / cam.zoom);
+      scene.add(sfera); B.Cosmo.volta = sfera;
+      anim.push(t => { mat.uniforms.t.value = t % 3600; });
     })();
     seme = 978559054;   // (il seme che c'era qui prima del cielo nuovo: tutto il resto del cosmo resta dov'era)
 
@@ -9955,18 +10324,65 @@ window.CONFIG = {
       }));
     }
 
-    /* ---------- in alto: la galassia a spirale (si vede bene dal telescopio della torre) ---------- */
+    /* ---------- in alto: la galassia a spirale (si vede bene dal telescopio della torre) ----------
+       Calcolata pixel per pixel come la volta: bracci di gas con la polvere scura, nucleo caldo e stelline tonde
+       che restano nitide a ogni zoom (prima era un disegno 256x256 con i puntini quadrati). */
     (function galassia() {
-      const S = 256, [cv, x] = B.tela(S, S), c = S / 2;
-      const rg = x.createRadialGradient(c, c, 0, c, c, c); rg.addColorStop(0, 'rgba(255,240,220,1)'); rg.addColorStop(0.12, 'rgba(255,200,230,.7)'); rg.addColorStop(0.5, 'rgba(150,120,255,.18)'); rg.addColorStop(1, 'rgba(80,60,200,0)');
-      x.fillStyle = rg; x.fillRect(0, 0, S, S);
-      for (let b = 0; b < 2; b++) for (let i = 0; i < 700; i++) {
-        const t = i / 700, an = b * PI + t * PI * 3.2, r = 6 + t * (c - 14), sx = c + Math.cos(an) * r + rnd(-7, 7) * (0.4 + t), sy = c + Math.sin(an) * r * 0.62 + rnd(-6, 6) * (0.4 + t);
-        x.fillStyle = 'rgba(' + (200 + Math.round(rnd(0, 55))) + ',' + (190 + Math.round(rnd(0, 50))) + ',255,' + (0.5 * (1 - t) + 0.15) + ')'; x.fillRect(sx, sy, rnd(1, 2.6), rnd(1, 2.6));
-      }
-      const sp = new T.Sprite(new T.SpriteMaterial({ map: B.tex(cv), blending: T.AdditiveBlending, depthWrite: false, transparent: true }));
-      sp.scale.set(70, 70, 1); sp.position.set(CX + 30, 110, CZ - 70); sp.userData.vivo = true; nomina(sp, 'La Galassia del Borgo'); scene.add(sp);
+      const R = B.Cosmo.rumore, LATO = 70;
+      const mat = new T.ShaderMaterial({
+        uniforms: { rum: { value: R.tex }, pr: { value: 1 }, px: { value: 0.002 } },
+        defines: { DERIVATE: '' }, extensions: { derivatives: true },
+        vertexShader: 'varying vec2 vU;\nvoid main(){ vU = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+        fragmentShader: [
+          'uniform sampler2D rum; uniform float pr; uniform float px;',
+          'varying vec2 vU;',
+          R.glsl,
+          // quanto sono fitti i bracci in un punto (0..1): due bracci a spirale, piu' densi verso il centro
+          'float bracci(vec2 e, float storto){ float r = length(e); return pow(0.5 + 0.5 * cos(2.0 * (atan(e.y, e.x) - 10.4 * pow(r, 0.8) + storto)), 3.0); }',
+          'void main(){',
+          '  vec2 e = vec2(vU.x, vU.y / 0.62); float r = length(e);',                       // il disco e' visto inclinato
+          '  vec2 n = rumore(vec3(e * 3.2, 1.7)) * 0.55 + rumore(vec3(e * 7.1, 5.2)) * 0.28 + rumore(vec3(e * 15.3, 9.4)) * 0.17 + rumore(vec3(e * 33.0, 3.3)) * 0.10 - 0.05;',
+          '  float storto = 1.5 * (n.x - 0.5), br = bracci(e, storto);',
+          '  float bordo = 1.0 - smoothstep(0.60, 0.98, r), disco = exp(-r * 3.0) * bordo;',
+          '  float nucleo = 0.85 * exp(-r * r / 0.006) + 0.30 * exp(-r * 9.0);',
+          '  float polv = smoothstep(0.42, 0.80, n.y) * bracci(e, storto + 0.55) * smoothstep(0.05, 0.25, r);',   // la polvere scura sul bordo interno dei bracci
+          '  float lb = disco * (0.24 + 1.9 * br * (0.22 + 2.4 * n.y * n.y)) * (1.0 - 0.7 * polv);',
+          '  vec3 col = vec3(0.48, 0.44, 1.0) * lb + vec3(1.0, 0.42, 0.68) * disco * br * smoothstep(0.58, 0.85, n.x) * 0.8 + vec3(1.0, 0.90, 0.78) * nucleo * bordo * (1.0 - 0.45 * polv);',
+          // le stelline: come nella volta, una per casella, tonde in pixel dello schermo; ce ne sono di piu' dentro i bracci
+          '  #ifdef DERIVATE',
+          '  vec2 gx = dFdx(e), gy = dFdy(e); float ja = gx.x, jb = gy.x, jc = gx.y, jd = gy.y;',
+          '  #else',
+          '  float ja = px, jb = 0.0, jc = 0.0, jd = px;',
+          '  #endif',
+          '  float det = ja * jd - jb * jc, idet = (det < 0.0 ? -1.0 : 1.0) / max(abs(det), 1e-13);',
+          '  float pf = max(sqrt(0.5 * (ja * ja + jb * jb + jc * jc + jd * jd)), 1e-7);',
+          '  vec3 st = vec3(0.0); float S = 20.0;',
+          '  for (int k = 0; k < 4; k++) {',
+          '    float cpx = 1.0 / (S * pf * pr);',
+          '    vec2 P = e * S + float(k) * vec2(0.37, 0.61), c = floor(P);',
+          '    vec4 h = texture2D(rum, (c + float(k) * vec2(53.0, 91.0) + 0.5) / 256.0);',
+          '    vec2 j = 0.25 + 0.5 * h.rg, o = P - c - j, es = (c + j - float(k) * vec2(0.37, 0.61)) / S;',
+          '    vec2 d = o / S, p = vec2(jd * d.x - jb * d.y, ja * d.y - jc * d.x) * idet;',
+          '    float rs = length(es), fitte = exp(-rs * 3.0) * (1.0 - smoothstep(0.60, 0.98, rs)) * (0.3 + 3.0 * bracci(es, storto)) + 0.6 * exp(-rs * 9.0);',
+          '    float u = h.a, m = u * u * u, rr = length(p) / pr, s = 0.5 + 0.55 * m;',
+          '    float lim = 0.17 * cpx, vivo = smoothstep(6.0, 12.0, cpx) * (1.0 - smoothstep(0.55 * lim, lim, rr)) * step(h.b, fitte);',
+          '    float cu = fract(h.g * 9.7 + h.b * 5.3);',
+          '    st += mix(vec3(1.0, 0.84, 0.92), vec3(0.74, 0.80, 1.0), cu) * (exp(-rr * rr / (2.0 * s * s)) * (0.22 + 1.1 * m * m) * vivo);',
+          '    S *= 2.5;',
+          '  }',
+          '  col += st * (1.0 - 0.5 * polv);',
+          '  vec4 gr = texture2D(rum, gl_FragCoord.xy / 256.0); col += (gr.r + gr.b - 1.0) / 255.0 * step(0.004, lb + nucleo);',
+          '  gl_FragColor = vec4(max(col, 0.0), 1.0);',
+          '}'
+        ].join('\n'),
+        blending: T.AdditiveBlending, transparent: true, depthWrite: false, side: T.DoubleSide, fog: false
+      });
+      const ga = new T.Mesh(new T.PlaneGeometry(LATO, LATO), mat);
+      ga.position.set(CX + 30, 110, CZ - 70); ga.lookAt(CX - 20, 40, CZ + 10); ga.rotateZ(0.3);   // guarda il borgo (e la Torre), un po' di traverso
+      ga.castShadow = ga.receiveShadow = false; ga.userData.vivo = true; nomina(ga, 'La Galassia del Borgo'); scene.add(ga);
+      ga.onBeforeRender = R.regola(mat, cam => (cam.isOrthographicCamera ? (cam.top - cam.bottom) / cam.zoom : 2 * Math.tan(cam.fov * PI / 360) / cam.zoom * cam.position.distanceTo(ga.position)) / (LATO / 2));
     })();
+    seme = 642965599;   // (il seme che c'era qui dopo la galassia disegnata: quello che viene dopo resta dov'era)
 
     /* ---------- stelle cadenti: una striscia di luce con la testa che brilla e la coda che svanisce; ogni tanto ne passano due o tre insieme ---------- */
     (function cadenti() {
@@ -12248,7 +12664,7 @@ window.B3_LOGO = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAyAAAAC3CAIAAABl
 <script>
 /* =====================================================================
    THE BORG 3D - LA SALA GIOCHI (interno): cabinati arcade, il cabinato dei Go-Kart,
-   tavolo da air hockey. Le pareti davanti alla
+   la vasca della Corsa in barca, tavolo da air hockey. Le pareti davanti alla
    camera diventano trasparenti, come in casa.
    ===================================================================== */
 (function () {
@@ -12482,6 +12898,45 @@ window.B3_LOGO = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAyAAAAC3CAIAAABl
       const pr = new T.Mesh(new T.BoxGeometry(3.0, 3.2, 1.2), new T.MeshBasicMaterial()); pr.position.set(px, 1.6, pz); pr.visible = false; scena.add(pr);
       toccabili.push({ obj: pr, tipo: 'azione', testo: 'Fronte della Cometa: sparatutto a squadre in prima persona (anche con gli amici)' });
       porte.push({ id: 'gioco-fronte', nome: 'Fronte della Cometa', testo: 'Gioca al Fronte', gioco: 'fronte', x: px, z: pz + 1.6, r: 2.0 });
+    })();
+
+    /* ---------- SALA CENTRALE: CORSA IN BARCA (una vasca d'acqua vera con la barchetta, il pontile e le boe) ---------- */
+    (function () {
+      const px = 0, pz = HZ0 + 3.2, VX = 2.6, VZ = 1.5;
+      const g = new T.Group(); g.position.set(px, 0, pz); scena.add(g);
+      // bordo della vasca in pietra chiara e fondo
+      scatola(g, 2 * VX + 0.8, 0.5, 0.4, '#d9cbb0', 0, 0.25, VZ + 0.2, 0.02); scatola(g, 2 * VX + 0.8, 0.5, 0.4, '#d9cbb0', 0, 0.25, -VZ - 0.2, 0.02);
+      [-1, 1].forEach(s => scatola(g, 0.4, 0.5, 2 * VZ, '#d9cbb0', s * (VX + 0.2), 0.25, 0, 0.02));
+      g.add(mesh(new T.BoxGeometry(2 * VX, 0.1, 2 * VZ), M('#5f8f96'), { y: 0.06, cast: false }));
+      // acqua vera (B3.Acqua, la stessa del Laghetto)
+      let acquaV = null;
+      if (B.Acqua) {
+        const mat = B.Acqua.materiale({ forma: [VX, VZ], scala: 0.6, forza: 0.5, basso: '#3fb0b0', profondo: '#126a86', sabbia: '#a99a7e', alfa: 0.93, riflesso: 0.8, schiuma: 0.5, caust: 2.4 });
+        acquaV = new T.Mesh(new T.PlaneGeometry(2 * VX, 2 * VZ), mat); acquaV.rotation.x = -PI / 2; acquaV.position.y = 0.4; g.add(acquaV);
+        B.Acqua.collega(acquaV, { centro: new T.Vector3(px, 1.2, pz), anim });
+        const cc = B.Acqua.cerchi(mat); let tc = 0;
+        anim.push((t, dt) => { cc.passa(dt || 0.016); tc -= dt || 0.016; if (tc <= 0) { tc = 1.4; cc.tocca(Math.sin(t * 0.7) * 1.4, -0.2, 0.7); } });
+      }
+      // la barchetta che dondola e due boe
+      if (B.Barca && B.Barca.modello) {
+        const bm = B.Barca.modello('#2fb59a'); bm.root.scale.setScalar(0.42); bm.root.position.set(-0.6, 0.38, 0); bm.root.rotation.y = PI / 2 - 0.25; g.add(bm.root);
+        anim.push(t => { bm.root.position.y = 0.38 + Math.sin(t * 1.6) * 0.03; bm.corpo.rotation.z = Math.sin(t * 1.3) * 0.06; bm.corpo.rotation.x = Math.sin(t * 1.1) * 0.03; });
+      }
+      [[1.4, -0.6, '#e0453a'], [1.9, 0.7, '#ffd36a']].forEach(([x, z, c], i) => {
+        const b = new T.Group(); b.position.set(x, 0.42, z); g.add(b); cil(b, 0.14, 0.18, 0.36, c, 0, 0.1, 0, 10); cil(b, 0.16, 0.16, 0.09, '#f4efe6', 0, 0.12, 0, 10); b.add(mesh(new T.SphereGeometry(0.06, 8, 6), B.Mluce('#ffd36a', 0.8), { y: 0.32 }));
+        anim.push(t => { b.rotation.z = Math.sin(t * 1.8 + i * 2) * 0.12; b.position.y = 0.42 + Math.sin(t * 2.1 + i) * 0.025; });
+      });
+      // pontile davanti alla vasca (si sale da qui)
+      scatola(g, 1.6, 0.12, 1.0, legno, 0, 0.5, VZ + 0.75, 0.02); [-0.65, 0.65].forEach(x => scatola(g, 0.14, 0.5, 0.14, legnoS, x, 0.25, VZ + 1.15, 0.01));
+      // insegna sul cavalletto
+      const [cv, cx] = B.tela(512, 128); cx.fillStyle = '#0e2a3a'; B.rr(cx, 4, 4, 504, 120, 18); cx.fill(); cx.lineWidth = 7; cx.strokeStyle = '#5ad6c4'; cx.stroke();
+      cx.font = '900 54px Arial Black, Impact, sans-serif'; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.lineWidth = 9; cx.strokeStyle = '#0c4a66'; cx.strokeText('CORSA IN BARCA', 256, 66); cx.fillStyle = '#ffd36a'; cx.fillText('CORSA IN BARCA', 256, 66);
+      [-1, 1].forEach(s => scatola(g, 0.14, 2.6, 0.14, legnoS, s * 2.0, 1.3, -VZ - 0.5, 0.01));
+      const ins = new T.Mesh(new T.PlaneGeometry(4.2, 1.05), new T.MeshBasicMaterial({ map: B.tex(cv) })); ins.position.set(0, 2.35, -VZ - 0.4); g.add(ins);
+      ostBox(px, pz, 2 * VX + 0.8, 2 * VZ + 0.8);
+      const pr = new T.Mesh(new T.BoxGeometry(2 * VX, 1.4, 2 * VZ), new T.MeshBasicMaterial()); pr.position.set(px, 0.7, pz); pr.visible = false; scena.add(pr);
+      toccabili.push({ obj: pr, tipo: 'azione', testo: 'Corsa in barca: gara sul lago contro 3 barche (schiva le boe, prendi le monete, salta le onde)' });
+      porte.push({ id: 'gioco-barca', nome: 'Corsa in barca', testo: 'Gioca alla Corsa in barca', gioco: 'barca', x: px, z: pz + VZ + 1.3, r: 1.8 });
     })();
 
     /* la Cripta del Re non e' piu' qui: si entra dal portale in piazza (js/portale-cripta.js) */
@@ -19351,6 +19806,767 @@ body.fr-attivo #fr-hud{display:block}
   F._salta = () => { if (stato === 'conto') tStato = 0.01; };
   // simula 'sec' secondi senza disegnare (prove nel browser)
   F._simula = (sec, dt) => { dt = dt || 0.05; const r = { domElement: { width: 1280, height: 720 }, render() { } }; let t = 0; for (let i = 0; i < sec / dt && F.attivo; i++) { t += dt; F.frame(dt, t, r); if (stato === 'fine') break; } return stato; };
+})();
+</script>
+<script>
+/* =====================================================================
+   THE BORG 3D - CORSA IN BARCA: le regole (niente grafica, si provano in Node)
+   Un canale del lago lungo 900 m che serpeggia tra le rive. Si corre contro
+   3 barche del borgo: l'acceleratore e' automatico, si sterza a destra e a
+   sinistra. Le boe rallentano di colpo, le monete d'oro riempiono il turbo
+   (ogni 5 monete un turbo, al massimo 3), le onde lunghe fanno saltare la
+   barca se ci arrivi veloce: le monete sopra le onde si prendono solo in volo.
+   Stesso seme = stesso percorso (cosi' le prove sono ripetibili).
+   B.BarcaRegole = { K, percorso(seme), altezza(P, z), centro(P, z), nuovaBarca(P, corsia), passo(b, comando, dt, P), pilota(b, P), urti(barche), classifica(barche) }
+   ===================================================================== */
+(function () {
+  'use strict';
+  const B = window.B3 = window.B3 || {};
+
+  const K = {
+    L: 1300,           // lunghezza del percorso (m)
+    MEZZA: 15,         // mezza larghezza del canale (m)
+    VMAX: 25,          // velocita' massima normale (m/s)
+    VTURBO: 35,        // velocita' col turbo
+    TURBO_S: 2.4,      // durata di un turbo (s)
+    MONETE_TURBO: 5,   // monete per un turbo
+    TURBO_MAX: 3,
+    ACC: 0.55,         // quanto in fretta arriva alla velocita' massima
+    GIRO: 0.6,         // angolo massimo della prua (rad)
+    R_BARCA: 0.95,     // ingombro della barca
+    R_BOA: 0.7,
+    G: 24,             // gravita' (un po' da cartone: salti corti e belli)
+    SOTTO_BOA: 0.38,   // velocita' che resta dopo aver preso una boa
+    SOTTO_RIVA: 0.7
+  };
+
+  // numeri a caso ripetibili
+  function caso(seme) { let s = (seme >>> 0) || 1; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
+
+  /* ---------- il percorso ---------- */
+  function percorso(seme) {
+    const r = caso(seme), L = K.L, M = K.MEZZA;
+    const a1 = 7 + r() * 4, f1 = 1 / (55 + r() * 25), p1 = r() * 6.28, a2 = 3 + r() * 3, f2 = 1 / (22 + r() * 10), p2 = r() * 6.28;
+    // all'inizio e alla fine il canale e' dritto (partenza e arrivo larghi e chiari)
+    const morbido = z => { const u = Math.min(1, Math.max(0, z / 80), Math.max(0, (L + 40 - z) / 80)); return u * u * (3 - 2 * u); };
+    const P = { seme, L, mezza: M, curva: [a1, f1, p1, a2, f2, p2], boe: [], monete: [], onde: [] };
+    P.cx = z => morbido(z) * (a1 * (Math.sin(z * f1 + p1) - Math.sin(p1)) + a2 * (Math.sin(z * f2 + p2) - Math.sin(p2)));
+    // onde lunghe: una ogni 80-120 m
+    for (let z = 130 + r() * 30; z < L - 70; z += 80 + r() * 40) P.onde.push({ z: Math.round(z), a: +(1.15 + r() * 0.45).toFixed(2), w: +(3.2 + r() * 0.9).toFixed(2) });
+    const vicinoOnda = z => P.onde.some(o => Math.abs(o.z - z) < o.w * 3 + 4);
+    // file di boe: lasciano sempre almeno un varco largo; le monete passano nel varco
+    for (let z = 70; z < L - 40; z += 20 + r() * 14) {
+      if (vicinoOnda(z)) continue;
+      const zf = +(z + (r() - 0.5) * 2).toFixed(2), c = P.cx(zf), largo = 5.5 + r() * 2.5;
+      const varco = c + (r() * 2 - 1) * (M - largo / 2 - 1.5);         // centro del varco
+      const n = 1 + Math.floor(r() * 3);
+      const posti = [];
+      for (let k = 0; k < 9 && posti.length < n; k++) {
+        const x = c + (r() * 2 - 1) * (M - 1.2);
+        if (Math.abs(x - varco) < largo / 2 + K.R_BOA) continue;
+        if (posti.some(p => Math.abs(p - x) < 2.6)) continue;
+        posti.push(x);
+      }
+      posti.forEach(x => P.boe.push({ x: +x.toFixed(2), z: zf }));
+      if (r() < 0.6) for (let k = 0; k < 4; k++) P.monete.push({ x: +varco.toFixed(2), y: 0.7, z: +(z - 6 + k * 3).toFixed(2), onda: false });
+    }
+    // monete sopra le onde: messe lungo il volo di una barca che arriva veloce (si prendono solo saltando)
+    P.onde.forEach((o, i) => {
+      const x = P.cx(o.z) + (i % 3 - 1) * 4;
+      // solo dove la barca in volo e' ben sopra l'acqua: chi passa sull'onda senza saltare non ci arriva
+      const sup = z => o.a * Math.exp(-Math.pow((z - o.z) / o.w, 2)), alti = () => traiettoria(o).filter(p => p[1] - Math.max(sup(p[0] - 1.8), sup(p[0]), sup(p[0] + 1.8)) > 1.15);
+      let alto = alti();
+      while (alto.length < 3 && o.w > 2.9) { o.w = +(o.w - 0.25).toFixed(2); alto = alti(); }   // onda troppo dolce: la faccio piu' ripida
+      if (alto.length < 3) return;
+      [0, Math.floor(alto.length / 2), alto.length - 1].forEach(k => P.monete.push({ x: +x.toFixed(2), y: +(alto[k][1] + 0.55).toFixed(2), z: +alto[k][0].toFixed(2), onda: true }));
+    });
+    // nessuna moneta dentro una boa
+    P.monete = P.monete.filter(m => !P.boe.some(b => Math.hypot(b.x - m.x, b.z - m.z) < K.R_BOA + 1.2));
+    P.monete.forEach((m, i) => { m.i = i; });
+    P.boe.forEach((b, i) => { b.i = i; });
+    return P;
+  }
+  // il volo di una barca dritta a velocita' quasi piena sopra una sola onda: [[z, y], ...] mentre e' in aria
+  function traiettoria(o) {
+    const Q = { onde: [o], boe: [], monete: [], cx: () => 0, mezza: 1e3, L: 1e9 }, b = nuovaBarca(Q, 1.5);
+    b.z = o.z - 30; b.v = K.VMAX * 0.92; const pts = [];
+    for (let i = 0; i < 300 && b.z < o.z + 30; i++) { b.v = K.VMAX * 0.92; passo(b, {}, 1 / 60, Q); if (b.volo) pts.push([b.z, b.y]); }
+    return pts.length ? pts : [[o.z, o.a]];
+  }
+  const centro = (P, z) => P.cx(z);
+  // altezza dell'acqua (le onde lunghe) a una certa distanza
+  function altezza(P, z) { let h = 0; for (const o of P.onde) { const d = (z - o.z) / o.w; if (d > -4 && d < 4) h += o.a * Math.exp(-d * d); } return h; }
+
+  /* ---------- una barca ---------- */
+  function nuovaBarca(P, corsia, nome) {
+    const x = P.cx(0) + (corsia - 1.5) * 3.4;
+    return { nome: nome || '', x, z: -4, y: 0, vy: 0, h: 0, v: 0, sterzo: 0, volo: false, turbo: 0, cariche: 0, monete: 0, prese: {}, colpi: 0, tBoa: 0, tRiva: 0, arrivo: null, t: 0, ia: null };
+  }
+
+  // comando = { sterzo: -1..1 (negativo = sinistra), turbo: true/false }. Ritorna gli eventi del passo.
+  function passo(b, cmd, dt, P) {
+    const ev = [];
+    b.t += dt;
+    if (b.arrivo != null) { b.v *= Math.max(0, 1 - dt * 0.9); b.z += b.v * dt; b.y = altezza(P, b.z); return ev; }
+    cmd = cmd || {};
+    const s = Math.max(-1, Math.min(1, +cmd.sterzo || 0));
+    if (cmd.turbo && b.cariche > 0 && b.turbo <= 0) { b.cariche--; b.turbo = K.TURBO_S; ev.push({ tipo: 'turbo' }); }
+    if (b.turbo > 0) b.turbo -= dt;
+    const vmax = b.turbo > 0 ? K.VTURBO : K.VMAX;
+    if (!b.volo) {
+      b.v += (vmax - b.v) * Math.min(1, K.ACC * dt * (b.v > vmax ? 3 : 1));
+      b.v *= 1 - 0.12 * Math.abs(s) * dt;                                // girando si perde un po'
+      b.sterzo += (s - b.sterzo) * Math.min(1, dt * 5);
+    }
+    b.h += (b.sterzo * K.GIRO - b.h) * Math.min(1, dt * 3.5);
+    b.x += Math.sin(b.h) * b.v * dt;
+    const z0 = b.z;
+    b.z += Math.cos(b.h) * b.v * dt;
+    // su e giu' sulle onde: se l'acqua scende piu' in fretta della gravita', la barca vola
+    const hs = altezza(P, b.z), vs = (hs - altezza(P, z0)) / Math.max(dt, 1e-4);
+    if (b.volo) {
+      b.vy -= K.G * dt; b.y += b.vy * dt;
+      if (b.y <= hs) { b.y = hs; b.volo = false; ev.push({ tipo: 'atterra', forza: Math.min(1, -b.vy / 12) }); b.vy = 0; }
+    } else {
+      if (b.vy - vs > K.G * dt * 1.05 && b.vy > 1.2) { b.volo = true; ev.push({ tipo: 'salto' }); b.y += b.vy * dt; }
+      else { b.y = hs; b.vy = vs; }
+    }
+    // rive
+    const c = P.cx(b.z), lim = P.mezza - K.R_BARCA;
+    if (Math.abs(b.x - c) > lim) {
+      b.x = c + Math.sign(b.x - c) * lim; b.h *= -0.3; b.sterzo *= 0.3;
+      if (b.tRiva <= 0) { b.v *= K.SOTTO_RIVA; b.tRiva = 0.6; ev.push({ tipo: 'riva', x: b.x, z: b.z }); }
+    }
+    if (b.tRiva > 0) b.tRiva -= dt;
+    if (b.tBoa > 0) b.tBoa -= dt;
+    // boe (in volo ci passi sopra)
+    if (!b.volo || b.y < 0.6) for (const o of P.boe) {
+      const dz = o.z - b.z; if (dz > 3 || dz < -3) continue;
+      const dx = b.x - o.x, d = Math.hypot(dx, dz);
+      if (d < K.R_BOA + K.R_BARCA) {
+        const sp = (dx >= 0 ? 1 : -1) * (K.R_BOA + K.R_BARCA - Math.abs(dx) + 0.05);
+        b.x += sp; b.h = 0.3 * Math.sign(sp);
+        if (b.tBoa <= 0) { b.v *= K.SOTTO_BOA; b.tBoa = 0.8; b.colpi++; b.turbo = 0; ev.push({ tipo: 'boa', i: o.i, x: o.x, z: o.z }); }
+      }
+    }
+    // monete
+    for (const m of P.monete) {
+      if (b.prese[m.i]) continue;
+      const dz = m.z - b.z; if (dz > 2.5 || dz < -2.5) continue;
+      if (Math.hypot(m.x - b.x, dz) < 1.7 && Math.abs(b.y + 0.55 - m.y) < 0.95) {
+        b.prese[m.i] = 1; b.monete++;
+        if (b.monete % K.MONETE_TURBO === 0 && b.cariche < K.TURBO_MAX) { b.cariche++; ev.push({ tipo: 'carica' }); }
+        ev.push({ tipo: 'moneta', i: m.i, x: m.x, y: m.y, z: m.z, onda: m.onda });
+      }
+    }
+    if (b.z >= P.L) { b.arrivo = b.t; ev.push({ tipo: 'arrivo', t: b.t }); }
+    return ev;
+  }
+
+  /* ---------- le barche guidate dal computer ---------- */
+  // guarda avanti, sceglie dove passare tra le boe (e le monete se sono di strada), poi sterza dolce
+  function pilota(b, P, bravura) {
+    const ia = b.ia || (b.ia = { mira: b.x, tPensa: 0, sbaglio: 0 });
+    bravura = bravura == null ? 0.8 : bravura;
+    const avanti = 26 + b.v * 0.6;
+    const vicine = P.boe.filter(o => o.z > b.z + 2 && o.z < b.z + avanti);
+    let mira = P.cx(b.z + 18);
+    if (vicine.length) {
+      const zz = Math.min(...vicine.map(o => o.z)), fila = vicine.filter(o => o.z < zz + 4).map(o => o.x), c = P.cx(zz);
+      // provo tante corsie e tengo la piu' lontana dalle boe (e vicina a dove sono adesso)
+      let best = null, bs = -1e9;
+      for (let k = -10; k <= 10; k++) {
+        const x = c + k / 10 * (P.mezza - 1.5);
+        const libero = Math.min(...fila.map(f => Math.abs(f - x)));
+        const sc = Math.min(libero, 4.5) * 3 - Math.abs(x - b.x) * 0.25 - Math.abs(x - c) * 0.08;
+        if (sc > bs) { bs = sc; best = x; }
+      }
+      mira = best;
+    }
+    if (ia.sbaglio > 0) { ia.sbaglio--; mira = ia.mira; }
+    else if (Math.random() < (1 - bravura) * 0.02) { ia.sbaglio = 40; mira = b.x + (Math.random() - 0.5) * 6; }   // ogni tanto si distrae
+    ia.mira = mira;
+    const dx = mira - b.x, dz = Math.max(6, Math.min(avanti, 14));
+    const voluto = Math.atan2(dx, dz);
+    const sterzo = Math.max(-1, Math.min(1, (voluto - b.h * 0.6) / K.GIRO * 1.6));
+    return { sterzo, turbo: b.cariche > 0 && !vicine.some(o => o.z < b.z + 40) && b.turbo <= 0 };
+  }
+
+  // barche che si toccano: si spingono di lato, chi sta dietro perde un po' di velocita'
+  function urti(barche) {
+    const ev = [];
+    for (let i = 0; i < barche.length; i++) for (let j = i + 1; j < barche.length; j++) {
+      const a = barche[i], b = barche[j];
+      if (a.arrivo != null || b.arrivo != null || a.volo || b.volo) continue;
+      const dz = b.z - a.z, dx = b.x - a.x;
+      if (Math.abs(dz) > 3.8 || Math.abs(dx) > 2.0) continue;
+      const sp = (2.0 - Math.abs(dx)) / 2 + 0.02, s = dx >= 0 ? 1 : -1;
+      a.x -= s * sp; b.x += s * sp;
+      const dietro = dz >= 0 ? a : b;
+      if (!dietro.tUrto || dietro.t - dietro.tUrto > 0.7) { dietro.tUrto = dietro.t; dietro.v *= 0.85; ev.push({ tipo: 'urto', a, b }); }
+    }
+    return ev;
+  }
+
+  // chi e' davanti: prima chi e' arrivato (per tempo), poi chi e' piu' avanti
+  const classifica = barche => barche.slice().sort((a, b) => (a.arrivo != null && b.arrivo != null ? a.arrivo - b.arrivo : a.arrivo != null ? -1 : b.arrivo != null ? 1 : b.z - a.z));
+
+  B.BarcaRegole = { K, percorso, altezza, centro, nuovaBarca, passo, pilota, urti, classifica, caso };
+})();
+</script>
+<script>
+/* =====================================================================
+   THE BORG 3D - CORSA IN BARCA (minigioco della Sala Giochi)
+   Corsa sul lago contro 3 barche del borgo: schiva le boe, raccogli le
+   monete tra le onde, salta sulle onde lunghe. L'acqua e' la stessa del
+   Laghetto (B3.Acqua: onde, specchio vero, scintille del sole, schiuma,
+   cerchi nell'acqua). Le regole stanno in regole.js (B3.BarcaRegole).
+   Ha una scena 3D tutta sua, come il Go-Kart: il resto del gioco resta
+   fermo e si riprende quando si esce.
+   Comandi: frecce o A/D (sul telefono i due tasti a sinistra) per sterzare,
+   spazio o W (il tasto TURBO a destra) per il turbo.
+   ===================================================================== */
+(function () {
+  'use strict';
+  const B = window.B3, T = B.T, M = B.M, mesh = B.mesh;
+  const PI = Math.PI, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const R = () => B.BarcaRegole;
+  const tempo = s => { if (s == null) return '--'; const m = Math.floor(s / 60), r = s - m * 60; return m + ':' + (r < 10 ? '0' : '') + r.toFixed(2); };
+  const esc = t => String(t == null ? '' : t).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+
+  const BA = { attivo: false };
+  const CHIAVE = 'borg_barca_v1';
+  const SAV = { record: null, partite: 0, vinte: 0, monete: 0 };
+  try { const r = JSON.parse(localStorage.getItem(CHIAVE) || 'null'); if (r) Object.assign(SAV, r); } catch (e) { /* ok */ }
+  const salva = () => { try { localStorage.setItem(CHIAVE, JSON.stringify(SAV)); } catch (e) { /* ok */ } };
+
+  const RIVALI = [{ nome: 'Lampo', col: '#e0453a', bravura: 0.92 }, { nome: 'Biscotto', col: '#f2b33d', bravura: 0.78 }, { nome: 'Saetta', col: '#3f7fe0', bravura: 0.64 }];
+  const COL_IO = '#2fb59a';
+
+  let scena, cam, hemi, sole, P = null, gPerc = null, acqua = null, matAcqua = null, cerchi = null, anim = [], barche = [], io = null;
+  let boeI = null, boeR = null, boeL = null, moneteI = null, schiume = [], spruzzi = null, hud = null, ui = {}, pronto = false;
+  let stato = 'menu', cd = 0, semOld = -1, tasti = {}, bt = { sx: false, dx: false, turbo: false }, camP = new T.Vector3(), camL = new T.Vector3(), tFine = 0, premio = 0;
+  const _m = new T.Matrix4(), _q = new T.Quaternion(), _e = new T.Euler(), _s = new T.Vector3(), _p = new T.Vector3();
+
+  /* =====================================================================
+     SCENA FISSA: cielo, luci, montagne lontane (il percorso si rifa' a ogni gara)
+     ===================================================================== */
+  function costruisciScena() {
+    scena = new T.Scene();
+    cam = new T.PerspectiveCamera(62, 16 / 9, 0.3, 1400);
+    hemi = new T.HemisphereLight(0xa9c4ee, 0x7d6650, 0.5); scena.add(hemi);
+    sole = new T.DirectionalLight(0xffe8be, 0.9); sole.position.set(-60, 120, 80); scena.add(sole); scena.add(sole.target);
+  }
+  function atmosfera() {
+    const nome = (window.Gioco && window.Gioco.stato && window.Gioco.stato.atmosfera) || 'giorno', a = B.CFG.atmosfere[nome] || B.CFG.atmosfere.giorno;
+    if (B.Acqua) B.Acqua.atmosfera(nome);
+    scena.background = B.texCielo(a.cieloAlto, a.cieloBasso);
+    scena.fog = new T.Fog(a.nebbia || 0xd6e9f8, 140, 620);
+    hemi.color.setHex(a.hemiCielo); hemi.groundColor.setHex(a.hemiTerra); hemi.intensity = a.hemi * 1.35;
+    sole.color.setHex(a.sole); sole.intensity = a.soleInt * 1.1;
+    const d = a.soleDir || [-7.5, 15, 10.4]; sole.position.set(d[0] * 8, d[1] * 8, d[2] * 8);
+    const notte = nome === 'notte';
+    if (boeL) boeL.material.emissiveIntensity = notte ? 2.2 : nome === 'tramonto' ? 1.2 : 0.5;
+    return nome;
+  }
+
+  /* =====================================================================
+     IL PERCORSO: acqua con le onde lunghe, rive, alberi, boe, monete, archi
+     ===================================================================== */
+  const Z0 = -220, Z1 = 1560;   // da dove a dove arriva l'acqua (oltre la partenza e l'arrivo)
+  function libera(g) { g.traverse(o => { if (o.geometry) o.geometry.dispose(); [].concat(o.material || []).forEach(m => { if (m.map && m.userData.mia) m.map.dispose(); }); }); }
+
+  function costruisciPercorso(seme) {
+    if (gPerc) { scena.remove(gPerc); libera(gPerc); }
+    gPerc = new T.Group(); scena.add(gPerc); anim = [];
+    P = R().percorso(seme);
+    const L = P.L, MZ = P.mezza;
+
+    /* ---- acqua: un piano solo, lungo, con le onde lunghe nella forma (B3.Acqua per tutto il resto) ---- */
+    const lung = Z1 - Z0, righe = Math.round(lung / 1.2);
+    const geo = new T.PlaneGeometry(150, lung, 6, righe);   // le onde cambiano solo lungo il percorso: pochi spicchi di lato
+    const pos = geo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const z = (Z0 + Z1) / 2 - pos.getY(i);           // la Y del piano diventa -Z dopo la rotazione
+      pos.setZ(i, R().altezza(P, z));
+    }
+    geo.computeVertexNormals();
+    matAcqua = B.Acqua.materiale({ forma: [75, lung / 2], scala: 0.12, forza: 0.62, basso: '#3aa6a6', profondo: '#0c4a66', sabbia: '#b9a77e', alfa: 0.96, riflesso: 1, schiuma: 0.0, caust: 0.9 });
+    acqua = new T.Mesh(geo, matAcqua); acqua.rotation.x = -PI / 2; acqua.position.set(0, 0, (Z0 + Z1) / 2); acqua.frustumCulled = false;
+    gPerc.add(acqua);
+    B.Acqua.collega(acqua, { specchio: true, vicino: 5000, centro: new T.Vector3(0, 3, 40), anim, dimFoto: 128 });
+    cerchi = B.Acqua.cerchi(matAcqua);
+
+    /* ---- schiuma sulle creste delle onde lunghe ---- */
+    const [cvS, xS] = B.tela(256, 32);
+    for (let i = 0; i < 520; i++) { const x = Math.random() * 256, y = 16 + (Math.random() - 0.5) * 26 * Math.random(); xS.fillStyle = 'rgba(255,255,255,' + (0.25 + Math.random() * 0.6) + ')'; xS.beginPath(); xS.arc(x, y, 1 + Math.random() * 3.5, 0, 7); xS.fill(); }
+    const tS = B.tex(cvS, true); tS.repeat.set(6, 1);
+    const matCresta = new T.MeshBasicMaterial({ map: tS, transparent: true, opacity: 0.7, depthWrite: false, blending: T.AdditiveBlending }); matCresta.userData.mia = true;
+    P.onde.forEach(o => {
+      const c = P.cx(o.z), cr = new T.Mesh(new T.PlaneGeometry(2 * MZ + 8, 1.6), matCresta);
+      cr.rotation.x = -PI / 2; cr.position.set(c, o.a + 0.1, o.z + 0.2); cr.renderOrder = 1; gPerc.add(cr);
+      anim.push(t => { tS.offset.x = t * 0.05; });
+    });
+
+    /* ---- rive: due strisce di terra che seguono il canale (sabbia, erba, colline) ---- */
+    const OFF = [-MZ, -7, -2.5, 0.4, 2, 5, 10, 18, 30, 52, 85], ALT = [-4.2, -3.2, -1.0, -0.12, 0.35, 0.8, 1.6, 3.2, 6, 11, 19];   // dal fondo in mezzo al canale fino alle colline
+    const colRiva = (k, s) => { const c = new T.Color(k === 0 ? '#8f8a6a' : k <= 3 ? '#c9b48a' : k === 4 ? '#a9b468' : k < 7 ? '#6fae57' : k < 9 ? '#5f9e4f' : '#7d9a62'); c.offsetHSL(0, 0, (s - 0.5) * 0.05); return c; };
+    [-1, 1].forEach(sg => {
+      const passi = Math.round((Z1 - Z0) / 4), nv = OFF.length, v = [], col = [], idx = [];
+      let sem = R().caso(seme * 7 + (sg > 0 ? 3 : 5));
+      for (let j = 0; j <= passi; j++) {
+        const z = Z0 + j * 4, c = P.cx(z);
+        for (let k = 0; k < nv; k++) {
+          const ru = sem(), y = ALT[k] + (k >= 6 ? (ru - 0.5) * ALT[k] * 0.5 + Math.sin(z * 0.03 + k + sg) * (k - 2) * 0.4 : 0);
+          v.push(c + sg * (MZ + OFF[k] + (k >= 5 ? (ru - 0.5) * 2 : 0)), y, z); const cc = colRiva(k, ru); col.push(cc.r, cc.g, cc.b);
+        }
+      }
+      for (let j = 0; j < passi; j++) for (let k = 0; k < nv - 1; k++) {
+        const a = j * nv + k, b = a + 1, c2 = a + nv, d = c2 + 1;
+        if (sg > 0) idx.push(a, c2, b, b, c2, d); else idx.push(a, b, c2, b, d, c2);
+      }
+      const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(v, 3)); g.setAttribute('color', new T.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals();
+      const riva = new T.Mesh(g, new T.MeshLambertMaterial({ vertexColors: true })); gPerc.add(riva);
+    });
+    // montagne lontane, oltre le colline
+    const matMonte = new T.MeshLambertMaterial({ color: 0x8196c4 }), matNeve = new T.MeshLambertMaterial({ color: 0xf2f4fa });
+    for (let i = 0; i < 26; i++) {
+      const sg = i % 2 ? 1 : -1, z = Z0 + 60 + (i >> 1) * 140 + Math.random() * 60, h = 50 + Math.random() * 60, r = 55 + Math.random() * 40;
+      const m = new T.Mesh(new T.ConeGeometry(r, h, 7), matMonte); m.position.set(P.cx(z) + sg * (MZ + 150 + Math.random() * 60), h / 2 - 4, z); gPerc.add(m);
+      const n = new T.Mesh(new T.ConeGeometry(r * 0.3, h * 0.3, 7), matNeve); n.position.set(m.position.x, h - h * 0.15 - 4, z); gPerc.add(n);
+    }
+
+    /* ---- alberi e sassi sulle rive (instanced: pochi disegni anche se sono tanti) ---- */
+    const alberi = [];
+    for (let z = Z0 + 10; z < Z1 - 10; z += 5) [-1, 1].forEach(sg => {
+      if (Math.random() < 0.35) return;
+      const d = 7 + Math.pow(Math.random(), 1.6) * 40, x = P.cx(z) + sg * (MZ + d);
+      if (Math.abs(z) < 30 && d < 14) return;   // spazio per il pontile
+      alberi.push({ x, z: z + (Math.random() - 0.5) * 4, s: 0.8 + Math.random() * 0.9, pino: Math.random() < 0.45, y: d < 10 ? 0.6 : d < 18 ? 1.3 : 2.4 });
+    });
+    const tronchi = new T.InstancedMesh(new T.CylinderGeometry(0.22, 0.32, 2.4, 6), new T.MeshLambertMaterial({ color: 0x7a5232 }), alberi.length);
+    const pini = alberi.filter(a => a.pino), tondi = alberi.filter(a => !a.pino);
+    const chiomeP = new T.InstancedMesh(new T.ConeGeometry(1.7, 4.6, 7), new T.MeshLambertMaterial({ color: 0xffffff }), pini.length);
+    const chiomeT = new T.InstancedMesh(new T.IcosahedronGeometry(1.9, 1), new T.MeshLambertMaterial({ color: 0xffffff }), tondi.length);
+    const VERDI = ['#2f8a4f', '#3a9a58', '#4aaa52', '#5cc05a', '#7bd05a', '#e0a23a'];
+    alberi.forEach((a, i) => { _m.compose(_p.set(a.x, a.y + 1.2 * a.s, a.z), _q.identity(), _s.set(a.s, a.s, a.s)); tronchi.setMatrixAt(i, _m); });
+    pini.forEach((a, i) => { _m.compose(_p.set(a.x, a.y + 4.2 * a.s, a.z), _q.identity(), _s.set(a.s, a.s * 1.1, a.s)); chiomeP.setMatrixAt(i, _m); chiomeP.setColorAt(i, new T.Color(VERDI[i % 3])); });
+    tondi.forEach((a, i) => { _m.compose(_p.set(a.x, a.y + 3.4 * a.s, a.z), _q.setFromEuler(_e.set(0, i, 0)), _s.set(a.s * 1.1, a.s * 0.95, a.s * 1.1)); chiomeT.setMatrixAt(i, _m); chiomeT.setColorAt(i, new T.Color(VERDI[2 + (i % 4)])); });
+    [tronchi, chiomeP, chiomeT].forEach(m => { m.frustumCulled = false; gPerc.add(m); });
+    const sassi = new T.InstancedMesh(new T.DodecahedronGeometry(0.8, 0), new T.MeshLambertMaterial({ color: 0x8a8578 }), 160);
+    for (let i = 0; i < 160; i++) { const z = Z0 + 20 + Math.random() * (Z1 - Z0 - 40), sg = Math.random() < 0.5 ? -1 : 1, s = 0.5 + Math.random() * 1.1; _m.compose(_p.set(P.cx(z) + sg * (MZ + 0.2 + Math.random() * 2.2), -0.1, z), _q.setFromEuler(_e.set(Math.random() * 3, Math.random() * 3, 0)), _s.set(s, s * 0.6, s)); sassi.setMatrixAt(i, _m); }
+    sassi.frustumCulled = false; gPerc.add(sassi);
+    // casette sulle colline (con il tetto rosso, come nel borgo)
+    for (let i = 0; i < 16; i++) {
+      const z = 40 + i * (L / 16) + Math.random() * 30, sg = i % 2 ? 1 : -1, x = P.cx(z) + sg * (MZ + 13 + Math.random() * 10), g = new T.Group();
+      g.position.set(x, 1.7, z); g.rotation.y = Math.random() * PI; gPerc.add(g);
+      g.add(mesh(new T.BoxGeometry(4, 3, 3.4), M(['#f1e4cc', '#e9d2b0', '#f4ecdf'][i % 3]), { y: 1.5, lb: 0.04, cast: false, recv: false }));
+      const tetto = mesh(new T.ConeGeometry(3.4, 2, 4), M('#c4453b'), { y: 4, cast: false, recv: false }); tetto.rotation.y = PI / 4; tetto.scale.set(1.05, 1, 0.9); g.add(tetto);
+      g.add(mesh(new T.BoxGeometry(0.9, 1.5, 0.1), M('#6b4326'), { y: 0.75, z: 1.72, cast: false, recv: false }));
+    }
+
+    /* ---- pontile di partenza e archi (partenza e arrivo) ---- */
+    const legno = M('#a96f44'), legnoS = M('#6b4326');
+    [-1, 1].forEach(sg => {
+      const pt = new T.Group(); pt.position.set(P.cx(-6) + sg * (MZ - 2), 0, -6); gPerc.add(pt);
+      pt.add(mesh(new T.BoxGeometry(5, 0.25, 14), legno, { y: 0.55, lb: 0.03, cast: false }));
+      for (let k = 0; k < 4; k++) [-2.1, 2.1].forEach(xx => pt.add(mesh(new T.CylinderGeometry(0.18, 0.18, 2.2, 6), legnoS, { x: xx, y: -0.4, z: -6 + k * 4, cast: false })));
+    });
+    function arco(z, testo, colA, colB) {
+      const g = new T.Group(); g.position.set(P.cx(z), 0, z); gPerc.add(g);
+      const W = MZ + 1.5;
+      [-1, 1].forEach(s => {
+        g.add(mesh(new T.CylinderGeometry(0.9, 1.1, 1.2, 12), M('#f4efe6'), { x: s * W, y: 0.2, l: 0.03, cast: false }));   // galleggiante
+        for (let k = 0; k < 6; k++) g.add(mesh(new T.CylinderGeometry(0.55, 0.55, 1.2, 12), M(k % 2 ? colA : colB), { x: s * W, y: 1.2 + k * 1.2, l: 0.025, cast: false }));
+      });
+      const ban = new T.Group(); ban.position.y = 8.6; g.add(ban);
+      ban.add(mesh(new T.BoxGeometry(2 * W + 1.2, 1.9, 0.5), M('#2a1f3a'), { lb: 0.04, cast: false }));
+      const [cv, x] = B.tela(1024, 128); x.fillStyle = '#15121f'; x.fillRect(0, 0, 1024, 128);
+      for (let i = 0; i < 32; i++) for (let j = 0; j < 2; j++) { x.fillStyle = (i + j) % 2 ? '#fff' : '#111'; x.fillRect(i * 32, j * 16, 32, 16); x.fillRect(i * 32, 96 + j * 16, 32, 16); }
+      x.font = '900 64px Arial Black, Impact, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineWidth = 9; x.strokeStyle = '#7a2fd6'; x.strokeText(testo, 512, 66); x.fillStyle = '#ffd36a'; x.fillText(testo, 512, 66);
+      const tx = B.tex(cv);
+      [1, -1].forEach(f => { const p = new T.Mesh(new T.PlaneGeometry(2 * W + 1, 1.7), new T.MeshBasicMaterial({ map: tx, fog: false })); p.position.z = f * 0.26; if (f < 0) p.rotation.y = PI; ban.add(p); });
+      // linea sull'acqua
+      const ln = new T.Mesh(new T.PlaneGeometry(2 * W, 0.8), new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, depthWrite: false })); ln.rotation.x = -PI / 2; ln.position.y = 0.06; g.add(ln);
+      anim.push(t => { g.position.y = Math.sin(t * 1.3 + z) * 0.08; });
+      return g;
+    }
+    arco(0, 'PARTENZA', '#e0453a', '#f4efe6');
+    arco(L, 'ARRIVO', '#2fb59a', '#ffd36a');
+
+    /* ---- boe: rosse e bianche a strisce con la lucina in cima (instanced, dondolano) ---- */
+    const nb = P.boe.length;
+    boeI = new T.InstancedMesh(new T.CylinderGeometry(0.55, 0.72, 1.5, 14), new T.MeshToonMaterial({ color: 0xffffff, gradientMap: M('#fff').gradientMap }), nb);
+    boeR = new T.InstancedMesh(new T.CylinderGeometry(0.62, 0.66, 0.42, 14), new T.MeshToonMaterial({ color: 0xffffff, gradientMap: M('#fff').gradientMap }), nb * 2);
+    boeL = new T.InstancedMesh(new T.SphereGeometry(0.22, 10, 8), new T.MeshToonMaterial({ color: 0xfff1a0, emissive: 0xffc23a, emissiveIntensity: 0.6, gradientMap: M('#fff').gradientMap }), nb);
+    P.boe.forEach((o, i) => { boeI.setColorAt(i, new T.Color(i % 3 === 2 ? '#ffd36a' : '#e0453a')); boeR.setColorAt(2 * i, new T.Color('#f4efe6')); boeR.setColorAt(2 * i + 1, new T.Color('#f4efe6')); o.sc = 0; o.ph = Math.random() * 6; });
+    [boeI, boeR, boeL].forEach(m => { m.frustumCulled = false; gPerc.add(m); });
+    anim.push(aggiornaBoe);
+
+    /* ---- monete d'oro (instanced, girano; quelle sopra le onde brillano di piu') ---- */
+    const [cvM, xM] = B.tela(64, 64); const gr = xM.createRadialGradient(28, 26, 4, 32, 32, 32); gr.addColorStop(0, '#fff6c0'); gr.addColorStop(0.5, '#ffd34a'); gr.addColorStop(1, '#c98a1a'); xM.fillStyle = gr; xM.fillRect(0, 0, 64, 64);
+    xM.fillStyle = '#b8781a'; xM.font = 'bold 40px Georgia'; xM.textAlign = 'center'; xM.textBaseline = 'middle'; xM.fillText('★', 32, 34);
+    const tM = B.tex(cvM);
+    const geoM = new T.CylinderGeometry(0.62, 0.62, 0.14, 20); geoM.rotateX(PI / 2);
+    moneteI = new T.InstancedMesh(geoM, [new T.MeshToonMaterial({ color: 0xffc93a, emissive: 0x6a4a00, emissiveIntensity: 0.6, gradientMap: M('#fff').gradientMap }), new T.MeshBasicMaterial({ map: tM }), new T.MeshBasicMaterial({ map: tM })], P.monete.length);
+    moneteI.frustumCulled = false; gPerc.add(moneteI);
+    anim.push(aggiornaMonete);
+
+    /* ---- scie e spruzzi ---- */
+    const [cvW, xW] = B.tela(64, 64); const gw = xW.createRadialGradient(32, 32, 4, 32, 32, 32); gw.addColorStop(0, 'rgba(255,255,255,.95)'); gw.addColorStop(0.55, 'rgba(255,255,255,.45)'); gw.addColorStop(1, 'rgba(255,255,255,0)'); xW.fillStyle = gw; xW.fillRect(0, 0, 64, 64);
+    for (let i = 0; i < 26; i++) { xW.fillStyle = 'rgba(160,200,215,.35)'; xW.beginPath(); xW.arc(32 + (Math.random() - 0.5) * 30, 32 + (Math.random() - 0.5) * 30, 2 + Math.random() * 4, 0, 7); xW.fill(); }
+    const tW = B.tex(cvW), matW = new T.MeshBasicMaterial({ map: tW, transparent: true, depthWrite: false, opacity: 0.8 }); matW.userData.mia = true;
+    const geoW = new T.PlaneGeometry(1, 1); geoW.rotateX(-PI / 2);
+    schiume = [];
+    for (let i = 0; i < 150; i++) { const m = new T.Mesh(geoW, matW.clone()); m.visible = false; m.renderOrder = 2; gPerc.add(m); schiume.push({ m, t: 0, dur: 1, s0: 1, s1: 3, vx: 0, vz: 0 }); }
+    const NS = 220, gS = new T.BufferGeometry(); gS.setAttribute('position', new T.Float32BufferAttribute(new Float32Array(NS * 3), 3));
+    spruzzi = new T.Points(gS, new T.PointsMaterial({ color: 0xeefaff, size: 0.42, map: B.texAlone ? B.texAlone('rgba(240,252,255,1)') : null, transparent: true, opacity: 0.9, depthWrite: false }));
+    spruzzi.frustumCulled = false; spruzzi.userData = { p: Array.from({ length: NS }, () => ({ x: 0, y: -9, z: 0, vx: 0, vy: 0, vz: 0, t: 0 })), k: 0 }; gPerc.add(spruzzi);
+  }
+
+  function aggiornaBoe(t, dt) {
+    P.boe.forEach((o, i) => {
+      if (o.sc > 0) o.sc = Math.max(0, o.sc - dt * 1.6);
+      const dond = Math.sin(t * 1.7 + o.ph) * 0.12 + Math.sin(t * 9 + o.ph) * o.sc * 0.5, y = Math.sin(t * 2.1 + o.ph) * 0.12 - o.sc * 0.4;
+      _q.setFromEuler(_e.set(dond, 0, Math.cos(t * 1.4 + o.ph) * 0.1 + o.sc * 0.4 * Math.sin(t * 13)));
+      _m.compose(_p.set(o.x, y + 0.45, o.z), _q, _s.set(1, 1, 1)); boeI.setMatrixAt(i, _m);
+      const up = new T.Vector3(0, 1, 0).applyQuaternion(_q);
+      [0.05, 0.6].forEach((h, k) => { _m.compose(_p.set(o.x + up.x * h, y + 0.45 + up.y * h, o.z + up.z * h), _q, _s.set(1, 1, 1)); boeR.setMatrixAt(2 * i + k, _m); });
+      _m.compose(_p.set(o.x + up.x * 1.0, y + 0.45 + up.y * 1.0, o.z + up.z * 1.0), _q, _s.setScalar(0.85 + 0.25 * Math.max(0, Math.sin(t * 4 + o.ph)))); boeL.setMatrixAt(i, _m);
+    });
+    boeI.instanceMatrix.needsUpdate = boeR.instanceMatrix.needsUpdate = boeL.instanceMatrix.needsUpdate = true;
+  }
+  function aggiornaMonete(t) {
+    P.monete.forEach((m, i) => {
+      const presa = io && io.prese[m.i];
+      if (presa) { m.su = (m.su || 0) + 0.04; }
+      const s = presa ? Math.max(0, 1 - m.su * 3) : 1;
+      _q.setFromEuler(_e.set(0, t * 3 + m.i * 0.4, 0));
+      _m.compose(_p.set(m.x, m.y + Math.sin(t * 2.2 + m.i) * 0.12 + (presa ? m.su * 4 : 0), m.z), _q, _s.set(s, s, s)); moneteI.setMatrixAt(i, _m);
+    });
+    moneteI.instanceMatrix.needsUpdate = true;
+  }
+  function schiuma(x, z, s0, s1, dur, vx, vz, op) {
+    let p = schiume.find(q => !q.m.visible) || schiume.reduce((a, b) => (a.t / a.dur > b.t / b.dur ? a : b));
+    Object.assign(p, { t: 0, dur, s0, s1, vx: vx || 0, vz: vz || 0, op: op || 0.8 }); p.m.visible = true; p.m.position.set(x, R().altezza(P, z) + 0.04, z); p.m.rotation.y = Math.random() * 6;
+  }
+  function spruzza(x, y, z, n, forza) {
+    const S = spruzzi.userData;
+    for (let i = 0; i < n; i++) { const q = S.p[S.k++ % S.p.length], a = Math.random() * 6.28, v = forza * (0.4 + Math.random() * 0.8); Object.assign(q, { x, y, z, vx: Math.cos(a) * v, vy: forza * (1 + Math.random() * 1.4), vz: Math.sin(a) * v, t: 1 }); }
+  }
+  function aggiornaEffetti(dt) {
+    schiume.forEach(p => {
+      if (!p.m.visible) return; p.t += dt; const u = p.t / p.dur; if (u >= 1) { p.m.visible = false; return; }
+      const s = p.s0 + (p.s1 - p.s0) * Math.sqrt(u); p.m.scale.set(s, 1, s * 1.3); p.m.material.opacity = p.op * (1 - u) * (1 - u);
+      p.m.position.x += p.vx * dt; p.m.position.z += p.vz * dt; p.vx *= 1 - dt; p.vz *= 1 - dt;
+    });
+    const S = spruzzi.userData, a = spruzzi.geometry.attributes.position;
+    S.p.forEach((q, i) => {
+      if (q.t > 0) { q.t -= dt * 0.9; q.vy -= 18 * dt; q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt; if (q.y < R().altezza(P, q.z) - 0.2) q.t = 0; }
+      a.setXYZ(i, q.x, q.t > 0 ? q.y : -50, q.z);
+    });
+    a.needsUpdate = true;
+  }
+
+  /* =====================================================================
+     LE BARCHE: scafo a punta, fascia colorata, parabrezza, motore, pilota
+     ===================================================================== */
+  function modelloBarca(colore, look, nome) {
+    const root = new T.Group(), corpo = new T.Group(); root.add(corpo);
+    const sag = new T.Shape();   // sagoma vista dall'alto: poppa larga, prua a punta (z verso la prua)
+    sag.moveTo(-0.95, -1.9); sag.lineTo(0.95, -1.9); sag.quadraticCurveTo(1.12, 0.2, 0.62, 1.35); sag.quadraticCurveTo(0.3, 1.95, 0, 2.25); sag.quadraticCurveTo(-0.3, 1.95, -0.62, 1.35); sag.quadraticCurveTo(-1.12, 0.2, -0.95, -1.9);
+    const scafo = new T.ExtrudeGeometry(sag, { depth: 0.75, bevelEnabled: true, bevelThickness: 0.12, bevelSize: 0.1, bevelSegments: 2, curveSegments: 10 });
+    scafo.rotateX(PI / 2); scafo.translate(0, 0.62, 0);   // la profondita' va verso il basso
+    // stringo il fondo: lo scafo e' a V, non una scatola
+    const sp = scafo.attributes.position; for (let i = 0; i < sp.count; i++) { const y = sp.getY(i); if (y < 0.3) { const k = 0.62 + (y + 0.25) * 0.6; sp.setX(i, sp.getX(i) * clamp(k, 0.45, 1)); } }
+    scafo.computeVertexNormals();
+    corpo.add(mesh(scafo, M('#f4efe6'), { l: 0.04, cast: false, recv: false }));
+    const fascia = new T.ExtrudeGeometry(sag, { depth: 0.22, bevelEnabled: false, curveSegments: 10 }); fascia.rotateX(PI / 2); fascia.scale(1.035, 1, 1.02); fascia.translate(0, 0.56, 0);
+    corpo.add(mesh(fascia, M(colore), { cast: false, recv: false }));
+    // ponte di legno
+    const ponte = new T.ShapeGeometry(sag, 8); ponte.rotateX(-PI / 2); ponte.scale(0.86, 1, 0.9); ponte.translate(0, 0.66, -0.05);
+    corpo.add(mesh(ponte, M('#b98552'), { cast: false, recv: false }));
+    // parabrezza, sedile, motore fuoribordo
+    const vetro = new T.Mesh(new T.BoxGeometry(1.3, 0.42, 0.05), new T.MeshToonMaterial({ color: 0xbfe8ff, transparent: true, opacity: 0.55, gradientMap: M('#fff').gradientMap })); vetro.position.set(0, 0.95, 0.55); vetro.rotation.x = -0.5; corpo.add(vetro);
+    corpo.add(mesh(new T.BoxGeometry(1.36, 0.06, 0.06), M('#2a2d38'), { y: 1.15, z: 0.44, cast: false }));
+    corpo.add(mesh(new T.BoxGeometry(1.0, 0.32, 0.6), M(colore), { y: 0.82, z: -0.55, lb: 0.03, cast: false }));
+    const mot = new T.Group(); mot.position.set(0, 0.7, -2.0); corpo.add(mot);
+    mot.add(mesh(new T.BoxGeometry(0.5, 0.55, 0.45), M('#2a2d38'), { y: 0.3, lb: 0.03, cast: false }));
+    mot.add(mesh(new T.BoxGeometry(0.14, 0.9, 0.18), M('#3a3d48'), { y: -0.35, z: -0.05, cast: false }));
+    mot.add(mesh(new T.BoxGeometry(0.52, 0.12, 0.47), M(colore), { y: 0.6, cast: false }));
+    const elica = new T.Mesh(new T.BoxGeometry(0.5, 0.06, 0.08), M('#c8c8d0')); elica.position.set(0, -0.72, -0.15); mot.add(elica);
+    // pilota: l'avatar del borgo, seduto
+    let av = null;
+    if (look) { av = B.creaAvatar(look); av.sedT = av.sed = 1; av.root.position.set(0, 0.62, -0.5); av.root.scale.setScalar(0.92); corpo.add(av.root); }
+    let et = null;
+    if (nome) { et = B.etichetta(nome, { sfondo: colore, colore: '#fff', altezza: 0.42 }); et.position.y = 2.7; root.add(et); }
+    return { root, corpo, elica, av, et };
+  }
+
+  function nuovaGara() {
+    const seme = (Math.random() * 1e9) >>> 0;
+    costruisciPercorso(seme);
+    const nomeAtm = atmosfera();
+    barche.forEach(b => { if (b.mod) scena.remove(b.mod.root); });
+    const demo = (window.CONFIG && window.CONFIG.utentiDemo ? window.CONFIG.utentiDemo.slice() : []).sort(() => Math.random() - 0.5);
+    const mioLook = B.app && B.app.io && B.app.io.av ? B.app.io.av.look : {};
+    const corsie = [1, 0, 2, 3];
+    barche = [{ nome: 'Tu', col: COL_IO, look: mioLook, bravura: null }].concat(RIVALI.map((r, i) => Object.assign({}, r, { look: (demo[i] || {}).look || {} }))).map((d, i) => {
+      const b = R().nuovaBarca(P, corsie[i], d.nome); b.col = d.col; b.bravura = d.bravura; b.io = i === 0;
+      b.mod = modelloBarca(d.col, d.look, b.io ? null : d.nome); scena.add(b.mod.root); b.tScia = 0;
+      return b;
+    });
+    io = barche[0];
+    stato = 'conto'; cd = 3.4; semOld = -1; premio = 0;
+    camP.set(io.x, 6, io.z - 14); camL.set(io.x, 1, io.z + 8);
+    for (const k in tasti) tasti[k] = false; bt.sx = bt.dx = bt.turbo = false;
+    ui.fine.style.display = 'none'; ui.menu.style.display = 'none'; hud.classList.remove('menu');
+    BA._atm = nomeAtm;
+  }
+
+  /* =====================================================================
+     UN FOTOGRAMMA
+     ===================================================================== */
+  function comandoIo() {
+    if (BA._auto) return R().pilota(io, P, BA._auto);   // solo per le prove: guida il computer
+    let s = 0;
+    if (bt.sx || tasti.arrowleft || tasti.a) s -= 1;
+    if (bt.dx || tasti.arrowright || tasti.d) s += 1;
+    // sterzo: "sinistra" sullo schermo = verso +x visto da dietro (la camera guarda verso +z, quindi +x e' a sinistra)
+    return { sterzo: -s, turbo: bt.turbo || tasti[' '] || tasti.w || tasti.arrowup };
+  }
+  function eventi(b, ev) {
+    for (const e of ev) {
+      if (e.tipo === 'boa') {
+        const o = P.boe[e.i]; if (o) o.sc = 1;
+        spruzza(e.x, 0.6, e.z, 26, 4); schiuma(e.x, e.z, 1.5, 5, 1.4, 0, 0, 0.9);
+        if (cerchi) cerchi.tocca(e.x - acqua.position.x, e.z - acqua.position.z, 1.2);
+        if (b.io) { messaggio('Boa! 💥'); B.Audio.sfx('boing'); vibra(60); }
+      } else if (e.tipo === 'moneta' && b.io) {
+        B.Audio.sfx('pop', 0.7); spruzza(e.x, e.y, e.z, 6, 1.5);
+        if (e.onda) messaggio('Moneta al volo! ✨');
+      } else if (e.tipo === 'carica' && b.io) { messaggio('Turbo pronto! ⚡'); B.Audio.bip(true); }
+      else if (e.tipo === 'turbo') { if (b.io) messaggio('TURBO! 🔥'); spruzza(b.x, 0.5, b.z - 2, 14, 3); }
+      else if (e.tipo === 'atterra') {
+        spruzza(b.x, b.y + 0.2, b.z, 10 + e.forza * 30, 2 + e.forza * 4); schiuma(b.x, b.z, 2, 6, 1.6, 0, 0, 0.9);
+        if (cerchi) cerchi.tocca(b.x - acqua.position.x, b.z - acqua.position.z, 0.6 + e.forza);
+        if (b.io) { B.Audio.sfx('colpo', 0.5 + e.forza * 0.5); vibra(30); }
+      } else if (e.tipo === 'salto' && b.io) messaggio('Salto! 🌊');
+      else if (e.tipo === 'urto') { spruzza((e.a.x + e.b.x) / 2, 0.6, (e.a.z + e.b.z) / 2, 10, 2.5); messaggio('Sportellata! 🚤'); B.Audio.sfx('colpo', 0.7); vibra(40); }
+      else if (e.tipo === 'riva' && b.io) { spruzza(b.x, 0.4, b.z, 10, 2); B.Audio.sfx('colpo', 0.6); }
+      else if (e.tipo === 'arrivo' && b.io) finisci();
+    }
+  }
+  const vibra = ms => { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) { /* ok */ } };
+  let tMsg = 0;
+  function messaggio(t) { ui.msg.textContent = t; ui.msg.style.opacity = t ? 1 : 0; tMsg = 1.3; }
+
+  function aggiornaModello(b, dt, t) {
+    const m = b.mod, cH = Math.cos(b.h);
+    m.root.position.set(b.x, b.y, b.z); m.root.rotation.y = b.h;
+    // beccheggio (prua su in velocita' e sulle onde) e rollio (in curva si piega)
+    const pend = (R().altezza(P, b.z + 1.5) - R().altezza(P, b.z - 1.5)) / 3;
+    const beccheggio = -Math.atan(pend) * 0.9 - b.v / 35 * 0.12 - (b.volo ? clamp(b.vy * 0.03, -0.25, 0.2) : 0);
+    m.corpo.rotation.x += (beccheggio - m.corpo.rotation.x) * Math.min(1, dt * 8);
+    m.corpo.rotation.z += (-b.sterzo * 0.22 * clamp(b.v / 20, 0, 1) - m.corpo.rotation.z) * Math.min(1, dt * 6);
+    m.corpo.position.y = b.volo ? 0 : Math.sin(t * 7 + b.x) * 0.04;
+    m.elica.rotation.z += dt * (8 + b.v * 2);
+    if (m.av) m.av.aggiorna(dt, 0, t);
+    if (m.et) m.et.visible = !io || b.z > io.z - 1;   // il nome di chi e' dietro la camera coprirebbe la vista
+    // scia: schiuma che resta dietro, due baffi ai lati della prua
+    if (!b.volo && b.v > 4 && b.arrivo == null || (b.arrivo != null && b.v > 6)) {
+      b.tScia -= dt;
+      if (b.tScia <= 0) {
+        b.tScia = 0.045;
+        const sx = Math.sin(b.h), lx = cH;
+        schiuma(b.x - sx * 2.3, b.z - cH * 2.3, 0.9, 3.2 + b.v * 0.06, 1.7, -sx * 2, -cH * 2, 0.85);
+        [-1, 1].forEach(s => schiuma(b.x + lx * s * 0.9 + sx * 0.8, b.z - sx * s * 0.9 + cH * 0.8, 0.5, 1.6, 0.9, lx * s * 3, -sx * s * 3, 0.6));
+        if (b.turbo > 0) spruzza(b.x - sx * 2.4, 0.4, b.z - cH * 2.4, 2, 2.5);
+      }
+    }
+  }
+
+  BA.frame = function (dt, t, renderer) {
+    dt = Math.min(dt, 0.05);
+    const copre = window.UI && window.UI.paginaPiena && window.UI.paginaPiena();
+    const asp = renderer.domElement.width / renderer.domElement.height; if (Math.abs(cam.aspect - asp) > 0.001) { cam.aspect = asp; cam.updateProjectionMatrix(); }
+    if (copre || !P) return;
+    if (stato === 'conto') {
+      cd -= dt; const n = Math.ceil(cd - 0.4), sv = cd > 0.4 ? 4 - n : 4;
+      ui.grande.style.opacity = 1; ui.grande.textContent = cd > 0.4 ? String(n) : 'VIA!';
+      if (sv !== semOld) { semOld = sv; B.Audio.bip(sv === 4); }
+      if (cd <= 0.4) { stato = 'corsa'; setTimeout(() => { if (stato !== 'conto') ui.grande.style.opacity = 0; }, 700); }
+    }
+    if (stato === 'corsa' || stato === 'fine') {
+      // a passi piccoli (le regole sono pensate a 1/60 s)
+      let resto = dt;
+      while (resto > 1e-4) {
+        const h = Math.min(resto, 1 / 60); resto -= h;
+        barche.forEach(b => eventi(b, R().passo(b, b.io ? (stato === 'fine' ? { sterzo: 0 } : comandoIo()) : R().pilota(b, P, b.bravura), h, P)));
+        eventi(io, R().urti(barche).filter(e => e.a === io || e.b === io));
+      }
+      if (stato === 'fine') tFine += dt;
+    }
+    if (tMsg > 0) { tMsg -= dt; if (tMsg <= 0) ui.msg.style.opacity = 0; }
+    barche.forEach(b => aggiornaModello(b, dt, t));
+    anim.forEach(f => f(t, dt));
+    if (cerchi) cerchi.passa(dt);
+    aggiornaEffetti(dt);
+    B.Audio.motore(stato === 'conto' ? 0.05 : clamp(io.v / 40, 0, 0.75), stato === 'corsa');
+    // camera dietro la barca (piu' lontana e bassa quando corre, segue i salti con calma)
+    const sx = Math.sin(io.h * 0.5), cz = Math.cos(io.h * 0.5), dist = 9 + io.v * 0.09, alt = 4.2 + io.v * 0.03;
+    const ex = r => 1 - Math.exp(-dt * r);
+    if (stato === 'menu') {   // nel menu la camera gira piano attorno alla barca ferma al pontile
+      const a = 2.4 + Math.sin(t * 0.12) * 0.5; camP.set(io.x + Math.sin(a) * 11, 3.4, io.z - Math.cos(a) * 11 + 2); camL.set(io.x, 1.0, io.z + 1);
+    } else {
+      _p.set(io.x - sx * dist, Math.max(io.y * 0.6, 0) + alt, io.z - cz * dist);
+      camP.lerp(_p, ex(stato === 'fine' ? 1.5 : 6));
+      camL.lerp(_s.set(io.x + sx * 8, io.y * 0.5 + 1.2, io.z + cz * 8), ex(8));
+    }
+    cam.position.copy(camP); cam.lookAt(camL);
+    const fv = 60 + clamp(io.v - 20, 0, 20) * 0.6 + (io.turbo > 0 ? 6 : 0); if (Math.abs(fv - cam.fov) > 0.05) { cam.fov += (fv - cam.fov) * ex(4); cam.updateProjectionMatrix(); }
+    sole.target.position.set(io.x, 0, io.z); sole.position.set(io.x - 60, 120, io.z + 80);
+    // schermata
+    const cl = R().classifica(barche);
+    ui.pos.textContent = (cl.indexOf(io) + 1) + '°/' + cl.length;
+    ui.tempo.textContent = tempo(stato === 'conto' ? 0 : io.arrivo != null ? io.arrivo : io.t);
+    ui.monete.textContent = '🪙 ' + io.monete;
+    ui.turbo.innerHTML = '⚡'.repeat(io.cariche) + '<span style="opacity:.3">' + '⚡'.repeat(R().K.TURBO_MAX - io.cariche) + '</span>';
+    ui.turbo.parentNode.classList.toggle('pieno', io.cariche > 0);
+    ui.prog.style.width = clamp(io.z / P.L, 0, 1) * 100 + '%';
+    barche.forEach((b, i) => { ui.punti[i].style.left = clamp(b.z / P.L, 0, 1) * 100 + '%'; });
+    ui.vel.textContent = Math.round(io.v * 3.6) + ' km/h';
+    renderer.render(scena, cam);
+  };
+
+  function finisci() {
+    if (stato === 'fine') return;
+    stato = 'fine'; tFine = 0;
+    // si aspetta un attimo che arrivino gli altri (chi non arriva in tempo e' dietro)
+    setTimeout(mostraFine, 2200);
+  }
+  function mostraFine() {
+    if (!BA.attivo || stato !== 'fine') return;
+    const cl = R().classifica(barche), pos = cl.indexOf(io) + 1, t = io.arrivo;
+    const nuovoRec = SAV.record == null || t < SAV.record;
+    SAV.partite++; if (pos === 1) SAV.vinte++; SAV.monete += io.monete; if (nuovoRec) SAV.record = +t.toFixed(2); salva();
+    const molt = (pos === 1 ? 1.6 : pos === 2 ? 1.3 : pos === 3 ? 1.1 : 0.7) * (1 + Math.min(io.monete, 40) / 80);
+    premio = B.Eco && B.Eco.premioGioco ? B.Eco.premioGioco('barca', molt) : 0;
+    if (B.Miss && B.Miss.ev) { B.Miss.ev('barca'); B.Miss.ev('gioco'); }
+    B.Audio.sfx(pos === 1 ? 'vittoria' : 'sconfitta');
+    ui.fine.innerHTML = '<h3>' + (pos === 1 ? '&#x1F947; Hai vinto!' : pos === 2 ? '&#x1F948; Secondo posto' : pos === 3 ? '&#x1F949; Terzo posto' : pos + '° posto') + '</h3>' +
+      '<div class="r">Tempo ' + tempo(t) + (nuovoRec ? ' &middot; <b>nuovo record!</b>' : ' &middot; record ' + tempo(SAV.record)) + '</div>' +
+      '<div class="r">🪙 ' + io.monete + ' monete &middot; ' + io.colpi + (io.colpi === 1 ? ' boa presa' : ' boe prese') + '</div>' +
+      '<ol>' + cl.map(b => '<li' + (b === io ? ' class="io"' : '') + '>' + esc(b.nome) + ' <span>' + (b.arrivo != null ? tempo(b.arrivo) : 'in arrivo') + '</span></li>').join('') + '</ol>' +
+      (premio ? '<div class="premio">' + B.Eco.ico + ' +' + B.Eco.fmt(premio) + '</div>' : '') +
+      '<button id="bc-ancora">Rigioca</button><button class="s" id="bc-via">Esci</button>';
+    ui.fine.style.display = 'block';
+    ui.fine.querySelector('#bc-ancora').onclick = () => nuovaGara();
+    ui.fine.querySelector('#bc-via').onclick = () => BA.esci();
+  }
+
+  /* =====================================================================
+     SCHERMATA (HUD) E COMANDI
+     ===================================================================== */
+  function creaHud() {
+    const st = document.createElement('style');
+    st.textContent = `
+body.bc-attivo #barra-alto,body.bc-attivo #controlli,body.bc-attivo #btn-contesto,body.bc-attivo #chat,body.bc-attivo #minimappa-box,body.bc-attivo #joy,body.bc-attivo #tabbar{display:none!important}
+body.bc-attivo #app{--h-tab:0px;transition:none}
+#bc-hud{position:absolute;inset:0;z-index:12;pointer-events:none;font-family:system-ui,sans-serif;color:#fff8e8;display:none}
+body.bc-attivo #bc-hud{display:block}
+#bc-hud .kb{position:absolute;top:calc(env(safe-area-inset-top,0px) + 12px);padding:7px 13px;border-radius:14px;background:rgba(20,30,50,.7);font-weight:800;font-size:16px;text-shadow:0 1px 2px #000}
+#bc-pos{left:12px;font-size:26px!important}
+#bc-tempo{left:12px;top:calc(env(safe-area-inset-top,0px) + 62px)!important;font-size:14px!important;font-variant-numeric:tabular-nums}
+#bc-mon{left:12px;top:calc(env(safe-area-inset-top,0px) + 100px)!important;font-size:15px!important}
+#bc-vel{left:12px;top:calc(env(safe-area-inset-top,0px) + 138px)!important;font-size:13px!important;font-variant-numeric:tabular-nums}
+#bc-esci{right:12px;pointer-events:auto;border:0;color:#fff8e8;font:inherit;cursor:pointer}
+#bc-barra{position:absolute;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + 16px);width:min(46%,340px);height:10px;border-radius:6px;background:rgba(20,30,50,.6);border:2px solid rgba(255,248,232,.6)}
+#bc-barra i{position:absolute;left:0;top:0;bottom:0;border-radius:6px;background:linear-gradient(90deg,#5ad6c4,#ffd36a)}
+#bc-barra b{position:absolute;top:-5px;width:14px;height:14px;margin-left:-7px;border-radius:50%;border:2px solid #fff}
+#bc-barra b.io{width:18px;height:18px;top:-7px;margin-left:-9px;z-index:2}
+#bc-msg{position:absolute;left:0;right:0;top:24%;text-align:center;font-size:28px;font-weight:900;text-shadow:0 3px 0 #0c4a66,0 0 14px #000;opacity:0;transition:opacity .25s}
+#bc-grande{position:absolute;left:0;right:0;top:30%;text-align:center;font-size:96px;font-weight:900;text-shadow:0 4px 0 #0c4a66,0 0 18px #000;opacity:0}
+#bc-sterzo{position:absolute;left:14px;bottom:22px;display:flex;gap:12px;pointer-events:auto;touch-action:none}
+#bc-sterzo button,#bc-tb{width:88px;height:96px;border-radius:30px;border:2px solid rgba(255,248,232,.75);background:rgba(20,30,50,.55);color:#fff8e8;font-size:32px;font-weight:900;touch-action:none;user-select:none;-webkit-user-select:none}
+#bc-sterzo button.on{background:rgba(255,211,106,.85);color:#3b2a14}
+#bc-tb{position:absolute;right:16px;bottom:22px;width:110px;height:110px;border-radius:50%;font-size:15px;pointer-events:auto;line-height:1.2}
+#bc-tb span{display:block;font-size:17px;letter-spacing:1px}
+#bc-tb.pieno{background:rgba(255,140,40,.8);box-shadow:0 0 18px rgba(255,180,60,.8)}
+#bc-tb.on{transform:scale(.94)}
+#bc-menu,#bc-fine{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(88%,380px);max-height:92%;overflow-y:auto;background:rgba(14,36,56,.93);border:2px solid #ffd36a;border-radius:22px;padding:14px 16px;pointer-events:auto;text-align:center;display:none}
+#bc-menu h3,#bc-fine h3{margin:0 0 8px;font-size:22px;color:#ffe9a8}
+#bc-menu p{font-size:14px;line-height:1.4;margin:0 0 10px;text-align:left}
+#bc-menu .r,#bc-fine .r{font-size:14px;margin-bottom:6px;opacity:.92}
+#bc-fine ol{text-align:left;margin:8px auto;padding-left:26px;max-width:260px;font-size:15px}
+#bc-fine li span{float:right;opacity:.8;font-variant-numeric:tabular-nums}
+#bc-fine li.io{color:#ffd36a;font-weight:800}
+#bc-fine .premio{font-size:16px;font-weight:800;margin:6px 0}
+#bc-menu button,#bc-fine button{border:0;border-radius:14px;padding:10px 18px;margin:4px;font:inherit;font-weight:800;font-size:16px;cursor:pointer;background:#ffd36a;color:#3b2a14}
+#bc-menu button.s,#bc-fine button.s{background:#3f5a7a;color:#fff8e8}
+body.pc #bc-sterzo,body.pc #bc-tb{display:none}
+#bc-hud.menu .kb:not(#bc-esci),#bc-hud.menu #bc-barra,#bc-hud.menu #bc-sterzo,#bc-hud.menu #bc-tb{display:none}`;
+    document.head.appendChild(st);
+    hud = document.createElement('div'); hud.id = 'bc-hud';
+    hud.innerHTML = '<div class="kb" id="bc-pos">1°/4</div><div class="kb" id="bc-tempo">0:00.00</div><div class="kb" id="bc-mon">🪙 0</div><div class="kb" id="bc-vel">0 km/h</div><button class="kb" id="bc-esci">&#x2715; Esci</button>' +
+      '<div id="bc-barra"><i></i></div><div id="bc-msg"></div><div id="bc-grande"></div>' +
+      '<div id="bc-sterzo"><button id="bc-sx" aria-label="Sinistra">&#x25C0;</button><button id="bc-dx" aria-label="Destra">&#x25B6;</button></div><button id="bc-tb" aria-label="Turbo"><span id="bc-cariche"></span>TURBO</button>' +
+      '<div id="bc-menu"></div><div id="bc-fine"></div>';
+    document.getElementById('hud').appendChild(hud);
+    ui = { pos: hud.querySelector('#bc-pos'), tempo: hud.querySelector('#bc-tempo'), monete: hud.querySelector('#bc-mon'), vel: hud.querySelector('#bc-vel'), prog: hud.querySelector('#bc-barra i'), msg: hud.querySelector('#bc-msg'), grande: hud.querySelector('#bc-grande'), turbo: hud.querySelector('#bc-cariche'), menu: hud.querySelector('#bc-menu'), fine: hud.querySelector('#bc-fine') };
+    ui.punti = [COL_IO].concat(RIVALI.map(r => r.col)).map((c, i) => { const b = document.createElement('b'); b.style.background = c; if (!i) b.className = 'io'; hud.querySelector('#bc-barra').appendChild(b); return b; });
+    hud.querySelector('#bc-esci').addEventListener('click', () => BA.esci());
+    const tieni = (el, k) => {
+      const giu = e => { e.preventDefault(); e.stopPropagation(); bt[k] = true; el.classList.add('on'); try { el.setPointerCapture(e.pointerId); } catch (x) { /* ok */ } };
+      const su = e => { e.preventDefault(); bt[k] = false; el.classList.remove('on'); };
+      el.addEventListener('pointerdown', giu); el.addEventListener('pointerup', su); el.addEventListener('pointercancel', su); el.addEventListener('lostpointercapture', su);
+    };
+    tieni(hud.querySelector('#bc-sx'), 'sx'); tieni(hud.querySelector('#bc-dx'), 'dx'); tieni(hud.querySelector('#bc-tb'), 'turbo');
+    window.addEventListener('keydown', e => { if (!BA.attivo) return; const k = e.key.toLowerCase(); tasti[k] = true; if ([' ', 'arrowleft', 'arrowright', 'arrowup', 'arrowdown'].includes(k)) e.preventDefault(); });
+    window.addEventListener('keyup', e => { tasti[e.key.toLowerCase()] = false; });
+  }
+  function menu() {
+    stato = 'menu'; hud.classList.add('menu');
+    ui.fine.style.display = 'none';
+    ui.menu.innerHTML = '<h3>&#x1F6A4; Corsa in barca</h3>' +
+      '<p>Corri sul lago contro Lampo, Biscotto e Saetta. La barca va da sola: tu sterzi.</p>' +
+      '<p>&#x1F534; Le <b>boe</b> ti fermano di colpo. &#x1FA99; Ogni 5 <b>monete</b> ti danno un <b>turbo</b>. &#x1F30A; Sulle <b>onde lunghe</b>, se arrivi veloce, la barca salta: le monete sopra le onde si prendono solo in volo.</p>' +
+      '<p style="opacity:.85">' + (B.touch ? 'Tasti &#x25C0; &#x25B6; a sinistra per sterzare, TURBO a destra.' : '<b>Frecce</b> o <b>A</b>/<b>D</b> per sterzare, <b>spazio</b> per il turbo.') + '</p>' +
+      '<div class="r">' + (SAV.record != null ? 'Il tuo record: <b>' + tempo(SAV.record) + '</b> &middot; vittorie ' + SAV.vinte + ' su ' + SAV.partite : 'Prima corsa: buona fortuna!') + '</div>' +
+      '<button id="bc-parti">Via!</button><button class="s" id="bc-no">Esci</button>';
+    ui.menu.style.display = 'block';
+    ui.menu.querySelector('#bc-parti').onclick = () => nuovaGara();
+    ui.menu.querySelector('#bc-no').onclick = () => BA.esci();
+  }
+
+  BA.avvia = function () {
+    if (!window.B3.app || !R()) return;
+    if (!scena) costruisciScena();
+    if (!pronto) { creaHud(); pronto = true; }
+    BA.attivo = true; document.body.classList.add('bc-attivo'); try { document.getElementById('toast').classList.remove('visibile'); } catch (e) { /* ok */ }
+    if (B.app.joy) B.app.joy.x = B.app.joy.y = 0;
+    try { screen.orientation.lock('landscape').catch(() => { }); } catch (e) { /* ok */ }
+    B.orienta(true);
+    // dietro al menu si vede gia' il lago (una gara di prova ferma)
+    if (!P) { costruisciPercorso(1); atmosfera(); barche = []; const b = R().nuovaBarca(P, 1.5, 'Tu'); b.io = true; b.mod = modelloBarca(COL_IO, B.app.io && B.app.io.av ? B.app.io.av.look : {}); scena.add(b.mod.root); b.tScia = 0; barche = [b]; io = b; camP.set(b.x - 6, 5, b.z - 12); camL.set(b.x, 1, b.z + 6); }
+    else atmosfera();
+    menu();
+  };
+  BA.esci = function () {
+    BA.attivo = false; stato = 'menu'; B.Audio.motore(-1); document.body.classList.remove('bc-attivo');
+    if (ui.fine) ui.fine.style.display = 'none'; if (ui.menu) ui.menu.style.display = 'none'; if (ui.grande) ui.grande.style.opacity = 0;
+    for (const k in tasti) tasti[k] = false; bt.sx = bt.dx = bt.turbo = false;
+    if (B.app && B.app.joy) B.app.joy.x = B.app.joy.y = 0;
+    try { screen.orientation.unlock(); } catch (e) { /* ok */ } B.orienta(false);
+  };
+  // per le prove dal browser
+  BA._s = () => ({ stato, io: io && { x: io.x, y: io.y, z: io.z, v: io.v, monete: io.monete, colpi: io.colpi, arrivo: io.arrivo, volo: io.volo }, barche: barche.map(b => ({ nome: b.nome, z: b.z, arrivo: b.arrivo })), P });
+  BA._via = () => { cd = 0.39; };
+  BA._tasti = tasti; BA._bt = bt;
+  BA._cam = (p, l) => { camP.copy(p); camL.copy(l); };
+  BA._io = () => io;
+  BA.modello = modelloBarca;   // la barchetta nella vasca della Sala Giochi
+  B.Barca = BA;
 })();
 </script>
 <script>
@@ -27038,7 +28254,7 @@ body.pc #rd-hud .tasto,body.pc #rd-hud .base{display:none}
     quote: { minigiochi: 0.40, missioni: 0.20, accesso: 0.15, piazza: 0.25 },
     partite: 6,                                      // partite premiate a pieno al giorno, su tutti i minigiochi insieme
     dopoTetto: 0.2,                                  // oltre la quota del giorno una partita rende solo il 20%
-    giochi: { kart: 1, paintball: 1, cripta: 1.6, belinverse: 1, borgbubble: 1, nascondino: 1, scacchi: 1, fronte: 1.2 }   // peso di una partita (la Cripta dura di piu', il Fronte un po')
+    giochi: { kart: 1, paintball: 1, cripta: 1.6, belinverse: 1, borgbubble: 1, nascondino: 1, scacchi: 1, fronte: 1.2, barca: 1 }   // peso di una partita (la Cripta dura di piu', il Fronte un po')
   };
   const oggiG = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
   function registra(fonte, n) {
@@ -27947,7 +29163,8 @@ body.arredando #joy,body.arredando #controlli,body.arredando #btn-contesto,body.
       { id: 'ruota', t: 'Fai un giro sulla ruota panoramica', ev: 'ruota', n: 1, r: 20 },
       { id: 'mercato', t: 'Compra o vendi qualcosa al mercatino', ev: 'mercato', n: 1, r: 20 },
       { id: 'scacchi', t: 'Gioca una partita a scacchi', ev: 'scacchi', n: 1, r: 25 },
-      { id: 'fronte', t: 'Gioca una partita al Fronte della Cometa', ev: 'fronte', n: 1, r: 25 }
+      { id: 'fronte', t: 'Gioca una partita al Fronte della Cometa', ev: 'fronte', n: 1, r: 25 },
+      { id: 'barca', t: 'Fai una corsa in barca nella Sala Giochi', ev: 'barca', n: 1, r: 25 }
     ],
     settimanale: { t: 'Completa 5 missioni quotidiane in una settimana', n: 5, coins: Math.round(B.Eco.quota('missioni') * 1.5 / 5) * 5, premio: 'statua' },
     serieLunga: { giorni: 7, premio: 'lanterna' },
@@ -28243,10 +29460,18 @@ body.arredando #joy,body.arredando #controlli,body.arredando #btn-contesto,body.
     };
     ellisse(L.rx + 2.1, L.rz + 2.1, '#9cc77a', 0.012);                // prato attorno
     ellisse(L.rx + 1.2, L.rz + 1.2, '#d9c8a2', 0.016);                // sabbia della riva
-    const acqua = ellisse(L.rx + 0.15, L.rz + 0.15, '#4fa8d6', 0.05, { emissive: new T.Color('#1f7fb3'), emissiveIntensity: 0.35 });
-    const fondo = ellisse(L.rx * 0.62, L.rz * 0.62, '#3a8cc0', 0.055, { emissive: new T.Color('#1a6a9c'), emissiveIntensity: 0.3 });
-    ctx.anim.push(t => { acqua.material.emissiveIntensity = 0.33 + Math.sin(t * 1.3) * 0.06; fondo.material.emissiveIntensity = 0.28 + Math.sin(t * 1.3 + 1) * 0.05; });
+    // fondale: sabbia che scende verso il centro, sotto l'acqua trasparente
+    ellisse(L.rx + 0.15, L.rz + 0.15, '#a89a74', 0.02);
+    ellisse(L.rx * 0.7, L.rz * 0.7, '#5f6e52', 0.024);
+    // acqua vera (B3.Acqua): specchio, onde, sole sull'acqua, schiuma sulla riva, cerchi
+    const AQ = B.Acqua, AX = L.rx + 0.15, AZ = L.rz + 0.15;
+    const matLago = AQ.materiale({ forma: [AX, AZ], scala: 0.11, forza: 0.2, basso: '#4bb0a2', profondo: '#1b7290', sabbia: '#b3a27a', alfa: 0.96, schiuma: 0.5, caust: 0.9 });
+    const geoLago = new T.CircleGeometry(1, 96); geoLago.scale(AX, AZ, 1);
+    const acqua = new T.Mesh(geoLago, matLago); acqua.rotation.x = -PI / 2; acqua.position.y = 0.05; acqua.renderOrder = 2; g.add(acqua);
     W.acquaY = 0.06;
+    g.updateMatrixWorld(true);
+    AQ.collega(acqua, { specchio: true, centro: new T.Vector3(L.x, 1.2, L.z), anim: ctx.anim });
+    const increspa = AQ.cerchi(matLago);
 
     // sassi della riva (tutti in una sola mesh)
     const sassi = [], NS = 64;
@@ -28282,7 +29507,8 @@ body.arredando #joy,body.arredando #controlli,body.arredando #btn-contesto,body.
     const ombre = [];
     for (let i = 0; i < 5; i++) {
       const o = new T.Mesh(new T.CircleGeometry(1, 12), new T.MeshBasicMaterial({ color: 0x1d5a7a, transparent: true, opacity: 0.45, depthWrite: false }));
-      o.rotation.x = -PI / 2; o.scale.set(0.42, 0.15, 1); o.position.y = 0.068; g.add(o); ombre.push({ o, r: rnd(0.25, 0.75), v: rnd(0.12, 0.3) * (i % 2 ? 1 : -1), f: rnd(0, 6) });
+      o.rotation.x = -PI / 2; o.scale.set(0.42, 0.15, 1); o.position.y = 0.032; o.renderOrder = 1;   // sotto il pelo dell'acqua
+      g.add(o); ombre.push({ o, r: rnd(0.25, 0.75), v: rnd(0.12, 0.3) * (i % 2 ? 1 : -1), f: rnd(0, 6) });
     }
     ctx.anim.push(t => ombre.forEach(s => {
       const a = s.f + t * s.v, x = Math.cos(a) * L.rx * s.r, z = Math.sin(a) * L.rz * s.r * 0.9;
@@ -28291,12 +29517,14 @@ body.arredando #joy,body.arredando #controlli,body.arredando #btn-contesto,body.
 
     // cerchi nell'acqua (riciclati)
     const cerchi = [];
-    for (let i = 0; i < 5; i++) { const r = new T.Mesh(new T.RingGeometry(0.85, 1, 28), new T.MeshBasicMaterial({ color: 0xe8f7ff, transparent: true, opacity: 0, depthWrite: false })); r.rotation.x = -PI / 2; r.position.y = 0.07; g.add(r); cerchi.push({ m: r, t: 9 }); }
-    W.onda = (x, z, forza) => { const c = cerchi.reduce((a, b) => (a.t > b.t ? a : b)); c.t = 0; c.f = forza || 1; c.m.position.x = x - L.x; c.m.position.z = z - L.z; };
+    for (let i = 0; i < 5; i++) { const r = new T.Mesh(new T.RingGeometry(0.85, 1, 28), new T.MeshBasicMaterial({ color: 0xe8f7ff, transparent: true, opacity: 0, depthWrite: false })); r.rotation.x = -PI / 2; r.position.y = 0.07; r.renderOrder = 3; g.add(r); cerchi.push({ m: r, t: 9 }); }
+    W.onda = (x, z, forza) => { const c = cerchi.reduce((a, b) => (a.t > b.t ? a : b)); c.t = 0; c.f = forza || 1; c.m.position.x = x - L.x; c.m.position.z = z - L.z; increspa.tocca(x - L.x, z - L.z, Math.min(1.4, forza || 1)); };
     let prossima = 1;
     ctx.anim.push((t, dt) => {
       prossima -= dt; if (prossima <= 0) { prossima = rnd(0.8, 2.2); const a = rnd(0, 6), r = rnd(0.1, 0.8); W.onda(L.x + Math.cos(a) * L.rx * r, L.z + Math.sin(a) * L.rz * r, 0.6); }
-      cerchi.forEach(c => { c.t += dt; const u = c.t / 1.6; if (u > 1) { c.m.material.opacity = 0; return; } const s = (0.15 + u * 0.9) * (c.f || 1); c.m.scale.set(s, s, 1); c.m.material.opacity = (1 - u) * 0.65; });
+      increspa.passa(dt);
+      // l'anello chiaro resta solo come un filo di schiuma (le onde vere le disegna l'acqua)
+      cerchi.forEach(c => { c.t += dt; const u = c.t / 1.6; if (u > 1) { c.m.material.opacity = 0; return; } const s = (0.15 + u * 0.9) * (c.f || 1); c.m.scale.set(s, s, 1); c.m.material.opacity = (1 - u) * 0.18; });
     });
 
     // pontile di legno
@@ -33704,6 +34932,7 @@ Notazione: R re, D donna, T torre, A alfiere, C cavallo.</p>`, ['Ho capito']);
   function atmosfera(nome) {
     const a = CFG.atmosfere[nome]; if (!a) return;
     G.stato.atmosfera = nome;
+    if (B.Acqua) B.Acqua.atmosfera(nome);
     scene.background = B.texCielo(a.cieloAlto, a.cieloBasso);
     hemi.color.setHex(a.hemiCielo); hemi.groundColor.setHex(a.hemiTerra); hemi.intensity = a.hemi;
     sole.color.setHex(a.sole); sole.intensity = a.soleInt; riempi.intensity = a.riempi; riempi.color.setHex(a.riempiCol);
@@ -33851,7 +35080,7 @@ Notazione: R re, D donna, T torre, A alfiere, C cavallo.</p>`, ['Ho capito']);
   let W = 1, H = 1;
   function misura() {
     W = app.clientWidth || window.innerWidth; H = app.clientHeight || window.innerHeight;
-    renderer.setPixelRatio(G.stato.grafica === 'leggera' ? 1 : Math.min(window.devicePixelRatio || 1, (B.Kart && B.Kart.attivo) || (B.Paintball && B.Paintball.attivo) || (B.Raid && B.Raid.attivo) || (B.Nascondino && B.Nascondino.attivo) || (B.Fronte && B.Fronte.attivo) ? 1.5 : 2));
+    renderer.setPixelRatio(G.stato.grafica === 'leggera' ? 1 : Math.min(window.devicePixelRatio || 1, (B.Kart && B.Kart.attivo) || (B.Paintball && B.Paintball.attivo) || (B.Raid && B.Raid.attivo) || (B.Nascondino && B.Nascondino.attivo) || (B.Fronte && B.Fronte.attivo) || (B.Barca && B.Barca.attivo) ? 1.5 : 2));
     renderer.setSize(W, H, false);
     const asp = W / H, z = C.zoom;
     let hw, hh; if (asp < 1) { hw = 4.6 / z; hh = hw / asp; } else { hh = 8 / z; hw = hh * asp; }
@@ -33929,7 +35158,7 @@ Notazione: R re, D donna, T torre, A alfiere, C cavallo.</p>`, ['Ho capito']);
     if (p.arredi) { if (B.NegozioArredi) B.NegozioArredi.apri(); return; }
     if (p.biblioteca) { if (B.Biblioteca) B.Biblioteca.apri(); return; }
     if (p.sito) { if (B.Sito) B.Sito.apri(); return; }
-    if (p.gioco) { const gm = p.gioco === 'paintball' ? B.Paintball : p.gioco === 'raid' ? B.Raid : p.gioco === 'nascondino' ? B.Nascondino : p.gioco === 'scacchi' ? B.Scacchi : p.gioco === 'fronte' ? B.Fronte : B.Kart; if (gm) gm.avvia(); return; }
+    if (p.gioco) { const gm = p.gioco === 'paintball' ? B.Paintball : p.gioco === 'raid' ? B.Raid : p.gioco === 'nascondino' ? B.Nascondino : p.gioco === 'scacchi' ? B.Scacchi : p.gioco === 'fronte' ? B.Fronte : p.gioco === 'barca' ? B.Barca : B.Kart; if (gm) gm.avvia(); return; }
     if (!p.verso) { G.emetti('toast', p.nome + ': non ancora disponibile (dimostrativo)'); return; }
     G.emetti('transizione', () => entraStanza(p.verso, p.arrivo || (p.verso === 'casa' ? stanze.casa.spawn : { x: 12.4, z: -4.3, yaw: PI / 4 })));
   }
@@ -34078,12 +35307,13 @@ Notazione: R re, D donna, T torre, A alfiere, C cavallo.</p>`, ['Ho capito']);
     const dt = Math.min(0.05, clock.getDelta()); t += dt;
     G.tick(dt);
     if (!giocoAttivo) return;
-    B.Audio.scena((B.Kart && B.Kart.attivo) || (B.Paintball && B.Paintball.attivo) || (B.Raid && B.Raid.attivo) || (B.Nascondino && B.Nascondino.attivo) || (B.Fronte && B.Fronte.attivo) ? 'kart' : stanza.gruppo === gP ? 'piazza' : 'altro');
+    B.Audio.scena((B.Kart && B.Kart.attivo) || (B.Paintball && B.Paintball.attivo) || (B.Raid && B.Raid.attivo) || (B.Nascondino && B.Nascondino.attivo) || (B.Fronte && B.Fronte.attivo) || (B.Barca && B.Barca.attivo) ? 'kart' : stanza.gruppo === gP ? 'piazza' : 'altro');
     if (B.Raid && B.Raid.attivo) { B.Raid.frame(dt, t, renderer); return; }
     if (B.Paintball && B.Paintball.attivo) { B.Paintball.frame(dt, t, renderer); return; }
     if (B.Nascondino && B.Nascondino.attivo) { B.Nascondino.frame(dt, t, renderer); return; }
     if (B.Fronte && B.Fronte.attivo) { B.Fronte.frame(dt, t, renderer); return; }
     if (B.Kart && B.Kart.attivo) { B.Kart.frame(dt, t, renderer); return; }
+    if (B.Barca && B.Barca.attivo) { B.Barca.frame(dt, t, renderer); return; }
     const UIm = window.UI, copre = UIm && UIm.paginaPiena();
     const tel = !!(B.Telescopio && B.Telescopio.attivo);   // telescopio aperto: niente movimento, si guarda con la sua camera
     const vel = muoviIo(dt, !copre && !tel); io.av.aggiorna(dt, vel, t); aggBolla(io, dt);
@@ -34806,7 +36036,7 @@ Notazione: R re, D donna, T torre, A alfiere, C cavallo.</p>`, ['Ho capito']);
       } }
 
     // eventi dal gioco
-    G.su('toast', t => { if ((B.Kart && B.Kart.attivo) || (B.Paintball && B.Paintball.attivo) || (B.Raid && B.Raid.attivo) || (B.Nascondino && B.Nascondino.attivo) || (B.Fronte && B.Fronte.attivo)) return; UI.toast(t); });
+    G.su('toast', t => { if ((B.Kart && B.Kart.attivo) || (B.Paintball && B.Paintball.attivo) || (B.Raid && B.Raid.attivo) || (B.Nascondino && B.Nascondino.attivo) || (B.Fronte && B.Fronte.attivo) || (B.Barca && B.Barca.attivo)) return; UI.toast(t); });
     G.su('transizione', fn => UI.fade(fn));
     G.su('stanza', aggiornaStanza);
     G.su('profilo', d => apriFoglio(d.id));
@@ -34850,7 +36080,7 @@ Notazione: R re, D donna, T torre, A alfiere, C cavallo.</p>`, ['Ho capito']);
       const adatta = () => { if (!rafVV) rafVV = requestAnimationFrame(() => { rafVV = 0; adattaOra(); }); };
       const adattaOra = () => {
         if (window.scrollY || window.scrollX) window.scrollTo(0, 0);
-        if (window.B3_ORIZZ || document.body.classList.contains('kart-attivo') || document.body.classList.contains('pb-attivo') || document.body.classList.contains('raid-attivo') || document.body.classList.contains('bb-attivo')) { window.scrollTo(0, 0); return; }
+        if (window.B3_ORIZZ || document.body.classList.contains('kart-attivo') || document.body.classList.contains('pb-attivo') || document.body.classList.contains('raid-attivo') || document.body.classList.contains('bb-attivo') || document.body.classList.contains('bc-attivo')) { window.scrollTo(0, 0); return; }
         if (inInizio()) { if (app.style.height) { app.style.height = ''; UI.aggiornaArea(); } return; }
         // senza tastiera l'app occupa tutto lo schermo; prima seguiva sempre l'area visibile e, girando il telefono,
         // barre del browser e altezza si rincorrevano facendo oscillare la schermata

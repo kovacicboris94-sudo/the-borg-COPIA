@@ -668,7 +668,7 @@
       } }
 
     // eventi dal gioco
-    G.su('toast', t => { if ((B.Kart && B.Kart.attivo) || (B.Paintball && B.Paintball.attivo) || (B.Raid && B.Raid.attivo) || (B.Nascondino && B.Nascondino.attivo) || (B.Fronte && B.Fronte.attivo)) return; UI.toast(t); });
+    G.su('toast', t => { if ((B.Kart && B.Kart.attivo) || (B.Paintball && B.Paintball.attivo) || (B.Raid && B.Raid.attivo) || (B.Nascondino && B.Nascondino.attivo) || (B.Fronte && B.Fronte.attivo) || (B.Barca && B.Barca.attivo)) return; UI.toast(t); });
     G.su('transizione', fn => UI.fade(fn));
     G.su('stanza', aggiornaStanza);
     G.su('profilo', d => apriFoglio(d.id));
@@ -712,7 +712,7 @@
       const adatta = () => { if (!rafVV) rafVV = requestAnimationFrame(() => { rafVV = 0; adattaOra(); }); };
       const adattaOra = () => {
         if (window.scrollY || window.scrollX) window.scrollTo(0, 0);
-        if (window.B3_ORIZZ || document.body.classList.contains('kart-attivo') || document.body.classList.contains('pb-attivo') || document.body.classList.contains('raid-attivo') || document.body.classList.contains('bb-attivo')) { window.scrollTo(0, 0); return; }
+        if (window.B3_ORIZZ || document.body.classList.contains('kart-attivo') || document.body.classList.contains('pb-attivo') || document.body.classList.contains('raid-attivo') || document.body.classList.contains('bb-attivo') || document.body.classList.contains('bc-attivo')) { window.scrollTo(0, 0); return; }
         if (inInizio()) { if (app.style.height) { app.style.height = ''; UI.aggiornaArea(); } return; }
         // senza tastiera l'app occupa tutto lo schermo; prima seguiva sempre l'area visibile e, girando il telefono,
         // barre del browser e altezza si rincorrevano facendo oscillare la schermata
