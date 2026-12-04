@@ -263,8 +263,41 @@
       x.strokeStyle = ch ? 'rgba(255,255,255,' + (0.3 + r() * 0.4) + ')' : 'rgba(100,100,100,' + (0.22 + r() * 0.3) + ')'; x.lineWidth = 1 + r() * 1.2;
       giro((ox, oy) => { x.beginPath(); x.moveTo(px + ox, py + oy); x.lineTo(px + ox + Math.cos(a) * l, py + oy + Math.sin(a) * l); x.stroke(); });
     }
+    if (tipoT === 'parete') {   // roccia a strati: fasce di colori diversi, righe scure tra uno strato e l'altro, crepe
+      const FASCE = ['#e6d2b4', '#d2b494', '#c49c78', '#efe0c8', '#b89a80', '#dcc4a6', '#cdb090', '#f2e8d4', '#c2a488', '#e0c8a8'];
+      let y = 0, i = 0;
+      while (y < N + 20) {
+        const h = 7 + r() * 24, per = 1 + Math.floor(r() * 3), amp = 1 + r() * 3.5, fase = r() * TAU;
+        x.fillStyle = FASCE[(i * 3 + Math.floor(r() * 2)) % FASCE.length]; x.beginPath(); x.moveTo(0, N + 40);
+        for (let px = 0; px <= N; px += 8) x.lineTo(px, y + Math.sin(px / N * TAU * per + fase) * amp);
+        x.lineTo(N, N + 40); x.closePath(); x.fill();
+        x.strokeStyle = 'rgba(70,50,40,' + (0.25 + r() * 0.35) + ')'; x.lineWidth = 1 + r() * 1.6; x.beginPath();
+        for (let px = 0; px <= N; px += 8) { const yy = y + Math.sin(px / N * TAU * per + fase) * amp; if (px) x.lineTo(px, yy); else x.moveTo(px, yy); }
+        x.stroke(); y += h; i++;
+      }
+      for (let k = 0; k < 46; k++) { const px = r() * N, py = r() * N, l = 10 + r() * 40; x.strokeStyle = 'rgba(60,45,38,' + (0.15 + r() * 0.3) + ')'; x.lineWidth = 1 + r(); giro((ox, oy) => { x.beginPath(); x.moveTo(px + ox, py + oy); x.lineTo(px + ox + (r() - 0.5) * 8, py + oy + l * 0.5); x.lineTo(px + ox + (r() - 0.5) * 10, py + oy + l); x.stroke(); }); }
+      for (let k = 0; k < 900; k++) { x.fillStyle = r() < 0.5 ? 'rgba(255,250,240,.2)' : 'rgba(70,55,45,.16)'; x.fillRect(r() * N, r() * N, 1 + r() * 3, 1 + r() * 2); }
+    }
     const t = B.tex(cv, true);
     return (mt.terra[tipoT] = new T.MeshLambertMaterial({ vertexColors: true, map: t }));
+  }
+
+  // l'acqua che cade: fili bianchi e azzurri su fondo trasparente, sfumata ai lati (scorre spostando la texture)
+  let _texCascata = null;
+  function texCascata() {
+    if (_texCascata) return _texCascata;
+    const [cv, x] = B.tela(64, 256);
+    let s = 31; const r = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
+    x.fillStyle = 'rgba(170,215,235,.62)'; x.fillRect(0, 0, 64, 256);
+    for (let i = 0; i < 70; i++) {
+      const px = r() * 64, w = 1 + r() * 3.5, y0 = r() * 256, l = 60 + r() * 150;
+      x.fillStyle = r() < 0.7 ? 'rgba(255,255,255,' + (0.35 + r() * 0.5) + ')' : 'rgba(120,180,215,' + (0.3 + r() * 0.3) + ')';
+      [0, -256].forEach(o => x.fillRect(px, y0 + o, w, l));
+    }
+    x.globalCompositeOperation = 'destination-in';
+    const g = x.createLinearGradient(0, 0, 64, 0); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(0.2, 'rgba(0,0,0,1)'); g.addColorStop(0.8, 'rgba(0,0,0,1)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+    x.fillStyle = g; x.fillRect(0, 0, 64, 256);
+    _texCascata = B.tex(cv, true); return _texCascata;
   }
 
   /* =====================================================================
@@ -300,13 +333,91 @@
       verdi: { pino: ['#3a7d4c', '#4a8a4e'], latifoglia: ['#7f9a5a', '#8faa62', '#6f8f52'] },
       ciuffi: 0.5, canne: 0, fiori: 0.4, cespugli: 0.8, sassi: 200, case: 10, montagne: '#9aaec8', neve: false
     },
+    // GOLA DI ROCCIA: pareti alte a strati con due cenge, cascate con la schiuma, pini in cima e sulle cenge, un ponte di corde
     gola: {
-      off: [-12.5, -6, -2.2, 0.3, 1.7, 3.6, 7, 12, 20, 32, 52, 85], alt: [-4.5, -3.4, -1.0, -0.12, 0.4, 1.2, 3, 6, 10, 15, 21, 30], colline: 5,
-      erba: ['#7f9a62', '#6f8a5a', '#8fa56a'], lontano: '#7a8a6a', sabbia: '#b9ad94', kSabbia: 4,
-      alberi: { passo: 6, quanti: 0.35, da: 6, a: 26, tipi: [['pino', 0.85], ['latifoglia', 0.15]] },
-      bosco: { passo: 7, quanti: 0.6, da: 26, a: 82, soglia: 0.5, tipi: [['pinoL', 0.9], ['latifogliaL', 0.1]] },
-      verdi: { pino: ['#2a6650', '#2f7250', '#245c4c'], latifoglia: ['#5a9a4e', '#6aa552'] },
-      ciuffi: 0.6, canne: 0.1, fiori: 0.2, cespugli: 0.6, sassi: 220, case: 0, montagne: '#8a7a6a', neve: true
+      off: [-12.5, -6, -2.2, 0.3, 1.5, 2.3, 3.1, 4.1, 6.4, 7.2, 8.2, 11.4, 12.4, 14, 24, 48, 90],
+      alt: [-5, -4, -1.2, -0.12, 0.45, 5, 10, 15, 16, 22, 28, 29.5, 35, 40, 43, 50, 62], parete: true,
+      sezione(ctx, sg, z, S) {
+        const nz = ctx.nz, TM = ctx.TM, H = 0.8 + nz(z / 70 + sg * 11, 5) * 0.5, pancia = (nz(z / 38 + sg * 3, 9) - 0.5) * 3.6;   // pareti piu' o meno alte, che entrano ed escono
+        for (let k = 0; k < TM.off.length; k++) {
+          let off = TM.off[k], y = TM.alt[k];
+          if (k === 4) y += nz(z / 6, sg * 2 + 1) * 0.5;
+          if (k >= 5) {
+            y *= H; off += pancia + (nz(z / 9 + k * 1.7, sg * 4 + k) - 0.5) * (k < 13 ? 2.1 : 6);
+            if (k >= 14) y += (nz(z / 30, k + sg) - 0.5) * 12;
+            off = Math.max(off, 1.6 + (k - 5) * 0.15);   // la parete non entra mai nel canale
+          }
+          S.off[k] = off; S.y[k] = y;
+        }
+      },
+      colore(ctx, sg, k, x, y, z, out) {
+        const n = ctx.nz(x / 7 + k, z / 7);
+        if (k < 3) return out.set('#7a7f80').multiplyScalar(1 - Math.min(0.5, -y / 9));
+        if (k < 5) return out.set('#b3aa9a').offsetHSL(0, 0, (n - 0.5) * 0.1);
+        if (k >= 13) return out.set(k === 13 ? '#9aa57a' : '#7f9a62').lerp(_c2.set('#6f8f6a'), liscio(30, 85, ctx.S.off[k]) * 0.7).offsetHSL(0, 0, (n - 0.5) * 0.08);
+        out.set('#fff6ea').lerp(_c2.set('#d6c4b0'), n);
+        if (k === 5) out.multiplyScalar(0.78);                                             // bagnato vicino all'acqua
+        if (k === 7 || k === 8 || k === 10 || k === 11) out.lerp(_c2.set('#9fb57a'), 0.45);   // muschio sulle cenge
+        return out;
+      },
+      uv(ctx, sg, k, x, y, z, uv, q) { uv[q] = z / 26 + sg * 0.37; uv[q + 1] = (y + z * 0.04 + ctx.nz(z / 16, k * 0.6) * 1.6) / 21; },
+      erba: ['#7f9a62', '#6f8a5a', '#8fa56a'], lontano: '#7a8a6a', sabbia: '#b3aa9a', kSabbia: 4, fascia: 0.9,
+      bosco: { passo: 5, quanti: 0.8, da: 18, a: 70, soglia: 0.35, tipi: [['pinoL', 0.9], ['latifogliaL', 0.1]] },
+      verdi: { pino: ['#2a6650', '#2f7250', '#245c4c', '#356f48'], latifoglia: ['#5a9a4e', '#6aa552'], cespuglio: ['#6f9a52', '#82a85a', '#5f8a4e'] },
+      ciuffi: 0.7, canne: 0.16, sassi: 240, sasso: '#9a9186', sassoGrande: 1.5,
+      acqua: { basso: '#3f9eb0', profondo: '#08324e', sabbia: '#8a8f8a' }, nebbia: [90, 520], luce: { tinta: '#a8c0ea', quanto: 0.35, hemi: 1.15, sole: 0.85 },
+      dopo(ctx) {
+        const { P, MZ, L, S, rnd, tra, pianta, tinta, TM, Z0, Z1 } = ctx, k7 = 7, k10 = 10, kT = 13;
+        // pini e cespugli sulle due cenge e sul bordo in cima (contro il cielo)
+        for (let z = Z0 + 8; z < Z1 - 8; z += 4.5) [-1, 1].forEach(sg => {
+          const zz = z + (rnd() - 0.5) * 3; ctx.sezione(sg, zz);
+          const c = P.cx(zz), su = (k, t, giu) => [c + sg * (MZ + lerp(S.off[k], S.off[k + 1], t)), lerp(S.y[k], S.y[k + 1], t) - giu, zz];
+          [k7, k10].forEach(k => {
+            if (S.off[k + 1] - S.off[k] < 1.4) return;
+            const u = rnd();
+            if (u < 0.22) { const q = su(k, 0.55, 0.3), s = tra(0.55, 0.95); pianta('pino', q[0], q[1], q[2], s, tinta(TM.verdi.pino), s * tra(1, 1.3)); }
+            else if (u < 0.5) { const q = su(k, 0.5, 0.1), s = tra(0.7, 1.3); pianta('cespuglio', q[0], q[1], q[2], s, tinta(TM.verdi.cespuglio, 0.1)); }
+            else if (u < 0.75) { const q = su(k, 0.4, 0.05); pianta('ciuffo', q[0], q[1], q[2], tra(1.2, 2), tinta(TM.erba, 0.1)); }
+          });
+          if (rnd() < 0.5) { const q = su(kT, 0.12 + rnd() * 0.3, 0.3), s = tra(0.9, 1.6); pianta('pino', q[0], q[1], q[2], s, tinta(TM.verdi.pino), s * tra(1, 1.3)); }
+        });
+        // le cascate: una ogni 150 m circa, un po' a destra e un po' a sinistra
+        const cascate = [];
+        for (let z = 96, i = 0; z < L - 30; z += 120 + Math.floor(rnd() * 16) * 4, i++) cascate.push([i % 2 ? 1 : -1, z]);
+        TM.cascate(ctx, cascate, 4, kT);
+        // due ponti di corde tesi in alto tra le pareti
+        [0.36, 0.72].forEach(fr => {
+          const z = Math.round(L * fr / 4) * 4, c = P.cx(z); ctx.sezione(-1, z); const ax = c - (MZ + S.off[kT] + 1.5), ay = S.y[kT]; ctx.sezione(1, z); const bx = c + MZ + S.off[kT] + 1.5, by = S.y[kT];
+          ponteCorde(ctx.pezzo(z).solidi, ax, ay, bx, by, z);
+        });
+      },
+      // cascate: una striscia d'acqua che scende lungo la parete (stessi punti della roccia), schiuma e sbuffi in fondo
+      cascate(ctx, lista, k0, k1) {
+        const { P, MZ, S, anim } = ctx, pos = [], uv = [], idx = [], sch = mucchio(), bianco = C('#ffffff');
+        let nv = 0;
+        lista.forEach(([sg, z]) => {
+          const col = [-4, 0, 4].map(dz => { ctx.sezione(sg, z + dz); const c = P.cx(z + dz), l = []; for (let k = k0; k <= k1; k++) l.push([c + sg * (MZ + S.off[k]), S.y[k]]); return l; });
+          const righe = k1 - k0 + 1, base = nv; let lung = 0;
+          for (let j = 0; j < righe; j++) {
+            if (j) lung += Math.hypot(col[1][j][0] - col[1][j - 1][0], col[1][j][1] - col[1][j - 1][1]);
+            [-0.8, -0.4, 0, 0.4, 0.8].forEach((t, q) => {   // cinque fili: al centro l'acqua sta piu' in fuori (ha spessore)
+              const a = col[1][j], b = col[t < 0 ? 0 : 2][j], w = Math.abs(t), x = lerp(a[0], b[0], w) - sg * (0.3 + Math.cos(t * 1.9) * 0.8), y = j === 0 ? 0.05 : lerp(a[1], b[1], w) + 0.1;
+              pos.push(x, y, z + t * 4); uv.push(q / 4, -lung / 9); nv++;
+            });
+          }
+          for (let j = 0; j < righe - 1; j++) for (let q = 0; q < 4; q++) { const a = base + j * 5 + q, b = a + 1, c = a + 5, d = c + 1; idx.push(a, b, c, b, d, c); }
+          // schiuma dove l'acqua arriva: un cuscino basso e bianco e qualche sbuffo
+          const fx = col[1][0][0] - sg * 0.2;
+          for (let q = 0; q < 9; q++) massa(sch, fx - sg * (q % 2) * 0.45, 0.1 + (q % 3) * 0.25, z + (q - 4) * 0.85, 0.85 + (q % 2) * 0.35, 0.45 + (q % 3) * 0.2, 1.0, 1, bianco, bianco, { tinta: 0, piega: 0, grinza: 0.35 });
+        });
+        if (!nv) return;
+        const ge = new T.BufferGeometry(); ge.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); ge.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); ge.setIndex(idx); ge.computeVertexNormals();
+        const tx = texCascata(), acqua = new T.Mesh(ge, new T.MeshLambertMaterial({ map: tx, transparent: true, depthWrite: false, side: T.DoubleSide, emissive: 0x6f8fa0, emissiveIntensity: 0.55 }));
+        const sbuffi = new T.Mesh(chiudi(sch), new T.MeshLambertMaterial({ color: 0xffffff, emissive: 0x8fa5b0, emissiveIntensity: 0.5, transparent: true, opacity: 0.82, depthWrite: false }));
+        acqua.frustumCulled = sbuffi.frustumCulled = false; acqua.renderOrder = 1; sbuffi.renderOrder = 2;
+        const g = new T.Group(); g.userData.paesaggio = true; g.add(acqua, sbuffi); ctx.gruppo.add(g);
+        anim.push(t => { tx.offset.y = t * 0.55; sbuffi.scale.y = 1 + Math.sin(t * 7) * 0.12 + Math.sin(t * 11.3) * 0.06; });
+      }
     }
   };
 
@@ -352,7 +463,7 @@
       if (k === TM.kSabbia) _c.lerp(SAB, 0.45);
       return _c.lerp(LONT, liscio(30, 85, d) * 0.7);
     };
-    const ctx = { P, MZ, Z0, Z1, L, TM, S, nz, rnd, tra, scegli, pezzo, quota, anim, nv, pezzi };
+    const ctx = { P, MZ, Z0, Z1, L, TM, S, nz, rnd, tra, scegli, pezzo, quota, anim, nv, pezzi, gruppo: gr };
     ctx.sezione = sezione;
 
     /* ---- la terra: due strisce che seguono il canale, poi tagliate nei pezzi ---- */
@@ -404,7 +515,7 @@
     const occupato = [];   // posti gia' presi (case): gli alberi stanno alla larga
     const libero = (x, z, r) => !occupato.some(q => Math.abs(q[0] - x) < q[2] + r && Math.abs(q[1] - z) < q[2] + r);
     ctx.pianta = pianta; ctx.lato = lato; ctx.occupato = occupato; ctx.libero = libero; ctx.pontile = pontile;
-    const tinta = (lista, forza) => _c2.set(scegli(lista)).offsetHSL((rnd() - 0.5) * 0.03, 0, (rnd() - 0.5) * (forza == null ? 0.08 : forza)).clone();
+    const tinta = (lista, forza) => new T.Color(scegli(lista)).offsetHSL((rnd() - 0.5) * 0.03, 0, (rnd() - 0.5) * (forza == null ? 0.08 : forza));
     ctx.tinta = tinta;
 
     /* ---- le cose ferme di ogni mappa (case, fari, pareti...) prima delle piante: prendono il posto ---- */
@@ -438,7 +549,7 @@
     const VERDE_ERBA = TM.erba.map(h => C(h).offsetHSL(0, 0.05, 0.04));
     if (TM.ciuffi) for (let z = Z0 + 4; z < Z1 - 4; z += 1.25 / TM.ciuffi) [-1, 1].forEach(sg => {
       if (TM.latoCiuffi && TM.latoCiuffi !== sg) return;
-      const zz = z + (rnd() - 0.5), d = TM.off[TM.kSabbia - 1] + 0.2 + Math.pow(rnd(), 1.4) * 9;
+      const zz = z + (rnd() - 0.5), d = TM.off[TM.kSabbia - 1] + 0.2 + Math.pow(rnd(), 1.4) * (TM.fascia || 9);
       if (pontile(zz, d)) return;
       const x = lato(sg, zz, d); if (!libero(x, zz, 0)) return;
       pianta('ciuffo', x, quota(sg, d, zz) - 0.05, zz, tra(0.8, 1.6), _c2.copy(scegli(VERDE_ERBA)).offsetHSL(0, 0, (rnd() - 0.5) * 0.08).clone());
@@ -478,7 +589,7 @@
 
     /* ---- sassi sul bordo dell'acqua ---- */
     for (let i = 0; i < (TM.sassi || 0); i++) {
-      const z = Z0 + 20 + rnd() * (Z1 - Z0 - 40), sg = rnd() < 0.5 ? -1 : 1, s = tra(0.4, 1.1), d = s * 0.9 + rnd() * 2.4;
+      const z = Z0 + 20 + rnd() * (Z1 - Z0 - 40), sg = rnd() < 0.5 ? -1 : 1, s = tra(0.4, TM.sassoGrande || 1.1), d = TM.fascia ? Math.min(s * 0.9 + rnd() * 0.3, 1.38) : s * 0.9 + rnd() * 2.4;
       if (TM.latoSassi && TM.latoSassi !== sg) continue;
       if (pontile(z, d)) continue;
       sasso(pezzo(z).solidi, lato(sg, z, d), quota(sg, d, z) - s * 0.15, z, s, s * tra(0.5, 0.8), s, TM.sasso || '#8f8a7c', rnd, TM.muschio);
@@ -559,6 +670,17 @@
     pz(0, 1.25, 1.72, 0.9, 1.5, 0.12, C('#6b4326'));
     [-1.25, 1.25].forEach(xx => { pz(xx, 2.3, 1.72, 0.75, 0.8, 0.1, C('#5f7f9a')); pz(xx, 2.3, -1.72, 0.75, 0.8, 0.1, C('#5f7f9a')); });
     pz(2.02, 2.3, 0, 0.1, 0.8, 0.75, C('#5f7f9a')); pz(1.0, 5.0, -0.6, 0.55, 1.3, 0.55, C('#b9a48c'));
+  }
+  // ponte di corde: assi di legno che pendono un po' al centro, due corde per le mani e i pali ai capi
+  function ponteCorde(mu, ax, ay, bx, by, z) {
+    const N = 18, asse = C('#8a6240'), corda = C('#5a4634'), cala = 3;
+    const pt = t => [lerp(ax, bx, t), lerp(ay, by, t) - Math.sin(t * PI) * cala];
+    for (let i = 0; i < N; i++) {
+      const a = pt(i / N), b = pt((i + 1) / N), mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, l = Math.hypot(b[0] - a[0], b[1] - a[1]), rz = Math.atan2(b[1] - a[1], b[0] - a[0]);
+      metti(mu, _box, _m.compose(_p.set(mx, my, z), _q.setFromEuler(_e.set(0, 0, rz)), _s.set(l * 0.82, 0.14, 1.7)), asse);
+      [-0.9, 0.9].forEach(dz => { metti(mu, _box, _m.compose(_p.set(mx, my + 1.1, z + dz), _q.setFromEuler(_e.set(0, 0, rz)), _s.set(l * 1.02, 0.09, 0.09)), corda); if (i % 3 === 0) metti(mu, _box, _m.compose(_p.set(a[0], a[1] + 0.55, z + dz), _q.identity(), _s.set(0.07, 1.1, 0.07)), corda); });
+    }
+    [[ax, ay], [bx, by]].forEach(q => [-0.9, 0.9].forEach(dz => metti(mu, _box, _m.compose(_p.set(q[0], q[1] + 0.9, z + dz), _q.identity(), _s.set(0.3, 2.4, 0.3)), asse)));
   }
   // montagna: tre giri di punti storti e la cima, con la neve in alto se serve
   function monte(mu, x, y, z, r, h, col, neve, rnd) {
