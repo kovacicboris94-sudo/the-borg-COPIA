@@ -197,7 +197,7 @@
         for (let j = 0; j < 3; j++) { const a0 = riga[j * 2], b0 = riga[j * 2 + 1], c0 = riga[j * 2 + 2], d0 = riga[j * 2 + 3]; mu.i.push(a0, b0, c0, b0, d0, c0, a0, c0, b0, b0, c0, d0); }   // le due facce: si vedono da sopra e da sotto
       }
       massa(mu, cx, cy - 0.1, 0, 0.42, 0.42, 0.42, 0, t0, t1, { tinta: 0 });
-      return { geo: chiudi(mu, true), raggio: 3.4 };
+      return { geo: chiudi(mu, true), raggio: 3.7 };
     },
     // pino marittimo: tronco alto e nudo, chioma larga e piatta come un ombrello
     pinoMar() {
@@ -233,7 +233,7 @@
       const mu = mucchio(), v0 = C('#6f9a44'), v1 = C('#c9dc7a'), m0 = C('#6a4426'), m1 = C('#8f5c32');
       for (let i = 0; i < 6; i++) {
         const a = i / 6 * TAU + 0.3, x = Math.cos(a) * 0.14, z = Math.sin(a) * 0.14, h = 1.4 + sparso(i, 5, 2) * 0.9, dx = Math.cos(a), dz = Math.sin(a);
-        filo(mu, x, -0.3, z, dx, dz, h + 0.3, 0.055, 0.15 + (i % 2) * 0.5, v0, v1, 0, 0.03);
+        filo(mu, x, -0.3, z, dx, dz, h + 0.3, 0.055, 0.12 + (i % 2) * 0.32, v0, v1, 0, 0.03);
         if (i % 3 === 0) {   // lo stelo dritto con la pannocchia
           const hh = h * 1.05, ox = x * 2.4, oz = z * 2.4;
           tubo(mu, [[ox, -0.3, oz, 0.035], [ox, hh - 0.3, oz, 0.028]], 3, v0, v1, 0, 0.03);
@@ -413,7 +413,11 @@
         for (let i = 0; i < 9; i++) { const z = Z0 + 80 + i * (Z1 - Z0) / 9 + rnd() * 60, r = tra(40, 85); monte(pezzo(z, r).solidi, P.cx(z) - (MZ + tra(210, 420)), -3, z, r, tra(16, 42), '#a9a57a', false, rnd); }
         for (let i = 0; i < 9; i++) { const z = 40 + i * (L / 9) + rnd() * 70; vela(pezzo(z).solidi, P.cx(z) - (MZ + tra(52, 130)), z, tra(0.9, 1.5), rnd() * TAU, i); }
         // il mare lontano: una distesa piatta sotto l'acqua vera, che arriva all'orizzonte (il colore lo sceglie il gioco con l'ora del giorno)
-        const m = new T.Mesh(new T.PlaneGeometry(1700, Z1 - Z0 + 1700), API.mareLontano); m.rotation.x = -PI / 2; m.position.set(-720, -0.55, (Z0 + Z1) / 2); m.frustumCulled = false; m.userData.paesaggio = true; ctx.gruppo.add(m);
+        // vicino e' blu scuro come l'acqua profonda, poi schiarisce verso l'orizzonte
+        const za = Z0 - 850, zb = Z1 + 850, xs = [130, -70, -300, -1570], ks = [[0.3, 0.42, 0.68], [0.3, 0.42, 0.68], [1, 1, 1], [1, 1, 1]], gm = new T.BufferGeometry(), vp = [], vc = [];
+        xs.forEach((x, i) => { vp.push(x, -0.55, za, x, -0.55, zb); vc.push(...ks[i], ...ks[i]); });
+        gm.setAttribute('position', new T.Float32BufferAttribute(vp, 3)); gm.setAttribute('color', new T.Float32BufferAttribute(vc, 3)); gm.setIndex([0, 2, 1, 2, 3, 1, 2, 4, 3, 4, 5, 3, 4, 6, 5, 6, 7, 5]);
+        const m = new T.Mesh(gm, API.mareLontano); m.frustumCulled = false; m.userData.paesaggio = true; ctx.gruppo.add(m);
       },
       dopo(ctx) {
         const { rnd, tra, quota, pianta, tinta, lato, libero, pezzo, Z0, Z1, TM, nz } = ctx;
@@ -423,7 +427,7 @@
           if (ctx.pontile(zz, d - 2) || !libero(x, zz, 1.5)) continue;
           if (y > 1.5) {
             const u = rnd();
-            if (u < 0.2 && d > 3.8) { const s = tra(0.8, 1.25); pianta('palma', x, y - 0.2, zz, s, tinta(TM.verdi.palma), s * tra(0.9, 1.2)); }
+            if (u < 0.2 && d > 3.8) { const s = tra(0.75, 1.1), dp = Math.max(d, 3.5 * s + 1.3); pianta('palma', lato(-1, zz, dp), quota(-1, dp, zz) - 0.2, zz, s, tinta(TM.verdi.palma), s * tra(0.9, 1.2)); }   // le foglie restano fuori dal canale
             else if (u < 0.45) pianta('agave', x, y, zz, tra(0.9, 1.6), tinta(TM.verdi.agave, 0.08));
             else if (u < 0.8) pianta('ciuffo', x, y - 0.03, zz, tra(1, 1.7), tinta(TM.erba, 0.08));
             else pianta('cespuglio', x, y - 0.05, zz, tra(0.6, 1.1), tinta(TM.verdi.cespuglio, 0.1));
@@ -461,10 +465,10 @@
         return out;
       },
       uv(ctx, sg, k, x, y, z, uv, q) { uv[q] = z / 26 + sg * 0.37; uv[q + 1] = (y + z * 0.04 + ctx.nz(z / 16, k * 0.6) * 1.6) / 21; },
-      erba: ['#7f9a62', '#6f8a5a', '#8fa56a'], lontano: '#7a8a6a', sabbia: '#b3aa9a', kSabbia: 4, fascia: 0.9,
+      erba: ['#7f9a62', '#6f8a5a', '#8fa56a'], lontano: '#7a8a6a', sabbia: '#b3aa9a', kSabbia: 4, fascia: 0.6,
       bosco: { passo: 5, quanti: 0.8, da: 18, a: 70, soglia: 0.35, tipi: [['pinoL', 0.9], ['latifogliaL', 0.1]] },
       verdi: { pino: ['#2a6650', '#2f7250', '#245c4c', '#356f48'], latifoglia: ['#5a9a4e', '#6aa552'], cespuglio: ['#6f9a52', '#82a85a', '#5f8a4e'] },
-      ciuffi: 0.7, canne: 0.16, sassi: 240, sasso: '#9a9186', sassoGrande: 1.5,
+      ciuffi: 0.7, canne: 0.16, ponti: [0.36, 0.72], sassi: 240, sasso: '#9a9186', sassoGrande: 1.5,
       acqua: { basso: '#3f9eb0', profondo: '#08324e', sabbia: '#8a8f8a' }, nebbia: [90, 520], luce: { tinta: '#a8c0ea', quanto: 0.35, hemi: 1.15, sole: 0.85 },
       dopo(ctx) {
         const { P, MZ, L, S, rnd, tra, pianta, tinta, TM, Z0, Z1 } = ctx, k7 = 7, k10 = 10, kT = 13;
@@ -485,8 +489,8 @@
         const cascate = [];
         for (let z = 96, i = 0; z < L - 30; z += 120 + Math.floor(rnd() * 16) * 4, i++) cascate.push([i % 2 ? 1 : -1, z]);
         TM.cascate(ctx, cascate, 4, kT);
-        // due ponti di corde tesi in alto tra le pareti
-        [0.36, 0.72].forEach(fr => {
+        // ponti di corde tesi in alto tra le pareti (TM.ponti: dove, lungo il percorso; lista vuota = nessuno)
+        (TM.ponti || []).forEach(fr => {
           const z = Math.round(L * fr / 4) * 4, c = P.cx(z); ctx.sezione(-1, z); const ax = c - (MZ + S.off[kT] + 1.5), ay = S.y[kT]; ctx.sezione(1, z); const bx = c + MZ + S.off[kT] + 1.5, by = S.y[kT];
           ponteCorde(ctx.pezzo(z).solidi, ax, ay, bx, by, z);
         });
@@ -507,8 +511,8 @@
           }
           for (let j = 0; j < righe - 1; j++) for (let q = 0; q < 4; q++) { const a = base + j * 5 + q, b = a + 1, c = a + 5, d = c + 1; idx.push(a, b, c, b, d, c); }
           // schiuma dove l'acqua arriva: un cuscino basso e bianco e qualche sbuffo
-          const fx = col[1][0][0] - sg * 0.2;
-          for (let q = 0; q < 9; q++) massa(sch, fx - sg * (q % 2) * 0.45, 0.1 + (q % 3) * 0.25, z + (q - 4) * 0.85, 0.85 + (q % 2) * 0.35, 0.45 + (q % 3) * 0.2, 1.0, 1, bianco, bianco, { tinta: 0, piega: 0, grinza: 0.35 });
+          const fx = col[1][0][0] + sg * 0.6;
+          for (let q = 0; q < 9; q++) massa(sch, fx - sg * (q % 2) * 0.45, 0.1 + (q % 3) * 0.25, z + (q - 4) * 0.85, 0.7 + (q % 2) * 0.25, 0.45 + (q % 3) * 0.2, 1.0, 1, bianco, bianco, { tinta: 0, piega: 0, grinza: 0.35 });
         });
         if (!nv) return;
         const ge = new T.BufferGeometry(); ge.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); ge.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); ge.setIndex(idx); ge.computeVertexNormals();
@@ -650,7 +654,7 @@
     const VERDE_ERBA = TM.erba.map(h => C(h).offsetHSL(0, 0.05, 0.04));
     if (TM.ciuffi) for (let z = Z0 + 4; z < Z1 - 4; z += 1.25 / TM.ciuffi) [-1, 1].forEach(sg => {
       if (TM.latoVerde && TM.latoVerde !== sg) return;
-      const zz = z + (rnd() - 0.5), d = (TM.fascia && TM.kSabbia > 5 ? 3.4 : TM.off[TM.kSabbia - 1] + 0.2) + Math.pow(rnd(), 1.4) * (TM.fascia || 9);
+      const zz = z + (rnd() - 0.5), d = (TM.fascia && TM.kSabbia > 5 ? 3.4 : TM.off[TM.kSabbia - 1] + 0.65) + Math.pow(rnd(), 1.4) * (TM.fascia || 9);
       if (pontile(zz, d)) return;
       const x = lato(sg, zz, d); if (!libero(x, zz, 0)) return;
       pianta('ciuffo', x, quota(sg, d, zz) - 0.05, zz, tra(0.8, 1.6), _c2.copy(scegli(VERDE_ERBA)).offsetHSL(0, 0, (rnd() - 0.5) * 0.08).clone());
@@ -658,9 +662,9 @@
     const VERDE_CANNE = [C('#ffffff'), C('#e9f0c8'), C('#d8e6b0')];
     if (TM.canne) for (let z = Z0 + 4; z < Z1 - 4; z += 1.5) [-1, 1].forEach(sg => {
       if (nz(z / 26 + sg * 40, 70) > TM.canne) return;                 // le canne stanno a gruppi (canneti)
-      const zz = z + (rnd() - 0.5) * 0.8, d = tra(-0.1, 1.5);
+      const zz = z + (rnd() - 0.5) * 0.8, d = tra(0.5, 1.8);   // sul bordo: le foglie non entrano nel canale
       if (pontile(zz, d + 3)) return;
-      pianta('canne', lato(sg, zz, d), 0.05, zz, tra(0.8, 1.35), scegli(VERDE_CANNE));
+      pianta('canne', lato(sg, zz, d), 0.05, zz, tra(0.8, 1.25), scegli(VERDE_CANNE));
     });
     const PETALI = ['#ffffff', '#ffe36a', '#ff8fb0', '#c89cff', '#ff6a4a', '#8fd0ff'].map(C);
     if (TM.fiori) for (let z = Z0 + 4; z < Z1 - 4; z += 1.1 / TM.fiori) [-1, 1].forEach(sg => {
@@ -832,6 +836,6 @@
     for (let i = 0; i < N; i++) triFuori(mu, righe[2][i], righe[2][(i + 1) % N], cima, x, y + h * 0.3, z);
   }
 
-  const API = { costruisci, TEMI, conti: {}, mareLontano: new T.MeshBasicMaterial({ color: 0x3f8fd0 }) };
+  const API = { costruisci, TEMI, conti: {}, mareLontano: new T.MeshBasicMaterial({ color: 0x3f8fd0, vertexColors: true }) };
   B.BarcaPaesaggio = API;
 })();

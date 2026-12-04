@@ -68,7 +68,7 @@
      IL PERCORSO: acqua con le onde lunghe, rive, alberi, boe, monete, archi
      ===================================================================== */
   const Z0 = -220; let Z1 = 1560;   // da dove a dove arriva l'acqua (oltre la partenza e l'arrivo; Z1 dipende dalla mappa)
-  function libera(g) { g.traverse(o => { if (o.geometry) o.geometry.dispose(); [].concat(o.material || []).forEach(m => { if (m.map && m.userData.mia) m.map.dispose(); }); }); }
+  function libera(g) { g.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); [].concat(o.material || []).forEach(m => { if (m.map && m.userData.mia) m.map.dispose(); }); }); }
 
   function costruisciPercorso(seme, mappa) {
     if (gPerc) { scena.remove(gPerc); libera(gPerc); }
