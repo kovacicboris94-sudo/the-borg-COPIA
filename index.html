@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="utf-8">
-  <meta name="versione" content="8e47d9f6b358">
+  <meta name="versione" content="f81a7e1036bb">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
@@ -10324,6 +10324,7 @@ window.CONFIG = {
         }));
         guscio.castShadow = guscio.receiveShadow = false; guscio.renderOrder = 1; g.add(guscio);
       }
+      g.userData.sole = soleP;
       let anelli = null;
       if (o.anelli) {
         const q = o.anelli, ge = new T.RingGeometry(o.r * q.da, o.r * q.a, 128, 1); ge.rotateX(-PI / 2);
@@ -10336,9 +10337,18 @@ window.CONFIG = {
       pianeti.push([p, o.vel]); B.Cosmo.pianeti.push({ gruppo: g, sfera: p, guscio, anelli, r: o.r });
       return g;
     }
-    // una luna che gira attorno al suo pianeta (non e' figlia del pianeta: non ruota con lui)
-    function luna(p, r, dist, vel, col, incl, nome) {
-      const m = new T.Mesh(new T.IcosahedronGeometry(r, 2), M(col)); m.castShadow = m.receiveShadow = false; m.userData.vivo = true; nomina(m, nome); scene.add(m);
+    // una luna che gira attorno al suo pianeta (non e' figlia del pianeta: non ruota con lui).
+    // E' una piccola sfera di roccia con i suoi crateri, illuminata dallo stesso sole del pianeta. col = [terra chiara, mari, fondo dei crateri, orli]
+    function luna(p, r, dist, vel, col, incl, nome, seme) {
+      const mat = new T.ShaderMaterial({
+        uniforms: {
+          rum: { value: RUM.tex }, t: tempoP, sole: p.userData.sole, tinta: tintaP,
+          c0: { value: col3(col[0]) }, c1: { value: col3(col[1]) }, c2: { value: col3(col[2]) }, c3: { value: col3(col[3]) }, cT: { value: col3('#000000') }, cA: { value: col3('#000000') },
+          fa: { value: new T.Vector4(1.9, 0.85, seme, 0) }, tp: { value: new T.Vector4(0, 0, 1, 0) }, an: { value: new T.Vector2(0, 0) }
+        },
+        vertexShader: VS_PIANETA, fragmentShader: FS_ROCCIA, fog: false
+      });
+      const m = new T.Mesh(new T.SphereGeometry(r, 32, 16), mat); m.castShadow = m.receiveShadow = false; m.userData.vivo = true; nomina(m, nome); scene.add(m);
       lune.push({ m, p, dist, vel, incl, f: lune.length * 2.1 });
     }
     // il gigante a strisce, a nord-ovest
@@ -10346,7 +10356,8 @@ window.CONFIG = {
       r: 24, tipo: 'gas', col: ['#edb974', '#b4522b', '#f6dfae', '#74331f'], tempesta: ['#c2331c', 0.72, -0.34, 0.6, 0.2], atmo: '#ffb46e',
       fasce: 6.5, mosso: 1, seme: 3.7, vel: 0.05, incl: [0.12, 0.25], seg: 96
     }), 'Il Gigante a strisce');
-    luna(giga, 2.1, 34, 0.11, '#cfc4b4', 0.3, 'Una luna del Gigante'); luna(giga, 1.3, 42, -0.07, '#9fb4c8', -0.5, 'Una luna del Gigante');
+    luna(giga, 2.1, 34, 0.11, ['#d9c9ae', '#a58b72', '#75604f', '#f4ead8'], 0.3, 'Una luna del Gigante', 2.4);       // sabbia
+    luna(giga, 1.3, 42, -0.07, ['#a9c4dc', '#6b8fb4', '#4a6a92', '#e6f3ff'], -0.5, 'Una luna del Gigante', 8.1);     // ghiaccio
     // quello con gli anelli, a est
     nomina(pianeta(CX + 112, -12, CZ - 40, {
       r: 13, tipo: 'gas', col: ['#3d8fd6', '#1c4c9c', '#93dcf2', '#15357a'], atmo: '#7cc9ff',
@@ -10363,7 +10374,7 @@ window.CONFIG = {
       r: 10, tipo: 'gas', col: ['#ec6aa4', '#a52c78', '#ffb9d6', '#6a2a86'], tempesta: ['#fff1f7', -0.5, 0.42, 0.75, 0.16], atmo: '#ff8ccb',
       fasce: 5, mosso: 1.5, seme: 21.9, vel: 0.06, incl: [-0.15, 0.3]
     }), 'Il pianetino rosa');
-    luna(rosa, 1.5, 17, 0.16, '#e9d9f2', 0.45, 'La lunetta del pianetino rosa');
+    luna(rosa, 1.5, 17, 0.16, ['#e6d6f0', '#b095c8', '#806a9e', '#fbf4ff'], 0.45, 'La lunetta del pianetino rosa', 14.6);
     B.Cosmo.atmosfera('giorno');
     anim.push((t, dt) => {
       tempoP.value = t % 3600;
