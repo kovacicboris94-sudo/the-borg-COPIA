@@ -329,6 +329,7 @@
        - stelle: il cielo e' diviso in caselle (a fasce di latitudine, tutte grandi uguali) e ogni casella ha la sua stella,
          tonda e larga pochi pixel dello schermo comunque si guardi (camera del gioco, telescopio, zoom);
          sette strati di caselle sempre piu' fitte: zoomando col telescopio compaiono stelle nuove invece di quadretti;
+       - una grana finissima toglie le bande di colore nelle sfumature scure.
        B.Cosmo.volta = la sfera (per le prove e per chi vuole regolarla). */
     (function volta() {
       // numeri casuali suoi: cambiare il disegno del cielo non sposta il resto del cosmo
@@ -419,6 +420,8 @@
           '    R *= 2.5;',
           '  }',
           '  col += st * fitte;',
+          // ----- grana finissima (meno di un gradino di colore, diversa a ogni pixel): niente bande nelle sfumature scure
+          '  vec4 gr = texture2D(rum, gl_FragCoord.xy / 256.0); col += (gr.r + gr.b - 1.0) / 255.0;',
           '  gl_FragColor = vec4(col, 1.0);',
           '}'
         ].join('\n'),
