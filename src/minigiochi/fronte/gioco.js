@@ -71,23 +71,30 @@
     if (!s.io && o.conAvatar !== false) creaAvatar(s);
     return s;
   }
-  // nel Fronte gli abitanti si vedono da soldati (soldato.js); F.soldatiBorgo = true li lascia con l'aspetto del borgo
+  // in campo ci sono gli abitanti del borgo cosi' come sono (pelle, capelli e vestiti di chi gioca), con elmetto, giubbetto e arma.
+  // (soldato.js, i soldati "veri", resta spento: si accende solo con F.soldatiVeri = true)
   function creaAvatar(s) {
-    const tm = modo.squadre ? RG.SQUADRE[s.team] : null, look = Object.assign({}, s.look || {}, tm ? { giacca: tm.giacca } : {});
-    if (!F.soldatiBorgo) {
+    const tm = modo.squadre ? RG.SQUADRE[s.team] : null, colSq = tm ? tm.colore : '#c9b07a';
+    if (F.soldatiVeri) {
       const av = FS.crea({ look: s.look, squadra: tm, arma: s.armi[0] ? s.armi[0].id : 'falco' }); scena.add(av.root); s.av = av; s.gun = null; s.gunId = s.armi[0] ? s.armi[0].id : 'falco';
       if (tm && io && s.team === io.team && !s.io) { s.et = B.etichetta(s.nome, { sfondo: tm.scuro, colore: '#fff', altezza: 0.19 }); s.et.position.y = 2.04; av.root.add(s.et); }
       return;
     }
-    const av = B.unisciAvatar(B.creaAvatar(look)); av.root.scale.setScalar(0.9); scena.add(av.root);
-    // elmetto e giubbetto: grigio-verde, con la fascia del colore della squadra
-    const el = new T.Mesh(new T.SphereGeometry(0.5, 16, 10, 0, PI * 2, 0, PI * 0.52), B.M('#5f6650')); el.position.set(0, 0.06, -0.01); el.scale.set(1.04, 0.92, 1.06); av.testa.add(el);
-    const fa = new T.Mesh(new T.TorusGeometry(0.5, 0.045, 6, 24), B.M(tm ? tm.colore : '#c9b07a')); fa.rotation.x = PI / 2; fa.position.y = 0.1; fa.scale.set(1.04, 1.06, 1); av.testa.add(fa);
-    const gi = new T.Mesh(new T.BoxGeometry(0.62, 0.42, 0.5), B.M('#4f5644')); gi.position.set(0, 0.28, 0); av.parti.busto.add(gi);
-    const gun = AR.sagoma(s.armi[0] ? s.armi[0].id : 'falco'); gun.position.set(-0.16, 0.36, 0.38); av.parti.busto.add(gun);
+    const av = B.unisciAvatar(B.creaAvatar(s.look || {})); av.root.scale.setScalar(0.9); scena.add(av.root);
+    // elmetto con la fascia della squadra (una maglia sola) e giubbetto con spalline e toppa della squadra (un'altra)
+    const P3 = (geo, c, x, y, z) => { const m = new T.Mesh(geo, { color: new T.Color(c) }); m.position.set(x, y, z); return m; }, matV = B.M('#ffffff', { vertexColors: true });
+    const el = P3(new T.SphereGeometry(0.5, 16, 10, 0, PI * 2, 0, PI * 0.52), '#5f6650', 0, 0.06, -0.01); el.scale.set(1.04, 0.92, 1.06);
+    const fa = P3(new T.TorusGeometry(0.5, 0.045, 6, 24), colSq, 0, 0.1, 0); fa.rotation.x = PI / 2; fa.scale.set(1.04, 1.06, 1);
+    av.testa.add(new T.Mesh(AR.fondi([el, fa]), matV));
+    const gi = [P3(new T.BoxGeometry(0.56, 0.36, 0.46), '#4f5644', 0, 0.27, 0), P3(new T.BoxGeometry(0.18, 0.09, 0.02), colSq, -0.14, 0.36, 0.235), P3(new T.BoxGeometry(0.3, 0.13, 0.05), '#3f4537', 0, 0.2, 0.245)];
+    [-1, 1].forEach(k => gi.push(P3(new T.BoxGeometry(0.1, 0.05, 0.4), colSq, k * 0.2, 0.47, 0)));
+    av.parti.busto.add(new T.Mesh(AR.fondi(gi), matV)); [el, fa].concat(gi).forEach(m => m.geometry.dispose());
+    const gun = AR.sagoma(s.armi[0] ? s.armi[0].id : 'falco'); posaArma(gun); av.parti.busto.add(gun);
     s.av = av; s.gun = gun; s.gunId = s.armi[0] ? s.armi[0].id : 'falco';
     if (tm && io && s.team === io.team && !s.io) { s.et = B.etichetta(s.nome, { sfondo: tm.scuro, colore: '#fff', altezza: 0.32 }); s.et.position.y = 2.45; av.root.add(s.et); }
   }
+  // l'arma degli altri: imbracciata davanti al petto, tra le due manine (il davanti dell'arma e' -z, l'abitante guarda +z)
+  function posaArma(gun) { gun.rotation.y = PI; gun.position.set(-0.13, 0.33, 0.3); gun.scale.setScalar(1.05); }
   function togliAvatar(s) { if (!s.av) return; if (scena) scena.remove(s.av.root); if (s.av.vero) { s.av.libera(); if (s.et) { if (s.et.material.map) s.et.material.map.dispose(); s.et.material.dispose(); } } else B.liberaAvatar(s.av); s.av = null; s.et = null; }
   function armaDi(id, rar) { const d = Object.assign({}, RG.ARMI[id]); return { id, rar: rar || 0, arma: CF.arma(d) }; }
   function equipaggia(s, classe) {
@@ -98,7 +105,7 @@
   function cambiaSagoma(s) {
     if (!s.av) return; const id = s.armi[s.ai] ? s.armi[s.ai].id : 'grillo'; if (id === s.gunId) return;
     if (s.av.vero) { s.av.arma(id); s.gunId = id; return; }
-    s.av.parti.busto.remove(s.gun); s.gun = AR.sagoma(id); s.gun.position.set(-0.16, 0.36, 0.38); s.av.parti.busto.add(s.gun); s.gunId = id;
+    s.av.parti.busto.remove(s.gun); s.gun = AR.sagoma(id); posaArma(s.gun); s.av.parti.busto.add(s.gun); s.gunId = id;
   }
   function muovi(s, dx, dz) {
     const n = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dz)) / 0.18)), sx = dx / n, sz = dz / n; let mosso = false;
@@ -1192,7 +1199,7 @@ body.fr-attivo #fr-hud{display:block}
   // per le prove automatiche
   F._s = () => ({ mirK, tCambio, azione, C, stato, modo: modo.id, soldati, io, punti, vinti, round, lampioni, sig, tGara, mp, bottino, sel, gara, cerchi });
   F._via = o => { Object.assign(sel, o || {}); via(); };
-  F._scen = () => scen; F._fx = () => fx; F._bot3 = () => bot3;
+  F._scen = () => scen; F._vista = () => vista; F._fx = () => fx; F._bot3 = () => bot3;
   F._salta = () => { if (stato === 'conto') tStato = 0.01; };
   // simula 'sec' secondi senza disegnare (prove nel browser)
   F._simula = (sec, dt) => { dt = dt || 0.05; const r = { domElement: { width: 1280, height: 720 }, render() { } }; let t = 0; for (let i = 0; i < sec / dt && F.attivo; i++) { t += dt; F.frame(dt, t, r); if (stato === 'fine') break; } return stato; };
