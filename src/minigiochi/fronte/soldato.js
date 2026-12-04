@@ -87,7 +87,7 @@
       },
       libera() { [mc, mb, gD, gS].forEach(m => m.geometry.dispose()); }
     };
-    av.arma(opz.arma || 'falco');
+    av.arma(opz.arma || 'm4a1');
     return av;
   }
   /* le ombre a terra di tutti i soldati: tondi scuri sfumati, un colpo solo */
