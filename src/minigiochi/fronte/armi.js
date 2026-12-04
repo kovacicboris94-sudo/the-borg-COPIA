@@ -503,12 +503,12 @@
   // dove sta in mano in prima persona (x a destra, y in basso, z avanti) e quanto e' grande
   const POSA = {
     // mira = altezza della linea di mira nel modello (per centrare il mirino quando si mira).
-    // z: quanto sta avanti. Le armi lunghe stanno vicine: il calcio finisce dietro l'occhio e mirando si guarda da subito dietro l'alzo
-    akm: { x: 0.21, y: -0.19, z: -0.31, s: 0.6, mira: 0.087 }, m4a1: { x: 0.21, y: -0.2, z: -0.34, s: 0.6, mira: 0.106 },
-    m16a4: { x: 0.21, y: -0.2, z: -0.4, s: 0.58, mira: 0.108 }, famas: { x: 0.21, y: -0.21, z: -0.46, s: 0.6, mira: 0.176 },
-    mp5: { x: 0.2, y: -0.19, z: -0.43, s: 0.62, mira: 0.09 }, uzi: { x: 0.2, y: -0.18, z: -0.47, s: 0.64, mira: 0.086 },
-    m1014: { x: 0.21, y: -0.19, z: -0.38, s: 0.58, mira: 0.076 }, svd: { x: 0.22, y: -0.21, z: -0.38, s: 0.56, mira: 0.115 },
-    m24: { x: 0.22, y: -0.2, z: -0.36, s: 0.56, mira: 0.09 }, m249: { x: 0.22, y: -0.215, z: -0.39, s: 0.58, mira: 0.102 },
+    // z: quanto sta avanti (le armi lunghe come prima: il fucile si vede bene in basso a destra)
+    akm: { x: 0.21, y: -0.19, z: -0.52, s: 0.6, mira: 0.087 }, m4a1: { x: 0.21, y: -0.2, z: -0.52, s: 0.6, mira: 0.106 },
+    m16a4: { x: 0.21, y: -0.2, z: -0.56, s: 0.58, mira: 0.108 }, famas: { x: 0.21, y: -0.21, z: -0.5, s: 0.6, mira: 0.176 },
+    mp5: { x: 0.2, y: -0.19, z: -0.48, s: 0.62, mira: 0.09 }, uzi: { x: 0.2, y: -0.18, z: -0.47, s: 0.64, mira: 0.086 },
+    m1014: { x: 0.21, y: -0.19, z: -0.55, s: 0.58, mira: 0.076 }, svd: { x: 0.22, y: -0.21, z: -0.58, s: 0.56, mira: 0.115 },
+    m24: { x: 0.22, y: -0.2, z: -0.58, s: 0.56, mira: 0.09 }, m249: { x: 0.22, y: -0.215, z: -0.56, s: 0.58, mira: 0.102 },
     m1911: { x: 0.19, y: -0.17, z: -0.42, s: 0.8, mira: 0.05 }, m9: { x: 0.19, y: -0.17, z: -0.42, s: 0.8, mira: 0.052 },
     makarov: { x: 0.19, y: -0.165, z: -0.42, s: 0.8, mira: 0.048 }, skorpion: { x: 0.19, y: -0.175, z: -0.44, s: 0.78, mira: 0.062 },
     nagant: { x: 0.19, y: -0.165, z: -0.42, s: 0.8, mira: 0.046 }
