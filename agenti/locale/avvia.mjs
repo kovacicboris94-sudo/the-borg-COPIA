@@ -15,7 +15,8 @@ import http from 'node:http';
 import { readFileSync, writeFileSync, existsSync, renameSync, statSync } from 'node:fs';
 import { join, normalize, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { nuovoStato, passo, vistaPubblica, giocatoreParla, giocatoreRegala, giocatoreTurno, giocatoreVende, giocatoreTerreno, giocatoreDipendente, giocatoreSponsor, logoDi, cronaca, proposte } from '../motore.mjs';
+import { nuovoStato, passo, vistaPubblica, giocatoreParla, giocatoreRegala, giocatoreTurno, giocatoreVende, giocatoreTerreno, giocatoreDipendente, giocatoreSponsor, giocatoreGufo, passoGufo, logoDi, cronaca, proposte } from '../motore.mjs';
+import { gufoFinto } from '../gufo.mjs';
 import { cervelloClaude, cervelloFinto } from '../cervello.mjs';
 
 const qui = p => fileURLToPath(new URL(p, import.meta.url));
@@ -36,6 +37,8 @@ function leggiEnv() {
 leggiEnv();
 
 const cervello = process.env.AGENTI_FINTI === '1' ? cervelloFinto(7) : cervelloClaude(process.env.ANTHROPIC_API_KEY);
+// sul PC il Gufo usa sempre il cervello finto: Gemma c'e' solo su Cloudflare (binding AI)
+const gufo = gufoFinto();
 let stato = existsSync(FILE) ? JSON.parse(readFileSync(FILE, 'utf8')) : nuovoStato(Date.now());
 const salva = () => { writeFileSync(FILE + '.tmp', JSON.stringify(stato)); renameSync(FILE + '.tmp', FILE); };
 
@@ -44,6 +47,7 @@ async function giro() {
   if (occupato) return; occupato = true;
   try {
     const fatti = await passo(stato, Date.now(), cervello, { pausa: process.env.AGENTI_PAUSA === '1' });
+    await passoGufo(stato, Date.now(), gufo, { pausa: process.env.AGENTI_PAUSA === '1' });
     fatti.forEach(f => console.log(new Date().toLocaleTimeString('it-IT'), f.agente, f.pensato ? `ha pensato (${(f.costo || 0).toFixed(5)} $)` : `non ha pensato: ${f.motivo}${f.errore ? ' - ' + f.errore : ''}`));
     salva();
   } catch (e) { console.error('errore nel passo:', e); }
@@ -93,6 +97,11 @@ const server = http.createServer((req, res) => {
   if (url.pathname === '/sponsor' && req.method === 'POST') {
     let corpo = ''; req.on('data', c => { corpo += c; if (corpo.length > 80000) req.destroy(); });
     req.on('end', () => { let d = {}; try { d = JSON.parse(corpo); } catch (e) { /* vuoto */ } const r = giocatoreSponsor(stato, d.nick, d, Date.now(), process.env.MODERATORI || ''); if (r.ok) salva(); manda(r); });
+    return;
+  }
+  if (url.pathname === '/gufo' && req.method === 'POST') {
+    let corpo = ''; req.on('data', c => { corpo += c; if (corpo.length > 4000) req.destroy(); });
+    req.on('end', async () => { let d = {}; try { d = JSON.parse(corpo); } catch (e) { /* vuoto */ } const r = await giocatoreGufo(stato, d.nick, d, Date.now(), gufo, process.env.MODERATORI || ''); salva(); manda(r); });
     return;
   }
   if (url.pathname === '/logo') {

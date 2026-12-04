@@ -25,6 +25,7 @@ import { passoImpresa, ritmoCantiere, demoAlLavoro, risparmiDemo, spendeDemo, sq
 import { passoBorgo, passoDipendenti, effettoMestiere, disponibile, togliScorta, scorteDi, descriviPiazza, vistaLavori, giocatoreDipendente as dipendenteDelGioco, inTurno } from './lavori.mjs';
 import { MESTIERI, cercaMestiere } from './vita/mestieri.mjs';
 import { passoVita, azioneVita, mangiaDalloZaino, occupato, percezioneAgente, routineVita, normalizzaAzioneVita, promptVita, TIPI_VITA, bisognoUrgente, pianoPerMotore, vistaVita } from './vita/aggancio.mjs';
+import { statoGufo, accodaAgente, rispondiCoda, rondaGufo, chiediAlGufo, mutoFino, vistaGufo, vistaModeratore, azioneModeratore, ID_GUFO, NOME_GUFO } from './gufo.mjs';
 import { avviaPartita, passoPartite, promptMossa, SCHEMA_MOSSA, REGOLE_GIOCHI, rigaGiochi, vistaPartite } from './giochi/index.mjs';
 export const MODELLO = 'claude-haiku-5-5';
 
@@ -133,7 +134,8 @@ const PROTETTE = [
   { x: -38, z: 40, r: 5 }, { x: -35, z: 58, r: 7 }, { x: -46, z: 26, r: 8.5 },
   { x: -13.5, z: 5, r: 3.5 }, { x: -6.5, z: 5, r: 3.5 }, { x: 6.5, z: 5, r: 3.5 }, { x: 13.5, z: 5, r: 3.5 },
   ...[44, -12, 18, -22, -32, -27.7, 3, -40].map(x => ({ x, z: -4, r: 3.5 })),
-  { x: 48, z: 50, r: 4 }, { x: -48, z: 4, r: 4 }, { x: 31, z: -4, r: 3.5 }, { x: 32, z: 44, r: 3 }
+  { x: 48, z: 50, r: 4 }, { x: -48, z: 4, r: 4 }, { x: 31, z: -4, r: 3.5 }, { x: 32, z: 44, r: 3 },
+  { x: 5.5, z: 35, r: 1.5 }   // il palo del Gufo (src/borgo/gufo.js)
 ];
 
 export const FORME = ['cubo', 'cilindro', 'sfera', 'cono', 'piramide'];
@@ -606,7 +608,7 @@ function eseguiVita(stato, ag, a, adesso, regole) {
   if (!r.ok && a.auto) { ag.coda = ag.coda.filter(q => !q.auto || q.tipo === 'spegni'); ag.vitaFallito = adesso; }   // un piano automatico che non funziona si butta: si ripensa
 }
 
-const nomeDi = (stato, id) => (stato.agenti[id] ? stato.agenti[id].nome : id && (id.indexOf('g:') === 0 || id.indexOf('d:') === 0) ? id.slice(2) : 'qualcuno');
+const nomeDi = (stato, id) => (stato.agenti[id] ? stato.agenti[id].nome : id === ID_GUFO ? NOME_GUFO : id && (id.indexOf('g:') === 0 || id.indexOf('d:') === 0) ? id.slice(2) : 'qualcuno');
 
 function esegui(stato, ag, a, adesso, regole) {
   if (a.errore) { esito(ag, 'rifiutata: ' + a.errore); return; }
@@ -688,6 +690,14 @@ function esegui(stato, ag, a, adesso, regole) {
   }
   if (a.tipo === 'usa') return usa(stato, ag, a, adesso, regole);
   if (a.tipo === 'scrivi') {
+    if (a.a.toLowerCase() === ID_GUFO) {
+      // il Gufo (agenti/gufo.mjs) risponde al passo dopo, con un messaggio da lontano
+      const no = accodaAgente(stato, ag.id, a.testo, adesso);
+      if (no) return esito(ag, 'scrivi al Gufo: rifiutata, ' + no);
+      evento(stato, { chi: ag.id, tipo: 'scrivi', a: ID_GUFO, testo: a.testo, x: ag.x, z: ag.z });
+      annota(ag, adesso, `Ho scritto al Gufo: "${a.testo}"`);
+      return esito(ag, 'scrivi al Gufo: consegnato, rispondera\' tra poco');
+    }
     const n = a.a.toLowerCase(), dest = Object.values(stato.agenti).find(q => q !== ag && (q.nome.toLowerCase() === n || q.id === n));
     const id = dest ? dest.id : (stato.persone || {})[n];
     if (!id) return esito(ag, `scrivi: non conosci nessuno che si chiami "${a.a}" (puoi scrivere agli abitanti e alle persone vere che ti hanno parlato)`);
@@ -996,7 +1006,7 @@ IMPORTANTE, vale per tutto: le azioni di un pensiero (fino a ${regole.maxAzioni}
 - {"tipo":"entra","luogo":"Sala Giochi"}: entri in un edificio (vedi EDIFICI).
 - {"tipo":"esci"}: esci dall'edificio in cui sei e torni in piazza davanti alla porta.
 - {"tipo":"di","testo":"..."}: parli ad alta voce, ti sente chi e' entro ${regole.vista} m e nello stesso posto (agenti e persone vere).
-- {"tipo":"scrivi","nome":"Boris","testo":"..."}: scrivi un messaggio da lontano a un abitante o a una persona vera che ti ha parlato o scritto: lo riceve ovunque sia, anche se siete in posti diversi. Usalo per rispondere a chi ti scrive da lontano.
+- {"tipo":"scrivi","nome":"Boris","testo":"..."}: scrivi un messaggio da lontano a un abitante o a una persona vera che ti ha parlato o scritto: lo riceve ovunque sia, anche se siete in posti diversi. Usalo per rispondere a chi ti scrive da lontano. Con "nome":"Gufo" scrivi al Gufo, il guardiano del borgo: risponde alle domande sul borgo e porta richieste e segnalazioni a chi crea il gioco.
 - {"tipo":"costruisci","nome":"...","forma":"cubo|cilindro|sfera|cono|piramide","larghezza":2,"altezza":1,"profondita":2,"colore":"#a0703f","x":..,"z":..,"y":0,"rotazione":0,"testo":"scritta facoltativa"}: misure in metri (da 0,2 a 8). x e z entro ${regole.portata} m da te (se mancano, accanto a te). y e' l'altezza da terra: per impilare usa y = altezza della cima di un oggetto finito sotto. Costruire richiede tempo (circa ${regole.minutiPerMetroCubo} minuti per metro cubo, da 2 a 180) e intanto resti li'. Puoi comporre piu' pezzi per fare case, panchine, statue, insegne...
 - {"tipo":"sposta","id":"o12","x":..,"z":..,"y":..}: oggetti finiti entro ${regole.portata} m, al massimo 6 metri cubi.
 - {"tipo":"rimuovi","id":"o12"}: smonti un oggetto finito entro ${regole.portata} m (richiede tempo).
@@ -1190,6 +1200,7 @@ function inizioMeseProssimo(ms) {
 export function giocatoreParla(stato, nick, frase, x, z, adesso, opz = {}) {
   const n = testo(nick, 20).replace(/[^\p{L}\p{N}_ .-]/gu, ''), t = testo(frase, 300), px = num(x, NaN), pz = num(z, NaN);
   if (!n || !t || !isFinite(px) || !isFinite(pz)) return false;
+  if (mutoFino(stato, n, adesso)) return false;   // messo in silenzio dal Gufo
   const st = stanzaDi(opz.stanza), dest = opz.a ? stato.agenti[opz.a] : null;
   if (opz.a && !dest) return false;
   const e = { chi: 'g:' + n, tipo: dest ? 'scrivi' : 'parla', testo: t, x: r2(px), z: r2(pz) };
@@ -1212,6 +1223,7 @@ export function giocatoreRegala(stato, nick, d, adesso, regole = REGOLE) {
   const n = testo(nick, 20).replace(/[^\p{L}\p{N}_ .-]/gu, ''), m = mobileDi(d.mobile), ag = stato.agenti[d.a];
   const x = num(d.x, NaN), z = num(d.z, NaN), rot = Math.round(((num(d.rot, 0) % 360) + 360) % 360);
   if (!n) return { ok: false, motivo: 'Serve il tuo nome nel gioco.' };
+  if (mutoFino(stato, n, adesso)) return { ok: false, motivo: 'Il Gufo ti ha messo in silenzio per un po\'.' };
   if (!ag) return { ok: false, motivo: 'A chi lo vuoi regalare?' };
   if (!m) return { ok: false, motivo: 'Questo mobile non si puo\' mettere in piazza.' };
   if (!isFinite(x) || !isFinite(z)) return { ok: false, motivo: 'Posizione non valida.' };
@@ -1427,6 +1439,7 @@ export function vistaPubblica(stato, adesso, regole = REGOLE) {
     terreni: vistaTerreni(stato, adesso).map(l => { if (l.progetto && !l.progetto.finito && stato.terreni[l.id]) { l.progetto.squadra = squadraDi(stato, l.id, id => nomeDi(stato, id)); l.progetto.ritmo = ritmoCantiere(stato, l.id); } return l; }), impresa: vistaImpresa(stato), vetrine: vistaVetrine(stato), cataloghiVetrine: vistaCataloghi(), listinoTerreni: listinoTerreni(), appartamenti: vistaAppartamenti(stato), banca: vistaBanca(stato),
     classifica: Object.entries(stato.punti || {}).sort((a, b) => b[1] - a[1]).slice(0, 10),
     vita: vistaVita(stato),
+    gufo: vistaGufo(stato, adesso),
     partite: vistaPartite(stato, adesso),
     lavori: vistaLavori(stato, adesso),
     eventi: stato.eventi.slice(-30),
@@ -1670,6 +1683,40 @@ export function giocatoreSponsor(stato, nick, d, adesso, moderatori) {
   return azioneSponsor(stato, 'g:' + n, n, d, adesso, { moderatore: mod });
 }
 export { logoDi };
+
+/* ---------- il Gufo, guardiano del borgo (agenti/gufo.mjs): domande, richieste, segnalazioni, moderazione ---------- */
+// cervello = Gemma su Workers AI (cervelloGemma) o gufoFinto. Le azioni dei moderatori: stessa regola delle vetrine (MODERATORI + chiave).
+export async function giocatoreGufo(stato, nick, d, adesso, cervello, moderatori) {
+  d = d || {};
+  const n = testo(nick, 20).replace(/[^\p{L}\p{N}_ .-]/gu, '');
+  if (!n) return { ok: false, motivo: 'Serve il tuo nome nel gioco.' };
+  if (!chiaveOk(stato, n, d.chiave)) return { ok: false, motivo: 'Questo nome e\' gia\' usato da un\'altra persona sul borgo.' };
+  const mod = eModeratore(n, moderatori) && !!(stato.chiavi || {})[n.toLowerCase()] && typeof d.chiave === 'string' && d.chiave.length > 0;
+  if (d.azione === 'chiedi' || d.azione === 'segnala') {
+    const r = await chiediAlGufo(stato, 'g:' + n, d.testo, adesso, cervello, { contro: d.azione === 'segnala' ? (testo(d.contro, 60) || 'qualcosa nel borgo') : '' });
+    if (r.ok) { (stato.persone || (stato.persone = {}))[n.toLowerCase()] = 'g:' + n; }
+    return r;
+  }
+  if (d.azione === 'moderatore') return { ok: true, moderatore: mod };
+  if (!mod) return { ok: false, motivo: 'Solo i moderatori.' };
+  if (d.azione === 'registro') return Object.assign({ ok: true }, vistaModeratore(stato, adesso));
+  return azioneModeratore(stato, d, adesso);
+}
+// un giro del Gufo (dopo passo): rilegge i messaggi dei giocatori e risponde ad Ada e Teo
+export async function passoGufo(stato, adesso, cervello, opz = {}) {
+  if (opz.pausa) return { tolti: null, risposte: [] };
+  statoGufo(stato);
+  const tolti = await rondaGufo(stato, adesso, cervello);
+  const risposte = await rispondiCoda(stato, adesso, cervello, (agId, t) => {
+    // un millisecondo dopo: l'abitante puo' aver pensato proprio adesso, e legge solo quello che arriva dopo
+    const ag = stato.agenti[agId], prima = stato.ora; stato.ora = Math.max(adesso, (ag.ultimaVolta || 0) + 1);
+    evento(stato, { chi: ID_GUFO, tipo: 'scrivi', a: agId, testo: t, x: ag.x, z: ag.z });
+    stato.ora = prima;
+    svegliaPerVoce(ag, adesso, REGOLE);
+  });
+  return { tolti, risposte };
+}
+export { mutoFino };
 function chiaveOk(stato, nick, chiave) {
   const K = stato.chiavi || (stato.chiavi = {}), k = nick.toLowerCase(), c = typeof chiave === 'string' ? chiave.slice(0, 64) : '';
   if (!c) return !K[k];
