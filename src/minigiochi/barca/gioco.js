@@ -19,8 +19,11 @@
 
   const BA = { attivo: false };
   const CHIAVE = 'borg_barca_v1';
-  const SAV = { record: null, partite: 0, vinte: 0, monete: 0 };
+  const SAV = { record: null, partite: 0, vinte: 0, monete: 0, rec: {}, mappa: 'lago' };
   try { const r = JSON.parse(localStorage.getItem(CHIAVE) || 'null'); if (r) Object.assign(SAV, r); } catch (e) { /* ok */ }
+  if (!SAV.rec || typeof SAV.rec !== 'object') SAV.rec = {};
+  if (SAV.record != null && SAV.rec.lago == null) SAV.rec.lago = SAV.record;   // il record di prima era sul lago
+  const OGG = { mina: { ico: '&#x1F4A3;', nome: 'mina' }, alghe: { ico: '&#x1F33F;', nome: 'alghe' } };
   const salva = () => { try { localStorage.setItem(CHIAVE, JSON.stringify(SAV)); } catch (e) { /* ok */ } };
 
   const RIVALI = [{ nome: 'Lampo', col: '#e0453a', bravura: 0.92 }, { nome: 'Biscotto', col: '#f2b33d', bravura: 0.78 }, { nome: 'Saetta', col: '#3f7fe0', bravura: 0.64 }];
@@ -28,7 +31,8 @@
 
   let scena, cam, hemi, sole, P = null, gPerc = null, acqua = null, matAcqua = null, cerchi = null, anim = [], barche = [], io = null;
   let boeI = null, boeR = null, boeL = null, moneteI = null, schiume = [], spruzzi = null, hud = null, ui = {}, pronto = false;
-  let stato = 'menu', cd = 0, semOld = -1, tasti = {}, bt = { sx: false, dx: false, turbo: false }, camP = new T.Vector3(), camL = new T.Vector3(), tFine = 0, premio = 0;
+  let casseI = null, casseS = null, spinteM = [], trapG = null, matMina = null, matLuce = null, matAlghe = null;
+  let stato = 'menu', cd = 0, semOld = -1, tasti = {}, bt = { sx: false, dx: false, turbo: false, lascia: false }, camP = new T.Vector3(), camL = new T.Vector3(), tFine = 0, premio = 0;
   const _m = new T.Matrix4(), _q = new T.Quaternion(), _e = new T.Euler(), _s = new T.Vector3(), _p = new T.Vector3();
 
   /* =====================================================================
@@ -56,13 +60,13 @@
   /* =====================================================================
      IL PERCORSO: acqua con le onde lunghe, rive, alberi, boe, monete, archi
      ===================================================================== */
-  const Z0 = -220, Z1 = 1560;   // da dove a dove arriva l'acqua (oltre la partenza e l'arrivo)
+  const Z0 = -220; let Z1 = 1560;   // da dove a dove arriva l'acqua (oltre la partenza e l'arrivo; Z1 dipende dalla mappa)
   function libera(g) { g.traverse(o => { if (o.geometry) o.geometry.dispose(); [].concat(o.material || []).forEach(m => { if (m.map && m.userData.mia) m.map.dispose(); }); }); }
 
-  function costruisciPercorso(seme) {
+  function costruisciPercorso(seme, mappa) {
     if (gPerc) { scena.remove(gPerc); libera(gPerc); }
     gPerc = new T.Group(); scena.add(gPerc); anim = [];
-    P = R().percorso(seme);
+    P = R().percorso(seme, mappa); Z1 = P.L + 260;
     const L = P.L, MZ = P.mezza;
 
     /* ---- acqua: un piano solo, lungo, con le onde lunghe nella forma (B3.Acqua per tutto il resto) ---- */
@@ -91,62 +95,8 @@
       anim.push(t => { tS.offset.x = t * 0.05; });
     });
 
-    /* ---- rive: due strisce di terra che seguono il canale (sabbia, erba, colline) ---- */
-    const OFF = [-MZ, -7, -2.5, 0.4, 2, 5, 10, 18, 30, 52, 85], ALT = [-4.2, -3.2, -1.0, -0.12, 0.35, 0.8, 1.6, 3.2, 6, 11, 19];   // dal fondo in mezzo al canale fino alle colline
-    const colRiva = (k, s) => { const c = new T.Color(k === 0 ? '#8f8a6a' : k <= 3 ? '#c9b48a' : k === 4 ? '#a9b468' : k < 7 ? '#6fae57' : k < 9 ? '#5f9e4f' : '#7d9a62'); c.offsetHSL(0, 0, (s - 0.5) * 0.05); return c; };
-    [-1, 1].forEach(sg => {
-      const passi = Math.round((Z1 - Z0) / 4), nv = OFF.length, v = [], col = [], idx = [];
-      let sem = R().caso(seme * 7 + (sg > 0 ? 3 : 5));
-      for (let j = 0; j <= passi; j++) {
-        const z = Z0 + j * 4, c = P.cx(z);
-        for (let k = 0; k < nv; k++) {
-          const ru = sem(), y = ALT[k] + (k >= 6 ? (ru - 0.5) * ALT[k] * 0.5 + Math.sin(z * 0.03 + k + sg) * (k - 2) * 0.4 : 0);
-          v.push(c + sg * (MZ + OFF[k] + (k >= 5 ? (ru - 0.5) * 2 : 0)), y, z); const cc = colRiva(k, ru); col.push(cc.r, cc.g, cc.b);
-        }
-      }
-      for (let j = 0; j < passi; j++) for (let k = 0; k < nv - 1; k++) {
-        const a = j * nv + k, b = a + 1, c2 = a + nv, d = c2 + 1;
-        if (sg > 0) idx.push(a, c2, b, b, c2, d); else idx.push(a, b, c2, b, d, c2);
-      }
-      const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(v, 3)); g.setAttribute('color', new T.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals();
-      const riva = new T.Mesh(g, new T.MeshLambertMaterial({ vertexColors: true })); gPerc.add(riva);
-    });
-    // montagne lontane, oltre le colline
-    const matMonte = new T.MeshLambertMaterial({ color: 0x8196c4 }), matNeve = new T.MeshLambertMaterial({ color: 0xf2f4fa });
-    for (let i = 0; i < 26; i++) {
-      const sg = i % 2 ? 1 : -1, z = Z0 + 60 + (i >> 1) * 140 + Math.random() * 60, h = 50 + Math.random() * 60, r = 55 + Math.random() * 40;
-      const m = new T.Mesh(new T.ConeGeometry(r, h, 7), matMonte); m.position.set(P.cx(z) + sg * (MZ + 150 + Math.random() * 60), h / 2 - 4, z); gPerc.add(m);
-      const n = new T.Mesh(new T.ConeGeometry(r * 0.3, h * 0.3, 7), matNeve); n.position.set(m.position.x, h - h * 0.15 - 4, z); gPerc.add(n);
-    }
-
-    /* ---- alberi e sassi sulle rive (instanced: pochi disegni anche se sono tanti) ---- */
-    const alberi = [];
-    for (let z = Z0 + 10; z < Z1 - 10; z += 5) [-1, 1].forEach(sg => {
-      if (Math.random() < 0.35) return;
-      const d = 7 + Math.pow(Math.random(), 1.6) * 40, x = P.cx(z) + sg * (MZ + d);
-      if (Math.abs(z) < 30 && d < 14) return;   // spazio per il pontile
-      alberi.push({ x, z: z + (Math.random() - 0.5) * 4, s: 0.8 + Math.random() * 0.9, pino: Math.random() < 0.45, y: d < 10 ? 0.6 : d < 18 ? 1.3 : 2.4 });
-    });
-    const tronchi = new T.InstancedMesh(new T.CylinderGeometry(0.22, 0.32, 2.4, 6), new T.MeshLambertMaterial({ color: 0x7a5232 }), alberi.length);
-    const pini = alberi.filter(a => a.pino), tondi = alberi.filter(a => !a.pino);
-    const chiomeP = new T.InstancedMesh(new T.ConeGeometry(1.7, 4.6, 7), new T.MeshLambertMaterial({ color: 0xffffff }), pini.length);
-    const chiomeT = new T.InstancedMesh(new T.IcosahedronGeometry(1.9, 1), new T.MeshLambertMaterial({ color: 0xffffff }), tondi.length);
-    const VERDI = ['#2f8a4f', '#3a9a58', '#4aaa52', '#5cc05a', '#7bd05a', '#e0a23a'];
-    alberi.forEach((a, i) => { _m.compose(_p.set(a.x, a.y + 1.2 * a.s, a.z), _q.identity(), _s.set(a.s, a.s, a.s)); tronchi.setMatrixAt(i, _m); });
-    pini.forEach((a, i) => { _m.compose(_p.set(a.x, a.y + 4.2 * a.s, a.z), _q.identity(), _s.set(a.s, a.s * 1.1, a.s)); chiomeP.setMatrixAt(i, _m); chiomeP.setColorAt(i, new T.Color(VERDI[i % 3])); });
-    tondi.forEach((a, i) => { _m.compose(_p.set(a.x, a.y + 3.4 * a.s, a.z), _q.setFromEuler(_e.set(0, i, 0)), _s.set(a.s * 1.1, a.s * 0.95, a.s * 1.1)); chiomeT.setMatrixAt(i, _m); chiomeT.setColorAt(i, new T.Color(VERDI[2 + (i % 4)])); });
-    [tronchi, chiomeP, chiomeT].forEach(m => { m.frustumCulled = false; gPerc.add(m); });
-    const sassi = new T.InstancedMesh(new T.DodecahedronGeometry(0.8, 0), new T.MeshLambertMaterial({ color: 0x8a8578 }), 160);
-    for (let i = 0; i < 160; i++) { const z = Z0 + 20 + Math.random() * (Z1 - Z0 - 40), sg = Math.random() < 0.5 ? -1 : 1, s = 0.5 + Math.random() * 1.1; _m.compose(_p.set(P.cx(z) + sg * (MZ + 0.2 + Math.random() * 2.2), -0.1, z), _q.setFromEuler(_e.set(Math.random() * 3, Math.random() * 3, 0)), _s.set(s, s * 0.6, s)); sassi.setMatrixAt(i, _m); }
-    sassi.frustumCulled = false; gPerc.add(sassi);
-    // casette sulle colline (con il tetto rosso, come nel borgo)
-    for (let i = 0; i < 16; i++) {
-      const z = 40 + i * (L / 16) + Math.random() * 30, sg = i % 2 ? 1 : -1, x = P.cx(z) + sg * (MZ + 13 + Math.random() * 10), g = new T.Group();
-      g.position.set(x, 1.7, z); g.rotation.y = Math.random() * PI; gPerc.add(g);
-      g.add(mesh(new T.BoxGeometry(4, 3, 3.4), M(['#f1e4cc', '#e9d2b0', '#f4ecdf'][i % 3]), { y: 1.5, lb: 0.04, cast: false, recv: false }));
-      const tetto = mesh(new T.ConeGeometry(3.4, 2, 4), M('#c4453b'), { y: 4, cast: false, recv: false }); tetto.rotation.y = PI / 4; tetto.scale.set(1.05, 1, 0.9); g.add(tetto);
-      g.add(mesh(new T.BoxGeometry(0.9, 1.5, 0.1), M('#6b4326'), { y: 0.75, z: 1.72, cast: false, recv: false }));
-    }
+    /* ---- rive, colline, alberi, sassi, case: il paesaggio della mappa (paesaggio.js) ---- */
+    B.BarcaPaesaggio.costruisci(gPerc, P, { Z0, Z1, seme, anim });
 
     /* ---- pontile di partenza e archi (partenza e arrivo) ---- */
     const legno = M('#a96f44'), legnoS = M('#6b4326');
@@ -195,6 +145,42 @@
     moneteI.frustumCulled = false; gPerc.add(moneteI);
     anim.push(aggiornaMonete);
 
+    /* ---- casse degli oggetti: cassette di legno galleggianti con la stella d'oro (instanced) ---- */
+    const [cvC, xC] = B.tela(128, 128);
+    xC.fillStyle = '#b77a3e'; xC.fillRect(0, 0, 128, 128);
+    for (let i = 0; i < 5; i++) { xC.fillStyle = i % 2 ? '#a96d35' : '#c4874a'; xC.fillRect(0, i * 26, 128, 24); }
+    xC.strokeStyle = '#6b4326'; xC.lineWidth = 10; xC.strokeRect(5, 5, 118, 118);
+    xC.fillStyle = '#2fb59a'; xC.beginPath(); xC.arc(64, 64, 34, 0, 7); xC.fill();
+    xC.fillStyle = '#ffd36a'; xC.font = 'bold 54px Georgia'; xC.textAlign = 'center'; xC.textBaseline = 'middle'; xC.fillText('★', 64, 68);
+    const tC = B.tex(cvC);
+    casseI = new T.InstancedMesh(new T.BoxGeometry(1.4, 1.4, 1.4), new T.MeshLambertMaterial({ map: tC, emissive: 0x3a2a10, emissiveIntensity: 0.5 }), Math.max(1, P.casse.length));
+    casseS = new T.InstancedMesh(new T.TorusGeometry(1.25, 0.08, 6, 24), new T.MeshBasicMaterial({ color: 0xffe9a8, transparent: true, opacity: 0.7, depthWrite: false }), Math.max(1, P.casse.length));
+    casseI.count = casseS.count = P.casse.length;
+    [casseI, casseS].forEach(m => { m.frustumCulled = false; gPerc.add(m); });
+    anim.push(aggiornaCasse);
+
+    /* ---- frecce turbo sull'acqua: frecce arancioni che scorrono in avanti ---- */
+    const [cvF, xF] = B.tela(64, 128);
+    xF.clearRect(0, 0, 64, 128);
+    for (let k = 0; k < 2; k++) { const y = 14 + k * 64; xF.fillStyle = 'rgba(255,170,40,.95)'; xF.beginPath(); xF.moveTo(32, y); xF.lineTo(60, y + 30); xF.lineTo(46, y + 30); xF.lineTo(32, y + 16); xF.lineTo(18, y + 30); xF.lineTo(4, y + 30); xF.closePath(); xF.fill(); }
+    const tF = B.tex(cvF, true); tF.repeat.set(1, 2);
+    const matF = new T.MeshBasicMaterial({ map: tF, transparent: true, depthWrite: false, blending: T.AdditiveBlending }); matF.userData.mia = true;
+    const geoF = new T.PlaneGeometry(3.2, 6); geoF.rotateX(-PI / 2);
+    spinteM = P.spinte.map(sp => {
+      const m = new T.Mesh(geoF, matF); m.position.set(sp.x, R().altezza(P, sp.z) + 0.08, sp.z); m.rotation.y = -(P.cx(sp.z + 1) - P.cx(sp.z - 1)) / 2; m.renderOrder = 1; gPerc.add(m);
+      const bordo = new T.Mesh(new T.PlaneGeometry(3.6, 6.4), new T.MeshBasicMaterial({ color: 0xff7a1a, transparent: true, opacity: 0.25, depthWrite: false })); bordo.rotation.x = -PI / 2; bordo.position.y = -0.02; m.add(bordo);
+      return m;
+    });
+    anim.push(t => { tF.offset.y = -t * 1.6; });
+
+    /* ---- trappole lasciate in gara (si creano quando qualcuno le lascia) ---- */
+    trapG = new T.Group(); gPerc.add(trapG);
+    matMina = M('#2a2d38'); matLuce = new T.MeshBasicMaterial({ color: 0xff3a2a });
+    const [cvA, xA] = B.tela(128, 128);
+    for (let i = 0; i < 140; i++) { const a = Math.random() * 6.28, r = Math.pow(Math.random(), 0.7) * 58; xA.strokeStyle = ['rgba(60,130,50,.85)', 'rgba(90,160,60,.8)', 'rgba(40,100,45,.9)'][i % 3]; xA.lineWidth = 2 + Math.random() * 3; xA.beginPath(); xA.moveTo(64 + Math.cos(a) * r, 64 + Math.sin(a) * r); xA.quadraticCurveTo(64 + Math.cos(a + 0.4) * (r + 10), 64 + Math.sin(a + 0.4) * (r + 10), 64 + Math.cos(a + 0.2) * (r + 16), 64 + Math.sin(a + 0.2) * (r + 16)); xA.stroke(); }
+    matAlghe = new T.MeshLambertMaterial({ map: B.tex(cvA), transparent: true, depthWrite: false }); matAlghe.userData.mia = true;
+    anim.push(aggiornaTrappole);
+
     /* ---- scie e spruzzi ---- */
     const [cvW, xW] = B.tela(64, 64); const gw = xW.createRadialGradient(32, 32, 4, 32, 32, 32); gw.addColorStop(0, 'rgba(255,255,255,.95)'); gw.addColorStop(0.55, 'rgba(255,255,255,.45)'); gw.addColorStop(1, 'rgba(255,255,255,0)'); xW.fillStyle = gw; xW.fillRect(0, 0, 64, 64);
     for (let i = 0; i < 26; i++) { xW.fillStyle = 'rgba(160,200,215,.35)'; xW.beginPath(); xW.arc(32 + (Math.random() - 0.5) * 30, 32 + (Math.random() - 0.5) * 30, 2 + Math.random() * 4, 0, 7); xW.fill(); }
@@ -229,6 +215,40 @@
     });
     moneteI.instanceMatrix.needsUpdate = true;
   }
+  function aggiornaCasse(t) {
+    const ora = io ? io.t : 0;
+    P.casse.forEach((c, i) => {
+      const via = c.via != null && ora - c.via < R().K.CASSA_TORNA, sc = via ? 0 : c.via != null ? Math.min(1, (ora - c.via - R().K.CASSA_TORNA) * 3) : 1;
+      _q.setFromEuler(_e.set(0.25 * Math.sin(t * 1.3 + i), t * 1.2 + i, 0.2 * Math.cos(t * 1.1 + i)));
+      const y = R().altezza(P, c.z) + 0.75 + Math.sin(t * 2 + i) * 0.15;
+      _m.compose(_p.set(c.x, y, c.z), _q, _s.setScalar(sc)); casseI.setMatrixAt(i, _m);
+      _q.setFromEuler(_e.set(PI / 2, 0, 0));
+      _m.compose(_p.set(c.x, R().altezza(P, c.z) + 0.08, c.z), _q, _s.setScalar(sc * (1 + 0.15 * Math.sin(t * 3 + i)))); casseS.setMatrixAt(i, _m);
+    });
+    casseI.instanceMatrix.needsUpdate = casseS.instanceMatrix.needsUpdate = true;
+  }
+  function meshTrappola(q) {
+    const g = new T.Group();
+    if (q.tipo === 'mina') {
+      g.add(mesh(new T.SphereGeometry(0.6, 14, 10), matMina, { y: 0.15, cast: false, recv: false }));
+      for (let k = 0; k < 8; k++) { const sp = mesh(new T.ConeGeometry(0.1, 0.4, 6), matMina, { cast: false, recv: false }); const a = k / 8 * PI * 2; sp.position.set(Math.cos(a) * 0.62, 0.15 + (k % 2 ? 0.25 : -0.05), Math.sin(a) * 0.62); sp.lookAt(Math.cos(a) * 2, 0.15 + (k % 2 ? 1 : -0.3), Math.sin(a) * 2); sp.rotateX(PI / 2); g.add(sp); }
+      const luce = new T.Mesh(new T.SphereGeometry(0.14, 8, 6), matLuce); luce.position.y = 0.8; g.add(luce); g.userData.luce = luce;
+    } else {
+      const d = new T.Mesh(new T.CircleGeometry(R().K.R_ALGHE + 0.3, 24), matAlghe); d.rotation.x = -PI / 2; d.position.y = 0.06; d.renderOrder = 1; g.add(d);
+    }
+    g.position.set(q.x, R().altezza(P, q.z), q.z); trapG.add(g); q.mesh = g;
+  }
+  function aggiornaTrappole(t) {
+    (P.trappole || []).forEach(q => {
+      if (!q.mesh) meshTrappola(q);
+      const g = q.mesh;
+      if (!q.vivo) { if (g.visible) g.visible = false; return; }
+      g.position.y = R().altezza(P, q.z) + (q.tipo === 'mina' ? Math.sin(t * 2.4 + q.i) * 0.1 : 0);
+      if (q.tipo === 'mina') { g.rotation.y = t * 0.6; g.userData.luce.visible = Math.sin(t * 9 + q.i) > 0; }
+      else g.rotation.y = t * 0.15;
+    });
+  }
+
   function schiuma(x, z, s0, s1, dur, vx, vz, op) {
     let p = schiume.find(q => !q.m.visible) || schiume.reduce((a, b) => (a.t / a.dur > b.t / b.dur ? a : b));
     Object.assign(p, { t: 0, dur, s0, s1, vx: vx || 0, vz: vz || 0, op: op || 0.8 }); p.m.visible = true; p.m.position.set(x, R().altezza(P, z) + 0.04, z); p.m.rotation.y = Math.random() * 6;
@@ -286,9 +306,10 @@
     return { root, corpo, elica, av, et };
   }
 
-  function nuovaGara() {
+  function nuovaGara(mappa) {
     const seme = (Math.random() * 1e9) >>> 0;
-    costruisciPercorso(seme);
+    if (mappa && R().MAPPE[mappa]) { SAV.mappa = mappa; salva(); }
+    costruisciPercorso(seme, SAV.mappa);
     const nomeAtm = atmosfera();
     barche.forEach(b => { if (b.mod) scena.remove(b.mod.root); });
     const demo = (window.CONFIG && window.CONFIG.utentiDemo ? window.CONFIG.utentiDemo.slice() : []).sort(() => Math.random() - 0.5);
@@ -302,7 +323,7 @@
     io = barche[0];
     stato = 'conto'; cd = 3.4; semOld = -1; premio = 0;
     camP.set(io.x, 6, io.z - 14); camL.set(io.x, 1, io.z + 8);
-    for (const k in tasti) tasti[k] = false; bt.sx = bt.dx = bt.turbo = false;
+    for (const k in tasti) tasti[k] = false; bt.sx = bt.dx = bt.turbo = bt.lascia = false;
     ui.fine.style.display = 'none'; ui.menu.style.display = 'none'; hud.classList.remove('menu');
     BA._atm = nomeAtm;
   }
@@ -311,12 +332,12 @@
      UN FOTOGRAMMA
      ===================================================================== */
   function comandoIo() {
-    if (BA._auto) return R().pilota(io, P, BA._auto);   // solo per le prove: guida il computer
+    if (BA._auto) return R().pilota(io, P, BA._auto, barche);   // solo per le prove: guida il computer
     let s = 0;
     if (bt.sx || tasti.arrowleft || tasti.a) s -= 1;
     if (bt.dx || tasti.arrowright || tasti.d) s += 1;
     // sterzo: "sinistra" sullo schermo = verso +x visto da dietro (la camera guarda verso +z, quindi +x e' a sinistra)
-    return { sterzo: -s, turbo: bt.turbo || tasti[' '] || tasti.w || tasti.arrowup };
+    return { sterzo: -s, turbo: bt.turbo || tasti[' '] || tasti.w || tasti.arrowup, lascia: bt.lascia || tasti.s || tasti.arrowdown || tasti.e };
   }
   function eventi(b, ev) {
     for (const e of ev) {
@@ -338,6 +359,25 @@
       else if (e.tipo === 'urto') { spruzza((e.a.x + e.b.x) / 2, 0.6, (e.a.z + e.b.z) / 2, 10, 2.5); messaggio('Sportellata! 🚤'); B.Audio.sfx('colpo', 0.7); vibra(40); }
       else if (e.tipo === 'riva' && b.io) { spruzza(b.x, 0.4, b.z, 10, 2); B.Audio.sfx('colpo', 0.6); }
       else if (e.tipo === 'arrivo' && b.io) finisci();
+      else if (e.tipo === 'cassa') {
+        spruzza(e.x, 1, e.z, 12, 2.5); schiuma(e.x, e.z, 1, 3.5, 1, 0, 0, 0.7);
+        if (b.io) { B.Audio.sfx('pop', 0.9); messaggio(e.oggetto === 'turbo' ? 'Turbo in più! ⚡' : e.oggetto === 'moneta' ? 'Una moneta 🪙' : e.oggetto === 'mina' ? 'Hai una mina! 💣' : 'Hai le alghe! 🌿'); }
+      } else if (e.tipo === 'spinta') {
+        spruzza(b.x, 0.5, b.z - 2, 16, 3.5);
+        if (b.io) { messaggio('Freccia turbo! 🔥'); B.Audio.bip(true); vibra(25); }
+      } else if (e.tipo === 'lascia') {
+        spruzza(e.trappola.x, 0.4, e.trappola.z, 8, 1.5); schiuma(e.trappola.x, e.trappola.z, 1, 3, 1, 0, 0, 0.7);
+        if (b.io) messaggio(e.trappola.tipo === 'mina' ? 'Mina lasciata! 💣' : 'Alghe lasciate! 🌿');
+      } else if (e.tipo === 'mina') {
+        spruzza(e.x, 0.6, e.z, 60, 7); schiuma(e.x, e.z, 2, 8, 1.8, 0, 0, 1);
+        if (cerchi) cerchi.tocca(e.x - acqua.position.x, e.z - acqua.position.z, 2);
+        if (b.io) { messaggio('BOOM! Una mina 💥'); B.Audio.sfx('colpo', 1); vibra(140); }
+        else if (e.da === io) { messaggio(b.nome + ' sulla tua mina! 💣'); B.Audio.sfx('colpo', 0.6); }
+      } else if (e.tipo === 'alghe') {
+        schiuma(b.x, b.z, 1, 3, 0.8, 0, 0, 0.6);
+        if (b.io) { messaggio('Alghe! Che fatica 🌿'); B.Audio.sfx('boing', 0.6); vibra(40); }
+        else if (e.da === io) messaggio(b.nome + ' nelle tue alghe! 🌿');
+      }
     }
   }
   const vibra = ms => { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) { /* ok */ } };
@@ -385,7 +425,7 @@
       let resto = dt;
       while (resto > 1e-4) {
         const h = Math.min(resto, 1 / 60); resto -= h;
-        barche.forEach(b => eventi(b, R().passo(b, b.io ? (stato === 'fine' ? { sterzo: 0 } : comandoIo()) : R().pilota(b, P, b.bravura), h, P)));
+        barche.forEach(b => eventi(b, R().passo(b, b.io ? (stato === 'fine' ? { sterzo: 0 } : comandoIo()) : R().pilota(b, P, b.bravura, barche), h, P)));
         eventi(io, R().urti(barche).filter(e => e.a === io || e.b === io));
       }
       if (stato === 'fine') tFine += dt;
@@ -395,7 +435,7 @@
     anim.forEach(f => f(t, dt));
     if (cerchi) cerchi.passa(dt);
     aggiornaEffetti(dt);
-    B.Audio.motore(stato === 'conto' ? 0.05 : clamp(io.v / 40, 0, 0.75), stato === 'corsa');
+    B.Audio.motoreBarca(stato === 'menu' ? -1 : clamp(io.v / R().K.VTURBO, 0, 1), io.turbo > 0);
     // camera dietro la barca (piu' lontana e bassa quando corre, segue i salti con calma)
     const sx = Math.sin(io.h * 0.5), cz = Math.cos(io.h * 0.5), dist = 9 + io.v * 0.09, alt = 4.2 + io.v * 0.03;
     const ex = r => 1 - Math.exp(-dt * r);
@@ -416,6 +456,7 @@
     ui.monete.textContent = '🪙 ' + io.monete;
     ui.turbo.innerHTML = '⚡'.repeat(io.cariche) + '<span style="opacity:.3">' + '⚡'.repeat(R().K.TURBO_MAX - io.cariche) + '</span>';
     ui.turbo.parentNode.classList.toggle('pieno', io.cariche > 0);
+    const og = io.oggetto || ''; if (ui.og.dataset.og !== og) { ui.og.dataset.og = og; ui.og.innerHTML = og ? '<span>' + OGG[og].ico + '</span>LASCIA' : '<span style="opacity:.35">&#x1F4E6;</span>cassa'; ui.og.classList.toggle('pieno', !!og); }
     ui.prog.style.width = clamp(io.z / P.L, 0, 1) * 100 + '%';
     barche.forEach((b, i) => { ui.punti[i].style.left = clamp(b.z / P.L, 0, 1) * 100 + '%'; });
     ui.vel.textContent = Math.round(io.v * 3.6) + ' km/h';
@@ -430,21 +471,22 @@
   }
   function mostraFine() {
     if (!BA.attivo || stato !== 'fine') return;
-    const cl = R().classifica(barche), pos = cl.indexOf(io) + 1, t = io.arrivo;
-    const nuovoRec = SAV.record == null || t < SAV.record;
-    SAV.partite++; if (pos === 1) SAV.vinte++; SAV.monete += io.monete; if (nuovoRec) SAV.record = +t.toFixed(2); salva();
+    const cl = R().classifica(barche), pos = cl.indexOf(io) + 1, t = io.arrivo, mp = P.mappa;
+    const nuovoRec = SAV.rec[mp] == null || t < SAV.rec[mp];
+    SAV.partite++; if (pos === 1) SAV.vinte++; SAV.monete += io.monete; if (nuovoRec) SAV.rec[mp] = +t.toFixed(2); salva();
     const molt = (pos === 1 ? 1.6 : pos === 2 ? 1.3 : pos === 3 ? 1.1 : 0.7) * (1 + Math.min(io.monete, 40) / 80);
     premio = B.Eco && B.Eco.premioGioco ? B.Eco.premioGioco('barca', molt) : 0;
     if (B.Miss && B.Miss.ev) { B.Miss.ev('barca'); B.Miss.ev('gioco'); }
     B.Audio.sfx(pos === 1 ? 'vittoria' : 'sconfitta');
     ui.fine.innerHTML = '<h3>' + (pos === 1 ? '&#x1F947; Hai vinto!' : pos === 2 ? '&#x1F948; Secondo posto' : pos === 3 ? '&#x1F949; Terzo posto' : pos + '° posto') + '</h3>' +
-      '<div class="r">Tempo ' + tempo(t) + (nuovoRec ? ' &middot; <b>nuovo record!</b>' : ' &middot; record ' + tempo(SAV.record)) + '</div>' +
+      '<div class="r">Tempo ' + tempo(t) + (nuovoRec ? ' &middot; <b>nuovo record!</b>' : ' &middot; record ' + tempo(SAV.rec[mp])) + '</div>' +
       '<div class="r">🪙 ' + io.monete + ' monete &middot; ' + io.colpi + (io.colpi === 1 ? ' boa presa' : ' boe prese') + '</div>' +
       '<ol>' + cl.map(b => '<li' + (b === io ? ' class="io"' : '') + '>' + esc(b.nome) + ' <span>' + (b.arrivo != null ? tempo(b.arrivo) : 'in arrivo') + '</span></li>').join('') + '</ol>' +
       (premio ? '<div class="premio">' + B.Eco.ico + ' +' + B.Eco.fmt(premio) + '</div>' : '') +
-      '<button id="bc-ancora">Rigioca</button><button class="s" id="bc-via">Esci</button>';
+      '<button id="bc-ancora">Rigioca</button><button class="s" id="bc-altre">Mappe</button><button class="s" id="bc-via">Esci</button>';
     ui.fine.style.display = 'block';
     ui.fine.querySelector('#bc-ancora').onclick = () => nuovaGara();
+    ui.fine.querySelector('#bc-altre').onclick = () => menu();
     ui.fine.querySelector('#bc-via').onclick = () => BA.esci();
   }
 
@@ -477,6 +519,14 @@ body.bc-attivo #bc-hud{display:block}
 #bc-tb span{display:block;font-size:17px;letter-spacing:1px}
 #bc-tb.pieno{background:rgba(255,140,40,.8);box-shadow:0 0 18px rgba(255,180,60,.8)}
 #bc-tb.on{transform:scale(.94)}
+#bc-og{position:absolute;right:136px;bottom:30px;width:84px;height:84px;border-radius:50%;border:2px solid rgba(255,248,232,.75);background:rgba(20,30,50,.55);color:#fff8e8;font-size:13px;font-weight:900;pointer-events:auto;touch-action:none;user-select:none;-webkit-user-select:none;line-height:1.1}
+#bc-og span{display:block;font-size:28px}
+#bc-og.pieno{background:rgba(214,60,60,.8);box-shadow:0 0 16px rgba(255,120,90,.8)}
+#bc-og.on{transform:scale(.94)}
+#bc-mappe{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:6px 0 10px}
+#bc-mappe button{margin:0!important;padding:8px 6px!important;font-size:14px!important;background:#3f5a7a!important;color:#fff8e8!important;text-align:left;line-height:1.2}
+#bc-mappe button small{display:block;font-weight:600;font-size:11px;opacity:.8}
+#bc-mappe button.sc{background:#ffd36a!important;color:#3b2a14!important}
 #bc-menu,#bc-fine{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(88%,380px);max-height:92%;overflow-y:auto;background:rgba(14,36,56,.93);border:2px solid #ffd36a;border-radius:22px;padding:14px 16px;pointer-events:auto;text-align:center;display:none}
 #bc-menu h3,#bc-fine h3{margin:0 0 8px;font-size:22px;color:#ffe9a8}
 #bc-menu p{font-size:14px;line-height:1.4;margin:0 0 10px;text-align:left}
@@ -487,16 +537,16 @@ body.bc-attivo #bc-hud{display:block}
 #bc-fine .premio{font-size:16px;font-weight:800;margin:6px 0}
 #bc-menu button,#bc-fine button{border:0;border-radius:14px;padding:10px 18px;margin:4px;font:inherit;font-weight:800;font-size:16px;cursor:pointer;background:#ffd36a;color:#3b2a14}
 #bc-menu button.s,#bc-fine button.s{background:#3f5a7a;color:#fff8e8}
-body.pc #bc-sterzo,body.pc #bc-tb{display:none}
-#bc-hud.menu .kb:not(#bc-esci),#bc-hud.menu #bc-barra,#bc-hud.menu #bc-sterzo,#bc-hud.menu #bc-tb{display:none}`;
+body.pc #bc-sterzo,body.pc #bc-tb,body.pc #bc-og{display:none}
+#bc-hud.menu .kb:not(#bc-esci),#bc-hud.menu #bc-barra,#bc-hud.menu #bc-sterzo,#bc-hud.menu #bc-tb,#bc-hud.menu #bc-og{display:none}`;
     document.head.appendChild(st);
     hud = document.createElement('div'); hud.id = 'bc-hud';
     hud.innerHTML = '<div class="kb" id="bc-pos">1°/4</div><div class="kb" id="bc-tempo">0:00.00</div><div class="kb" id="bc-mon">🪙 0</div><div class="kb" id="bc-vel">0 km/h</div><button class="kb" id="bc-esci">&#x2715; Esci</button>' +
       '<div id="bc-barra"><i></i></div><div id="bc-msg"></div><div id="bc-grande"></div>' +
-      '<div id="bc-sterzo"><button id="bc-sx" aria-label="Sinistra">&#x25C0;</button><button id="bc-dx" aria-label="Destra">&#x25B6;</button></div><button id="bc-tb" aria-label="Turbo"><span id="bc-cariche"></span>TURBO</button>' +
+      '<div id="bc-sterzo"><button id="bc-sx" aria-label="Sinistra">&#x25C0;</button><button id="bc-dx" aria-label="Destra">&#x25B6;</button></div><button id="bc-tb" aria-label="Turbo"><span id="bc-cariche"></span>TURBO</button><button id="bc-og" aria-label="Lascia la trappola"></button>' +
       '<div id="bc-menu"></div><div id="bc-fine"></div>';
     document.getElementById('hud').appendChild(hud);
-    ui = { pos: hud.querySelector('#bc-pos'), tempo: hud.querySelector('#bc-tempo'), monete: hud.querySelector('#bc-mon'), vel: hud.querySelector('#bc-vel'), prog: hud.querySelector('#bc-barra i'), msg: hud.querySelector('#bc-msg'), grande: hud.querySelector('#bc-grande'), turbo: hud.querySelector('#bc-cariche'), menu: hud.querySelector('#bc-menu'), fine: hud.querySelector('#bc-fine') };
+    ui = { pos: hud.querySelector('#bc-pos'), tempo: hud.querySelector('#bc-tempo'), monete: hud.querySelector('#bc-mon'), vel: hud.querySelector('#bc-vel'), prog: hud.querySelector('#bc-barra i'), msg: hud.querySelector('#bc-msg'), grande: hud.querySelector('#bc-grande'), turbo: hud.querySelector('#bc-cariche'), menu: hud.querySelector('#bc-menu'), fine: hud.querySelector('#bc-fine'), og: hud.querySelector('#bc-og') };
     ui.punti = [COL_IO].concat(RIVALI.map(r => r.col)).map((c, i) => { const b = document.createElement('b'); b.style.background = c; if (!i) b.className = 'io'; hud.querySelector('#bc-barra').appendChild(b); return b; });
     hud.querySelector('#bc-esci').addEventListener('click', () => BA.esci());
     const tieni = (el, k) => {
@@ -504,7 +554,7 @@ body.pc #bc-sterzo,body.pc #bc-tb{display:none}
       const su = e => { e.preventDefault(); bt[k] = false; el.classList.remove('on'); };
       el.addEventListener('pointerdown', giu); el.addEventListener('pointerup', su); el.addEventListener('pointercancel', su); el.addEventListener('lostpointercapture', su);
     };
-    tieni(hud.querySelector('#bc-sx'), 'sx'); tieni(hud.querySelector('#bc-dx'), 'dx'); tieni(hud.querySelector('#bc-tb'), 'turbo');
+    tieni(hud.querySelector('#bc-sx'), 'sx'); tieni(hud.querySelector('#bc-dx'), 'dx'); tieni(hud.querySelector('#bc-tb'), 'turbo'); tieni(ui.og, 'lascia');
     window.addEventListener('keydown', e => { if (!BA.attivo) return; const k = e.key.toLowerCase(); tasti[k] = true; if ([' ', 'arrowleft', 'arrowright', 'arrowup', 'arrowdown'].includes(k)) e.preventDefault(); });
     window.addEventListener('keyup', e => { tasti[e.key.toLowerCase()] = false; });
   }
@@ -512,12 +562,14 @@ body.pc #bc-sterzo,body.pc #bc-tb{display:none}
     stato = 'menu'; hud.classList.add('menu');
     ui.fine.style.display = 'none';
     ui.menu.innerHTML = '<h3>&#x1F6A4; Corsa in barca</h3>' +
-      '<p>Corri sul lago contro Lampo, Biscotto e Saetta. La barca va da sola: tu sterzi.</p>' +
-      '<p>&#x1F534; Le <b>boe</b> ti fermano di colpo. &#x1FA99; Ogni 5 <b>monete</b> ti danno un <b>turbo</b>. &#x1F30A; Sulle <b>onde lunghe</b>, se arrivi veloce, la barca salta: le monete sopra le onde si prendono solo in volo.</p>' +
-      '<p style="opacity:.85">' + (B.touch ? 'Tasti &#x25C0; &#x25B6; a sinistra per sterzare, TURBO a destra.' : '<b>Frecce</b> o <b>A</b>/<b>D</b> per sterzare, <b>spazio</b> per il turbo.') + '</p>' +
-      '<div class="r">' + (SAV.record != null ? 'Il tuo record: <b>' + tempo(SAV.record) + '</b> &middot; vittorie ' + SAV.vinte + ' su ' + SAV.partite : 'Prima corsa: buona fortuna!') + '</div>' +
+      '<p>Corri contro Lampo, Biscotto e Saetta. La barca va da sola: tu sterzi.</p>' +
+      '<p>&#x1F534; Le <b>boe</b> ti fermano di colpo. &#x1FA99; Ogni 5 <b>monete</b> un <b>turbo</b>, e le <b>frecce arancioni</b> sull\'acqua ti lanciano subito. &#x1F4E6; Le <b>casse</b> danno un turbo, una <b>mina</b> &#x1F4A3; o le <b>alghe</b> &#x1F33F;: lasciale dietro per chi ti insegue. &#x1F30A; Sulle <b>onde lunghe</b> si salta.</p>' +
+      '<p style="opacity:.85">' + (B.touch ? 'Tasti &#x25C0; &#x25B6; a sinistra per sterzare, TURBO e LASCIA a destra.' : '<b>Frecce</b> o <b>A</b>/<b>D</b> per sterzare, <b>spazio</b> per il turbo, <b>S</b> o <b>freccia giù</b> per lasciare la trappola.') + '</p>' +
+      '<div id="bc-mappe">' + Object.keys(R().MAPPE).map(k => '<button data-m="' + k + '"' + (k === SAV.mappa ? ' class="sc"' : '') + '>' + esc(R().MAPPE[k].nome) + '<small>' + (SAV.rec[k] != null ? 'record ' + tempo(SAV.rec[k]) : esc(R().MAPPE[k].testo)) + '</small></button>').join('') + '</div>' +
+      '<div class="r">' + (SAV.partite ? 'Vittorie ' + SAV.vinte + ' su ' + SAV.partite : 'Prima corsa: buona fortuna!') + '</div>' +
       '<button id="bc-parti">Via!</button><button class="s" id="bc-no">Esci</button>';
     ui.menu.style.display = 'block';
+    ui.menu.querySelectorAll('#bc-mappe button').forEach(el => { el.onclick = () => { SAV.mappa = el.dataset.m; salva(); ui.menu.querySelectorAll('#bc-mappe button').forEach(x => x.classList.toggle('sc', x === el)); }; });
     ui.menu.querySelector('#bc-parti').onclick = () => nuovaGara();
     ui.menu.querySelector('#bc-no').onclick = () => BA.esci();
   }
@@ -531,20 +583,21 @@ body.pc #bc-sterzo,body.pc #bc-tb{display:none}
     try { screen.orientation.lock('landscape').catch(() => { }); } catch (e) { /* ok */ }
     B.orienta(true);
     // dietro al menu si vede gia' il lago (una gara di prova ferma)
-    if (!P) { costruisciPercorso(1); atmosfera(); barche = []; const b = R().nuovaBarca(P, 1.5, 'Tu'); b.io = true; b.mod = modelloBarca(COL_IO, B.app.io && B.app.io.av ? B.app.io.av.look : {}); scena.add(b.mod.root); b.tScia = 0; barche = [b]; io = b; camP.set(b.x - 6, 5, b.z - 12); camL.set(b.x, 1, b.z + 6); }
+    if (!P) { costruisciPercorso(1, SAV.mappa); atmosfera(); barche = []; const b = R().nuovaBarca(P, 1.5, 'Tu'); b.io = true; b.mod = modelloBarca(COL_IO, B.app.io && B.app.io.av ? B.app.io.av.look : {}); scena.add(b.mod.root); b.tScia = 0; barche = [b]; io = b; camP.set(b.x - 6, 5, b.z - 12); camL.set(b.x, 1, b.z + 6); }
     else atmosfera();
     menu();
   };
   BA.esci = function () {
-    BA.attivo = false; stato = 'menu'; B.Audio.motore(-1); document.body.classList.remove('bc-attivo');
+    BA.attivo = false; stato = 'menu'; B.Audio.motoreBarca(-1); document.body.classList.remove('bc-attivo');
     if (ui.fine) ui.fine.style.display = 'none'; if (ui.menu) ui.menu.style.display = 'none'; if (ui.grande) ui.grande.style.opacity = 0;
-    for (const k in tasti) tasti[k] = false; bt.sx = bt.dx = bt.turbo = false;
+    for (const k in tasti) tasti[k] = false; bt.sx = bt.dx = bt.turbo = bt.lascia = false;
     if (B.app && B.app.joy) B.app.joy.x = B.app.joy.y = 0;
     try { screen.orientation.unlock(); } catch (e) { /* ok */ } B.orienta(false);
   };
   // per le prove dal browser
   BA._s = () => ({ stato, io: io && { x: io.x, y: io.y, z: io.z, v: io.v, monete: io.monete, colpi: io.colpi, arrivo: io.arrivo, volo: io.volo }, barche: barche.map(b => ({ nome: b.nome, z: b.z, arrivo: b.arrivo })), P });
   BA._via = () => { cd = 0.39; };
+  BA._gara = m => nuovaGara(m);
   BA._tasti = tasti; BA._bt = bt;
   BA._cam = (p, l) => { camP.copy(p); camL.copy(l); };
   BA._io = () => io;
