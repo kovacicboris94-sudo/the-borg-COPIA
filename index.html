@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="utf-8">
-  <meta name="versione" content="f6d0cd6ccbc7">
+  <meta name="versione" content="f7ec2e83f833">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
@@ -18967,6 +18967,36 @@ body.fr-attivo #fr-hud{display:block}
       for (let i = 0; i < 9; i++) { const a = i / 9 * TAU + (i % 2) * 0.25; filo(mu, 0, 0, 0, Math.cos(a), Math.sin(a), 0.42 + (i % 3) * 0.16, 0.17, 0.75 + (i % 2) * 0.25, c0, c1, 1, 0.12); }
       return { geo: chiudi(mu, true), raggio: 0.9 };
     },
+    // palma: tronco curvo e nove foglie lunghe ad arco
+    palma() {
+      const mu = mucchio(), t0 = C('#7a5c3e'), t1 = C('#b0906a'), cx = 1.7, cy = 5.9;
+      tubo(mu, [[0, -0.5, 0, 0.3], [0.2, 1.4, 0, 0.21], [0.6, 3.1, 0, 0.18], [1.15, 4.7, 0, 0.16], [cx, cy, 0, 0.14]], 5, t0, t1);
+      for (let i = 0; i < 9; i++) {
+        const a = i / 9 * TAU + 0.2, cs = Math.cos(a), sn = Math.sin(a), su = (i % 3) * 0.25, riga = [];
+        [[0.1, 0.1, 0.34], [1.2, 0.75 + su, 0.5], [2.3, 0.45 + su, 0.4], [3.25, -0.6 + su * 0.5, 0.04]].forEach((q, j) => {
+          const x = cx + cs * q[0], z = sn * q[0], y = cy + q[1]; _c.copy(FOGLIA_GIU).lerp(FOGLIA_SU, 0.25 + j * 0.25);
+          riga.push(punto(mu, x + sn * q[2], y, z - cs * q[2], cs * 0.2, 1, sn * 0.2, _c, 1, 0.04 + j * 0.07), punto(mu, x - sn * q[2], y, z + cs * q[2], cs * 0.2, 1, sn * 0.2, _c, 1, 0.04 + j * 0.07));
+        });
+        for (let j = 0; j < 3; j++) { const a0 = riga[j * 2], b0 = riga[j * 2 + 1], c0 = riga[j * 2 + 2], d0 = riga[j * 2 + 3]; mu.i.push(a0, b0, c0, b0, d0, c0, a0, c0, b0, b0, c0, d0); }   // le due facce: si vedono da sopra e da sotto
+      }
+      massa(mu, cx, cy - 0.1, 0, 0.42, 0.42, 0.42, 0, t0, t1, { tinta: 0 });
+      return { geo: chiudi(mu, true), raggio: 3.4 };
+    },
+    // pino marittimo: tronco alto e nudo, chioma larga e piatta come un ombrello
+    pinoMar() {
+      const mu = mucchio(), cn = [0, 5.4, 0], t0 = C('#5a3c2a'), t1 = C('#9a6a48');
+      tubo(mu, [[0, -0.5, 0, 0.38], [0.15, 2.0, 0, 0.26], [-0.1, 4.2, 0.1, 0.22], [0.1, 6.3, 0, 0.14]], 6, t0, t1);
+      tubo(mu, [[-0.05, 4.4, 0.1, 0.13], [-1.5, 6.3, 0.6, 0.06]], 3, t0, t1); tubo(mu, [[0, 4.9, 0, 0.12], [1.4, 6.4, -0.7, 0.06]], 3, t0, t1);
+      massa(mu, 0, 7.3, 0, 3.0, 1.05, 3.0, 1, FOGLIA_GIU, FOGLIA_SU, { cn, grinza: 0.18 });
+      massa(mu, -1.8, 6.85, 0.8, 1.8, 0.8, 1.8, 0, FOGLIA_GIU, FOGLIA_SU, { cn }); massa(mu, 1.7, 6.95, -0.9, 1.9, 0.8, 1.9, 0, FOGLIA_GIU, FOGLIA_SU, { cn }); massa(mu, 0.4, 6.8, 1.9, 1.6, 0.7, 1.6, 0, FOGLIA_GIU, FOGLIA_SU, { cn });
+      return { geo: chiudi(mu, true), raggio: 3.4 };
+    },
+    // agave: una rosa di foglie grosse e appuntite
+    agave() {
+      const mu = mucchio(), c0 = C('#8fa39a'), c1 = C('#f2fff0');
+      for (let i = 0; i < 10; i++) { const a = i / 10 * TAU + (i % 2) * 0.3; filo(mu, 0, 0, 0, Math.cos(a), Math.sin(a), i % 2 ? 0.55 : 0.95, 0.16, i % 2 ? 0.75 : 0.4, c0, c1, 1, 0.01); }
+      return { geo: chiudi(mu, true), raggio: 0.8 };
+    },
     // cespuglio: tre masse basse
     cespuglio() {
       const mu = mucchio(), cn = [0, 0.2, 0];
@@ -19108,13 +19138,83 @@ body.fr-attivo #fr-hud{display:block}
       case: 4, stileCase: 'legno', montagne: '#5f7f8f', neve: false,
       acqua: { basso: '#4fae84', profondo: '#0d463a', sabbia: '#8f8058' }, nebbia: [110, 560]
     },
+    // MARE APERTO: da un lato la costa (spiaggia, ombrelloni, pini marittimi, palme, ulivi, case bianche, scogliere chiare),
+    // dall'altro, verso il sole, il mare aperto: una lingua di sabbia e scogli, isolotti con le palme, il faro, faraglioni, vele e isole lontane
     mare: {
-      off: [-19, -7, -2.5, 0.3, 1.7, 3.6, 7, 12, 20, 32, 52, 85], alt: [-4.2, -3.2, -1.0, -0.12, 0.32, 0.62, 1.1, 2.0, 3.6, 6.5, 11, 19], colline: 6,
-      erba: ['#a9b36a', '#8fa85a', '#b9bd72'], lontano: '#8f9f6a', sabbia: '#ead9a6', kSabbia: 6,
-      alberi: { passo: 6, quanti: 0.4, da: 9, a: 30, tipi: [['pino', 0.3], ['latifoglia', 0.7]] },
-      bosco: { passo: 7, quanti: 0.6, da: 30, a: 82, soglia: 0.55, tipi: [['pinoL', 0.3], ['latifogliaL', 0.7]] },
-      verdi: { pino: ['#3a7d4c', '#4a8a4e'], latifoglia: ['#7f9a5a', '#8faa62', '#6f8f52'] },
-      ciuffi: 0.5, canne: 0, fiori: 0.4, cespugli: 0.8, sassi: 200, case: 10, montagne: '#9aaec8', neve: false
+      off: [-19, -7, -2.5, 0.3, 2, 5, 9, 14, 22, 36, 58, 95], alt: [-4.2, -3.2, -1.0, -0.12, 0.4, 0.8, 1.2, 2.0, 4, 7.5, 12, 18],
+      offS: [-19, -7, -2.5, 0.3, 1.6, 3.4, 5.6, 8, 11, 16, 30, 60], altS: [-4.2, -3.2, -1.0, -0.12, 0.5, 0.85, 0.7, 0.1, -1.2, -3, -4.6, -5],
+      sezione(ctx, sg, z, S) {
+        const nz = ctx.nz, TM = ctx.TM, n = TM.off.length;
+        if (sg > 0) {   // la costa: spiaggia larga, e ogni tanto un promontorio con la scogliera a picco
+          const pr = liscio(0.56, 0.74, nz(z / 95 + 3, 17));
+          for (let k = 0; k < n; k++) {
+            let off = TM.off[k], y = TM.alt[k];
+            if (k >= 5) { const q = k - 5; y += pr * Math.min(17, 5.5 + q * 3.2) * (0.8 + nz(z / 14, k) * 0.4); if (q < 4) off = lerp(off, 2.4 + q * 1.5, pr); }
+            if (k >= 8) { y = y * (0.55 + nz(z / 58 + 7.3, k * 0.37 + 3) * 0.9) + (pr > 0.1 ? 4 * pr : 0); off += (nz(z / 27 + 9, k + 3.1) - 0.5) * (TM.off[k] - TM.off[k - 1]) * 0.5; }
+            S.off[k] = off; S.y[k] = y;
+          }
+        } else {        // il mare aperto: una lingua bassa di sabbia che ogni tanto diventa un isolotto
+          const is = Math.max(liscio(0.5, 0.72, nz(z / 50, 33)), liscio(34, 10, Math.abs(z - TM.faroZ(ctx))));
+          for (let k = 0; k < n; k++) {
+            let y = TM.altS[k];
+            if (k >= 4 && k <= 7) y += is * [0.5, 1.7, 2.0, 1.1][k - 4] + (nz(z / 11, k + 40) - 0.5) * (k === 4 ? 0.2 : 0.6);
+            S.off[k] = TM.offS[k]; S.y[k] = y;
+          }
+        }
+      },
+      faroZ: ctx => Math.round(ctx.L * 0.46),
+      colore(ctx, sg, k, x, y, z, out) {
+        const S = ctx.S, nz = ctx.nz, n = nz(x / 5, z / 5);
+        if (k < 3) return out.set('#ecdcae').lerp(_c2.set('#6f9aa0'), clamp(-y / 3.5, 0, 1));
+        out.set('#f0e0b2').offsetHSL(0, 0, (n - 0.5) * 0.06 - (k === 3 ? 0.08 : 0));
+        if (sg < 0 || k < 5) return out;
+        const pend = (S.y[k] - S.y[k - 1]) / Math.max(0.5, S.off[k] - S.off[k - 1]);
+        if (pend > 0.75 || (k < 10 && (S.y[k + 1] - S.y[k]) / Math.max(0.5, S.off[k + 1] - S.off[k]) > 0.9)) return out.set('#efe6d0').lerp(_c2.set('#cdbb98'), nz(x / 3 + y, z / 6));   // scogliera chiara
+        if (k >= 7 || y > 1.7) { const a = nz(x / 13, z / 13), b = nz(x / 41 + 5, z / 41); out.set('#aab468').lerp(_c2.set('#8ea658'), liscio(0.3, 0.7, b)).lerp(_c2.set('#c9c07c'), liscio(0.5, 0.85, a)).lerp(_c2.set('#8f9f6a'), liscio(30, 85, S.off[k]) * 0.7); }
+        return out;
+      },
+      erba: ['#b9bf72', '#a2ae62', '#cfc884'], lontano: '#8f9f6a', sabbia: '#f0e0b2', kSabbia: 6, latoVerde: 1, fascia: 7,
+      alberi: { passo: 5, quanti: 0.55, da: 9.5, a: 30, lato: 1, ripido: 2.2, grande: [0.85, 1.35], tipi: [['pinoMar', 0.34], ['palma', 0.2], ['latifoglia', 0.46]] },
+      bosco: { passo: 6, quanti: 0.6, da: 30, a: 80, lato: 1, soglia: 0.5, tipi: [['latifogliaL', 0.8], ['pinoL', 0.2]] },
+      verdi: { pino: ['#3f7d4c', '#4a8a4e'], pinoMar: ['#3f8a4a', '#4f984e', '#35784a'], palma: ['#5faa48', '#72b84c', '#4f9a4a'], latifoglia: ['#8fa878', '#9db586', '#7f9a6c', '#a8b88a'], cespuglio: ['#5f8f4a', '#74a052', '#4f7f48', '#8aa85a'], agave: ['#6fa58a', '#82b598', '#5f9580'] },
+      ciuffi: 0.7, fiori: 0.6, cespugli: 1.2, sassi: 300, sasso: '#8f887a', sassoGrande: 1.7,
+      case: 15, stileCase: 'mare', latoCase: 1, montagne: '#a8b6cc', neve: false, latoMonti: 1,
+      acqua: { basso: '#32b6dc', profondo: '#0a4fa2', sabbia: '#c8e6d8' }, nebbia: [190, 740], luce: { tinta: '#fff2d2', quanto: 0.25, hemi: 1.08, sole: 1.08 },
+      prima(ctx) {
+        const { P, MZ, L, rnd, tra, quota, pezzo, lato, occupato, Z0, Z1 } = ctx, TM = ctx.TM;
+        // il faro sull'isolotto, in mezzo al percorso
+        const zf = TM.faroZ(ctx), xf = lato(-1, zf, 6.2); faro(pezzo(zf).solidi, xf, quota(-1, 6.2, zf) - 0.3, zf); occupato.push([xf, zf, 4]);
+        // ombrelloni sulla spiaggia, a gruppetti
+        for (let z = 30; z < L; z += 9) {
+          if (ctx.nz(z / 40, 91) < 0.52) continue;
+          const d = tra(3.6, 7.5), x = lato(1, z, d); ctx.sezione(1, z); if (ctx.S.y[5] > 1.6) continue;   // niente ombrelloni sotto la scogliera
+          ombrellone(pezzo(z).solidi, x, quota(1, d, z), z, ['#e8483a', '#2f8fd8', '#f2b63a', '#3fae7a', '#e86aa0'][Math.floor(rnd() * 5)], rnd() * TAU);
+        }
+        // faraglioni: scogli alti che escono dal mare aperto
+        for (let i = 0; i < 16; i++) { const z = Z0 + 60 + rnd() * (Z1 - Z0 - 120), d = tra(22, 46), s = tra(1.8, 3.6); sasso(pezzo(z, 4).solidi, lato(-1, z, d), s * 0.6, z, s, s * tra(1.3, 2.4), s * tra(0.8, 1.1), '#9a917f', rnd); }
+        // isole lontane e barche a vela ferme al largo
+        for (let i = 0; i < 9; i++) { const z = Z0 + 80 + i * (Z1 - Z0) / 9 + rnd() * 60, r = tra(40, 85); monte(pezzo(z, r).solidi, P.cx(z) - (MZ + tra(210, 420)), -3, z, r, tra(16, 42), '#a9a57a', false, rnd); }
+        for (let i = 0; i < 9; i++) { const z = 40 + i * (L / 9) + rnd() * 70; vela(pezzo(z).solidi, P.cx(z) - (MZ + tra(52, 130)), z, tra(0.9, 1.5), rnd() * TAU, i); }
+        // il mare lontano: una distesa piatta sotto l'acqua vera, che arriva all'orizzonte (il colore lo sceglie il gioco con l'ora del giorno)
+        const m = new T.Mesh(new T.PlaneGeometry(1700, Z1 - Z0 + 1700), API.mareLontano); m.rotation.x = -PI / 2; m.position.set(-720, -0.55, (Z0 + Z1) / 2); m.frustumCulled = false; m.userData.paesaggio = true; ctx.gruppo.add(m);
+      },
+      dopo(ctx) {
+        const { rnd, tra, quota, pianta, tinta, lato, libero, pezzo, Z0, Z1, TM, nz } = ctx;
+        // sulla lingua di sabbia: scogli, e sugli isolotti palme, agavi ed erba secca
+        for (let z = Z0 + 6; z < Z1 - 6; z += 2.6) {
+          const zz = z + (rnd() - 0.5) * 2, d = tra(2.2, 7), x = lato(-1, zz, d), y = quota(-1, d, zz);
+          if (ctx.pontile(zz, d - 2) || !libero(x, zz, 1.5)) continue;
+          if (y > 1.5) {
+            const u = rnd();
+            if (u < 0.2 && d > 3.8) { const s = tra(0.8, 1.25); pianta('palma', x, y - 0.2, zz, s, tinta(TM.verdi.palma), s * tra(0.9, 1.2)); }
+            else if (u < 0.45) pianta('agave', x, y, zz, tra(0.9, 1.6), tinta(TM.verdi.agave, 0.08));
+            else if (u < 0.8) pianta('ciuffo', x, y - 0.03, zz, tra(1, 1.7), tinta(TM.erba, 0.08));
+            else pianta('cespuglio', x, y - 0.05, zz, tra(0.6, 1.1), tinta(TM.verdi.cespuglio, 0.1));
+          } else if (rnd() < 0.42) { const s = tra(0.5, 1.5); sasso(pezzo(zz).solidi, x, y - s * 0.1, zz, s, s * tra(0.5, 0.9), s, '#8a8274', rnd); }
+        }
+        // agavi sulla costa, tra la spiaggia e la macchia
+        for (let z = Z0 + 6; z < Z1 - 6; z += 5) { const zz = z + (rnd() - 0.5) * 4, d = tra(7, 20), x = lato(1, zz, d); if (libero(x, zz, 1) && nz(x / 9, zz / 9) > 0.4) pianta('agave', x, quota(1, d, zz), zz, tra(1, 1.9), tinta(TM.verdi.agave, 0.08)); }
+      }
     },
     // GOLA DI ROCCIA: pareti alte a strati con due cenge, cascate con la schiuma, pini in cima e sulle cenge, un ponte di corde
     gola: {
@@ -19303,9 +19403,9 @@ body.fr-attivo #fr-hud{display:block}
 
     /* ---- le cose ferme di ogni mappa (case, fari, pareti...) prima delle piante: prendono il posto ---- */
     if (TM.case) for (let i = 0; i < TM.case; i++) {
-      const z = 40 + i * (L / TM.case) + rnd() * 30, sg = i % 2 ? 1 : -1, d = 13 + rnd() * 10, x = lato(sg, z, d);
+      const z = 40 + i * (L / TM.case) + rnd() * 30, sg = TM.latoCase || (i % 2 ? 1 : -1), d = 10.5 + rnd() * 10, x = lato(sg, z, d);
       casa(pezzo(z).solidi, x, quota(sg, d, z), z, rnd() * TAU, i, TM.stileCase);
-      occupato.push([x, z, 4.5]);
+      occupato.push([x, z, 6]);   // intorno alla casa resta il prato: si vede dall'acqua
     }
     if (TM.prima) TM.prima(ctx);
 
@@ -19323,7 +19423,8 @@ body.fr-attivo #fr-hud{display:block}
         if (Math.abs(zz) < 30 && d < 14) return;                        // spazio per il pontile e la partenza
         if (!libero(x, zz, 2)) return;
         const base = TM.verdi[nome] ? nome : nome.indexOf('pino') === 0 ? 'pino' : 'latifoglia';
-        pianta(nome, x, quota(sg, d, zz) - 0.1, zz, s, tinta(TM.verdi[base] || TM.verdi.latifoglia), s * tra(0.9, 1.2));
+        const yy = quota(sg, d, zz); if (cfg.ripido && Math.abs(quota(sg, d + 1.5, zz) - yy) > cfg.ripido) return;   // non sulle scogliere
+        pianta(nome, x, yy - 0.1, zz, s, tinta(TM.verdi[base] || TM.verdi.latifoglia), s * tra(0.9, 1.2));
       });
     };
     semina(TM.alberi, true); semina(TM.bosco, false);
@@ -19331,8 +19432,8 @@ body.fr-attivo #fr-hud{display:block}
     /* ---- erba vera sulla riva: ciuffi, canne nell'acqua bassa, fiori a macchie, cespugli ---- */
     const VERDE_ERBA = TM.erba.map(h => C(h).offsetHSL(0, 0.05, 0.04));
     if (TM.ciuffi) for (let z = Z0 + 4; z < Z1 - 4; z += 1.25 / TM.ciuffi) [-1, 1].forEach(sg => {
-      if (TM.latoCiuffi && TM.latoCiuffi !== sg) return;
-      const zz = z + (rnd() - 0.5), d = TM.off[TM.kSabbia - 1] + 0.2 + Math.pow(rnd(), 1.4) * (TM.fascia || 9);
+      if (TM.latoVerde && TM.latoVerde !== sg) return;
+      const zz = z + (rnd() - 0.5), d = (TM.fascia && TM.kSabbia > 5 ? 3.4 : TM.off[TM.kSabbia - 1] + 0.2) + Math.pow(rnd(), 1.4) * (TM.fascia || 9);
       if (pontile(zz, d)) return;
       const x = lato(sg, zz, d); if (!libero(x, zz, 0)) return;
       pianta('ciuffo', x, quota(sg, d, zz) - 0.05, zz, tra(0.8, 1.6), _c2.copy(scegli(VERDE_ERBA)).offsetHSL(0, 0, (rnd() - 0.5) * 0.08).clone());
@@ -19346,12 +19447,13 @@ body.fr-attivo #fr-hud{display:block}
     });
     const PETALI = ['#ffffff', '#ffe36a', '#ff8fb0', '#c89cff', '#ff6a4a', '#8fd0ff'].map(C);
     if (TM.fiori) for (let z = Z0 + 4; z < Z1 - 4; z += 1.1 / TM.fiori) [-1, 1].forEach(sg => {
+      if (TM.latoVerde && TM.latoVerde !== sg) return;
       const zz = z + (rnd() - 0.5), d = TM.off[TM.kSabbia] + rnd() * 16, x = lato(sg, zz, d), m = nz(x / 8 + 20, zz / 8 + sg * 9);
       if (m < 0.62 || pontile(zz, d) || !libero(x, zz, 0)) return;   // a macchie: ogni macchia ha il suo colore
       pianta('fiori', x, quota(sg, d, zz) - 0.03, zz, tra(1.2, 2.0), PETALI[Math.floor(nz(x / 30, zz / 30 + 7) * 5.99) % 6]);
     });
     if (TM.cespugli) for (let z = Z0 + 6; z < Z1 - 6; z += 9 / TM.cespugli) [-1, 1].forEach(sg => {
-      if (TM.latoCespugli && TM.latoCespugli !== sg) return;
+      if (TM.latoVerde && TM.latoVerde !== sg) return;
       const zz = z + (rnd() - 0.5) * 6, s = tra(0.8, 1.7), d = Math.max(TM.off[TM.kSabbia] - 0.5 + rnd() * 14, 1.3 * s + 0.2), x = lato(sg, zz, d);
       if (pontile(zz, d - 2) || !libero(x, zz, 1)) return;
       pianta('cespuglio', x, quota(sg, d, zz) - 0.05, zz, s, tinta(TM.verdi.cespuglio || TM.verdi.latifoglia, 0.1), s * tra(0.9, 1.25));
@@ -19445,6 +19547,7 @@ body.fr-attivo #fr-hud{display:block}
   const MURI = ['#f1e4cc', '#e9d2b0', '#f4ecdf', '#ead9c0'].map(C), TETTI = ['#c4453b', '#b8503a', '#cf5a44'].map(C);
   const LEGNI = ['#9a6a40', '#8a5c38', '#a8774a'].map(C), TETTI_L = ['#4f5a48', '#5a4a3a', '#44524a'].map(C);
   function casa(mu, x, y, z, ry, i, stile) {
+    if (stile === 'mare') return casaBianca(mu, x, y, z, ry, i);
     const lg = stile === 'legno', base = mat4(x, y, z, 0, ry, 0), muro = (lg ? LEGNI : MURI)[i % (lg ? 3 : MURI.length)], tetto = (lg ? TETTI_L : TETTI)[i % 3], scuro = tetto.clone().multiplyScalar(0.8);
     const pz = (px, py, pzz, sx, sy, sz, col, rr) => metti(mu, _box, _m2.copy(base).multiply(_m.compose(_p.set(px, py, pzz), _q.setFromEuler(_e.set(0, rr || 0, 0)), _s.set(sx, sy, sz))), col);
     pz(0, -0.4, 0, 4.3, 2.2, 3.7, C('#a39a8a'));                          // basamento di pietra (sta anche sul pendio)
@@ -19453,6 +19556,43 @@ body.fr-attivo #fr-hud{display:block}
     pz(0, 1.25, 1.72, 0.9, 1.5, 0.12, C('#6b4326'));
     [-1.25, 1.25].forEach(xx => { pz(xx, 2.3, 1.72, 0.75, 0.8, 0.1, C('#5f7f9a')); pz(xx, 2.3, -1.72, 0.75, 0.8, 0.1, C('#5f7f9a')); });
     pz(2.02, 2.3, 0, 0.1, 0.8, 0.75, C('#5f7f9a')); pz(1.0, 5.0, -0.6, 0.55, 1.3, 0.55, C('#b9a48c'));
+  }
+  // casa bianca del mare: cubi bianchi col tetto piatto, porta e finestre azzurre, ogni tanto una cupola blu
+  function casaBianca(mu, x, y, z, ry, i) {
+    const base = mat4(x, y, z, 0, ry, 0), bianco = C('#fbf8f0'), blu = C(['#2f78c8', '#3a8ad8', '#2a6ab8'][i % 3]), ombra = C('#e4ddd0');
+    const pz = (px, py, pzz, sx, sy, sz, col) => metti(mu, _box, _m2.copy(base).multiply(_m.compose(_p.set(px, py, pzz), _q.identity(), _s.set(sx, sy, sz))), col);
+    const muro = (a, b, c, ny, out) => out.copy(ombra).lerp(bianco, b + 0.5);
+    pz(0, -0.6, 0, 4.6, 2.4, 4.0, ombra); pz(0, 2.0, 0, 4.2, 3.2, 3.6, muro); pz(0, 3.7, 0, 4.5, 0.25, 3.9, bianco);
+    pz(2.9, 1.5, 0.3, 2.2, 2.2, 2.6, muro); pz(2.9, 2.7, 0.3, 2.4, 0.2, 2.8, bianco);          // il pezzo piu' basso, con la terrazza
+    pz(-0.6, 1.3, 1.82, 0.9, 1.6, 0.1, blu); [0.9, -1.5].forEach(xx => pz(xx, 2.5, 1.82, 0.7, 0.8, 0.1, blu)); [-1, 1].forEach(xx => pz(xx, 2.5, -1.82, 0.7, 0.8, 0.1, blu)); pz(-2.12, 2.5, 0, 0.1, 0.8, 0.7, blu);
+    if (i % 3 === 0) metti(mu, ico(1), _m2.copy(base).multiply(_m.compose(_p.set(-0.6, 3.8, 0), _q.identity(), _s.set(1.5, 1.3, 1.5))), blu);
+    else pz(-1.2, 4.3, -1, 0.6, 1.0, 0.6, bianco);
+  }
+  // il faro: torre bianca a fasce rosse, il terrazzino, la lanterna gialla e il tetto rosso, su un basamento di scogli
+  const _torre = new T.CylinderGeometry(1.25, 2.0, 13, 12, 6), _cilL = new T.CylinderGeometry(1, 1, 1, 12, 1), _conoL = new T.ConeGeometry(1, 1, 12, 1);
+  function faro(mu, x, y, z) {
+    const bianco = C('#f8f5ee'), rosso = C('#d8433a'), ferro = C('#3a3f4a'), luce = C('#fff0a0');
+    metti(mu, _cilL, _m.compose(_p.set(x, y + 0.5, z), _q.identity(), _s.set(3.2, 1.6, 3.2)), C('#b3aa9a'));
+    metti(mu, _torre, _m.compose(_p.set(x, y + 7.8, z), _q.identity(), _s.set(1, 1, 1)), (px, py, pzz, ny, out) => out.copy(Math.floor((py + 6.5) / 2.167 + 0.01) % 2 ? rosso : bianco));
+    metti(mu, _cilL, _m.compose(_p.set(x, y + 14.45, z), _q.identity(), _s.set(1.9, 0.3, 1.9)), ferro);
+    metti(mu, _cilL, _m.compose(_p.set(x, y + 15.5, z), _q.identity(), _s.set(1.0, 1.8, 1.0)), luce);
+    metti(mu, _conoL, _m.compose(_p.set(x, y + 17.1, z), _q.identity(), _s.set(1.35, 1.4, 1.35)), rosso);
+    metti(mu, _box, _m.compose(_p.set(x, y + 1.9, z + 1.95), _q.identity(), _s.set(0.9, 1.7, 0.2)), ferro);
+  }
+  // ombrellone a spicchi di due colori, col suo palo
+  const _ombr = new T.ConeGeometry(1.5, 0.55, 8, 1);
+  function ombrellone(mu, x, y, z, col, ry) {
+    const a = C(col), b = C('#fff8ea');
+    metti(mu, _box, _m.compose(_p.set(x, y + 1.0, z), _q.identity(), _s.set(0.08, 2.1, 0.08)), C('#e8e2d6'));
+    metti(mu, _ombr, _m.compose(_p.set(x, y + 2.2, z), _q.setFromEuler(_e.set(0.08, ry, 0.06)), _s.set(1, 1, 1)), (px, py, pzz, ny, out) => out.copy(Math.floor((Math.atan2(pzz, px) + PI) / TAU * 8 - 0.5 + 8) % 2 ? a : b));
+  }
+  // barca a vela ferma al largo: scafo bianco e due vele
+  function vela(mu, x, z, s, ry, i) {
+    const base = mat4(x, 0, z, 0, ry, 0, s), col = [C('#ffffff'), C('#ffe9c8'), C('#ffd0c0')][i % 3], vl = new T.BufferGeometry();
+    metti(mu, _box, _m2.copy(base).multiply(_m.compose(_p.set(0, 0.35, 0), _q.identity(), _s.set(5.5, 0.9, 1.7))), C('#f4f1ea'));
+    metti(mu, _box, _m2.copy(base).multiply(_m.compose(_p.set(0, 4.2, 0), _q.identity(), _s.set(0.12, 7.4, 0.12))), C('#7a5c3e'));
+    vl.setAttribute('position', new T.Float32BufferAttribute([0.15, 1.2, 0, 0.15, 7.8, 0, 2.9, 1.2, 0.25, -0.15, 1.6, 0, -2.3, 1.6, -0.2, -0.15, 6.6, 0], 3)); vl.setIndex([0, 1, 2, 0, 2, 1, 3, 4, 5, 3, 5, 4]); vl.computeVertexNormals();
+    metti(mu, vl, base, col); vl.dispose();
   }
   // ponte di corde: assi di legno che pendono un po' al centro, due corde per le mani e i pali ai capi
   function ponteCorde(mu, ax, ay, bx, by, z) {
@@ -19475,7 +19615,7 @@ body.fr-attivo #fr-hud{display:block}
     for (let i = 0; i < N; i++) triFuori(mu, righe[2][i], righe[2][(i + 1) % N], cima, x, y + h * 0.3, z);
   }
 
-  const API = { costruisci, TEMI, conti: {} };
+  const API = { costruisci, TEMI, conti: {}, mareLontano: new T.MeshBasicMaterial({ color: 0x3f8fd0 }) };
   B.BarcaPaesaggio = API;
 })();
 </script>
@@ -19511,7 +19651,7 @@ body.fr-attivo #fr-hud{display:block}
   const RIVALI = [{ nome: 'Lampo', col: '#e0453a', bravura: 0.92 }, { nome: 'Biscotto', col: '#f2b33d', bravura: 0.78 }, { nome: 'Saetta', col: '#3f7fe0', bravura: 0.64 }];
   const COL_IO = '#2fb59a';
 
-  let scena, cam, hemi, sole, P = null, gPerc = null, acqua = null, matAcqua = null, cerchi = null, anim = [], barche = [], io = null;
+  let scena, cam, hemi, sole, riemp, P = null, gPerc = null, acqua = null, matAcqua = null, cerchi = null, anim = [], barche = [], io = null;
   let boeI = null, boeR = null, boeL = null, moneteI = null, schiume = [], spruzzi = null, hud = null, ui = {}, pronto = false;
   let casseI = null, casseS = null, spinteM = [], trapG = null, matMina = null, matLuce = null, matAlghe = null;
   let stato = 'menu', cd = 0, semOld = -1, tasti = {}, bt = { sx: false, dx: false, turbo: false, lascia: false }, camP = new T.Vector3(), camL = new T.Vector3(), tFine = 0, premio = 0;
@@ -19525,6 +19665,8 @@ body.fr-attivo #fr-hud{display:block}
     cam = new T.PerspectiveCamera(62, 16 / 9, 0.3, 1400);
     hemi = new T.HemisphereLight(0xa9c4ee, 0x7d6650, 0.5); scena.add(hemi);
     sole = new T.DirectionalLight(0xffe8be, 0.9); sole.position.set(-60, 120, 80); scena.add(sole); scena.add(sole.target);
+    // il sole sta davanti: una luce morbida da dietro la camera schiarisce quello che si vede in controluce (case, alberi, faro)
+    riemp = new T.DirectionalLight(0xffffff, 0.3); riemp.position.set(50, 70, -120); scena.add(riemp); scena.add(riemp.target);
   }
   function atmosfera() {
     const nome = (window.Gioco && window.Gioco.stato && window.Gioco.stato.atmosfera) || 'giorno', a = B.CFG.atmosfere[nome] || B.CFG.atmosfere.giorno;
@@ -19535,6 +19677,8 @@ body.fr-attivo #fr-hud{display:block}
     scena.fog = new T.Fog(a.nebbia || 0xd6e9f8, nb[0], nb[1]);
     hemi.color.setHex(a.hemiCielo); hemi.groundColor.setHex(a.hemiTerra); hemi.intensity = a.hemi * 1.35;
     sole.color.setHex(a.sole); sole.intensity = a.soleInt * 1.1;
+    riemp.color.setHex(a.hemiCielo).lerp(new T.Color(a.sole), 0.5); riemp.intensity = a.hemi * 0.85;
+    if (tm.acqua) B.BarcaPaesaggio.mareLontano.color.set(a.cieloBasso).lerp(new T.Color(tm.acqua.profondo), 0.45).multiplyScalar(nome === 'notte' ? 0.6 : 1);   // il mare lontano prende il colore del cielo basso
     if (lu) { const tn = new T.Color(lu.tinta); hemi.color.lerp(tn, lu.quanto); sole.color.lerp(tn, lu.quanto * 0.5); hemi.intensity *= lu.hemi; sole.intensity *= lu.sole; }
     const d = a.soleDir || [-7.5, 15, 10.4]; sole.position.set(d[0] * 8, d[1] * 8, d[2] * 8);
     const notte = nome === 'notte';

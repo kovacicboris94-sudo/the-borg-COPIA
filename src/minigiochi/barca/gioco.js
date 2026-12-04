@@ -29,7 +29,7 @@
   const RIVALI = [{ nome: 'Lampo', col: '#e0453a', bravura: 0.92 }, { nome: 'Biscotto', col: '#f2b33d', bravura: 0.78 }, { nome: 'Saetta', col: '#3f7fe0', bravura: 0.64 }];
   const COL_IO = '#2fb59a';
 
-  let scena, cam, hemi, sole, P = null, gPerc = null, acqua = null, matAcqua = null, cerchi = null, anim = [], barche = [], io = null;
+  let scena, cam, hemi, sole, riemp, P = null, gPerc = null, acqua = null, matAcqua = null, cerchi = null, anim = [], barche = [], io = null;
   let boeI = null, boeR = null, boeL = null, moneteI = null, schiume = [], spruzzi = null, hud = null, ui = {}, pronto = false;
   let casseI = null, casseS = null, spinteM = [], trapG = null, matMina = null, matLuce = null, matAlghe = null;
   let stato = 'menu', cd = 0, semOld = -1, tasti = {}, bt = { sx: false, dx: false, turbo: false, lascia: false }, camP = new T.Vector3(), camL = new T.Vector3(), tFine = 0, premio = 0;
@@ -43,6 +43,8 @@
     cam = new T.PerspectiveCamera(62, 16 / 9, 0.3, 1400);
     hemi = new T.HemisphereLight(0xa9c4ee, 0x7d6650, 0.5); scena.add(hemi);
     sole = new T.DirectionalLight(0xffe8be, 0.9); sole.position.set(-60, 120, 80); scena.add(sole); scena.add(sole.target);
+    // il sole sta davanti: una luce morbida da dietro la camera schiarisce quello che si vede in controluce (case, alberi, faro)
+    riemp = new T.DirectionalLight(0xffffff, 0.3); riemp.position.set(50, 70, -120); scena.add(riemp); scena.add(riemp.target);
   }
   function atmosfera() {
     const nome = (window.Gioco && window.Gioco.stato && window.Gioco.stato.atmosfera) || 'giorno', a = B.CFG.atmosfere[nome] || B.CFG.atmosfere.giorno;
@@ -53,6 +55,8 @@
     scena.fog = new T.Fog(a.nebbia || 0xd6e9f8, nb[0], nb[1]);
     hemi.color.setHex(a.hemiCielo); hemi.groundColor.setHex(a.hemiTerra); hemi.intensity = a.hemi * 1.35;
     sole.color.setHex(a.sole); sole.intensity = a.soleInt * 1.1;
+    riemp.color.setHex(a.hemiCielo).lerp(new T.Color(a.sole), 0.5); riemp.intensity = a.hemi * 0.85;
+    if (tm.acqua) B.BarcaPaesaggio.mareLontano.color.set(a.cieloBasso).lerp(new T.Color(tm.acqua.profondo), 0.45).multiplyScalar(nome === 'notte' ? 0.6 : 1);   // il mare lontano prende il colore del cielo basso
     if (lu) { const tn = new T.Color(lu.tinta); hemi.color.lerp(tn, lu.quanto); sole.color.lerp(tn, lu.quanto * 0.5); hemi.intensity *= lu.hemi; sole.intensity *= lu.sole; }
     const d = a.soleDir || [-7.5, 15, 10.4]; sole.position.set(d[0] * 8, d[1] * 8, d[2] * 8);
     const notte = nome === 'notte';
