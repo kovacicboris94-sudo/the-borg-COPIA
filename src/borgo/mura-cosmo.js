@@ -31,7 +31,8 @@
     const { scene, ostacoli, anim, fadeVoci, edifici } = o;
     const ostBox = (cx, cz, w, d) => ostacoli.push({ t: 'b', x0: cx - w / 2, x1: cx + w / 2, z0: cz - d / 2, z1: cz + d / 2 });
     const gm = M('#ffffff').gradientMap;
-    const pietra = '#b9a89f', pietraScura = '#8f7f86', pietraChiara = '#cdbfb8', merlo = '#c4b4ad', coppi = '#b0583f';
+    const pietra = '#a39a8c', pietraScura = '#7a726a', pietraChiara = '#b8ae9f', merlo = '#aaa092', coppi = '#b0583f';
+    const matPietra = B.PM.matMuro(pietra);   // pietra squadrata a corsi, con il piede piu' scuro (piazza-modelli.js)
 
     /* =================================================================
        LE MURA
@@ -47,14 +48,14 @@
         const l = L / n, cx = (ax + bx) / 2, cz = (az + bz) / 2;
         const g = new T.Group(); g.position.set(cx, 0, cz); g.rotation.y = a; scene.add(g);
         g.add(mesh(new T.BoxGeometry(MURA.sp + 0.3, 0.7, l), M(pietraScura), { y: 0.35, lb: 0.03 }));                 // zoccolo
-        g.add(mesh(new T.BoxGeometry(MURA.sp, MURA.h - 0.7, l), M(pietra), { y: 0.7 + (MURA.h - 0.7) / 2, lb: 0.03 }));
+        g.add(mesh(B.PM.scatolaUV(MURA.sp, MURA.h - 0.7, l, 3.2, 0.3), matPietra, { y: 0.7 + (MURA.h - 0.7) / 2, lb: 0.03 }));
         g.add(mesh(new T.BoxGeometry(MURA.sp + 0.25, 0.22, l + 0.02), M(pietraChiara), { y: MURA.h + 0.11, lb: 0.02 }));   // cornice
         // merli
         const nm = Math.max(2, Math.round(l / 1.35));
         for (let k = 0; k < nm; k++) g.add(mesh(new T.BoxGeometry(MURA.sp * 0.8, 0.62, 0.62), M(merlo), { y: MURA.h + 0.22 + 0.31, z: -l / 2 + (k + 0.5) * l / nm, lb: 0.02 }));
         // pietre sporgenti ed edera, sul lato esterno
         const lato = (ox || oz) ? ((Math.cos(a) * ox - Math.sin(a) * oz) >= 0 ? 1 : -1) : 1;
-        for (let k = 0; k < 3; k++) g.add(mesh(new T.BoxGeometry(0.12, rnd(0.35, 0.6), rnd(0.6, 1.2)), M(rnd(0, 1) > 0.5 ? '#a8978f' : '#c2b2a8'), { x: lato * (MURA.sp / 2 + 0.04), y: rnd(1.0, MURA.h - 0.4), z: rnd(-l / 2 + 0.8, l / 2 - 0.8), cast: false }));
+        for (let k = 0; k < 3; k++) g.add(mesh(new T.BoxGeometry(0.12, rnd(0.35, 0.6), rnd(0.6, 1.2)), M(rnd(0, 1) > 0.5 ? '#8f867a' : '#b0a698'), { x: lato * (MURA.sp / 2 + 0.04), y: rnd(1.0, MURA.h - 0.4), z: rnd(-l / 2 + 0.8, l / 2 - 0.8), cast: false }));
         if (rnd(0, 1) > 0.45) {
           const ez = rnd(-l / 2 + 1.2, l / 2 - 1.2), eh = rnd(1.4, MURA.h - 0.2);
           for (let k = 0; k < 6; k++) { const b = mesh(new T.IcosahedronGeometry(rnd(0.35, 0.6), 0), M(k % 2 ? '#4f8a3f' : '#5f9c48'), { x: lato * (MURA.sp / 2 + 0.1), y: rnd(0.4, eh), z: ez + rnd(-0.9, 0.9), cast: false, l: 0.015 }); b.scale.x = 0.45; g.add(b); }
@@ -67,7 +68,7 @@
     function torre(x, z, lato, alta, tetto) {
       const g = new T.Group(); g.position.set(x, 0, z); scene.add(g);
       g.add(mesh(new T.BoxGeometry(lato + 0.5, 0.9, lato + 0.5), M(pietraScura), { y: 0.45, lb: 0.03 }));
-      g.add(mesh(new T.BoxGeometry(lato, alta - 0.9, lato), M(pietra), { y: 0.9 + (alta - 0.9) / 2, lb: 0.03 }));
+      g.add(mesh(B.PM.scatolaUV(lato, alta - 0.9, lato, 3.2, 0.32), matPietra, { y: 0.9 + (alta - 0.9) / 2, lb: 0.03 }));
       g.add(mesh(new T.BoxGeometry(lato + 0.45, 0.3, lato + 0.45), M(pietraChiara), { y: alta + 0.15, lb: 0.02 }));
       [[0, 1], [1, 0], [0, -1], [-1, 0]].forEach(d => {
         // feritoie
@@ -75,7 +76,7 @@
         if (!tetto) for (let k = 0; k < 3; k++) { const t = -lato / 2 + (k + 0.5) * lato / 3, m = mesh(new T.BoxGeometry(0.7, 0.66, 0.7), M(merlo), { lb: 0.02 }); m.position.set(d[0] * (lato / 2) + (d[1] ? t : 0), alta + 0.3 + 0.33, d[1] * (lato / 2) + (d[0] ? t : 0)); g.add(m); }
       });
       if (tetto) {
-        const r = mesh(new T.ConeGeometry(lato * 0.82, lato * 0.75, 4), M(coppi), { y: alta + 0.3 + lato * 0.375, l: 0.03 }); r.rotation.y = PI / 4; g.add(r);
+        B.PM.tettoPadiglione(g, { a: lato * 0.58, h: lato * 0.75, y: alta + 0.3, colore: coppi, r: 0.13 });   // coppi veri a corsi (piazza-modelli.js)
         g.add(mesh(new T.SphereGeometry(0.14, 8, 6), M('#c8923a'), { y: alta + 0.3 + lato * 0.75 + 0.1, l: 0.015 }));
       }
       fadeVoci.push({ g, x, z, w: lato + 0.5, d: lato + 0.5, tipo: 'edificio' });
@@ -105,7 +106,12 @@
       const sh = new T.Shape(); sh.moveTo(-LA, 0); sh.lineTo(LA, 0); sh.lineTo(LA, HA); sh.lineTo(-LA, HA); sh.lineTo(-LA, 0);
       const foro = new T.Path(); foro.moveTo(-P, 0); foro.lineTo(-P, 3.0); foro.absarc(0, 3.0, P, PI, 0, true); foro.lineTo(P, 0); foro.lineTo(-P, 0); sh.holes.push(foro);
       const ge = new T.ExtrudeGeometry(sh, { depth: 2.2, bevelEnabled: false, curveSegments: 14 }); ge.translate(0, 0, -1.1);
-      g.add(mesh(ge, M(pietra), { l: 0.03 }));
+      { // stessa pietra a corsi delle mura: le uv dell'estrusione sono gia' in metri; il piede e' piu' scuro
+        const uv = ge.attributes.uv, pp = ge.attributes.position, col = new Float32Array(pp.count * 3);
+        for (let i = 0; i < uv.count; i++) { uv.setXY(i, uv.getX(i) / 3.2, uv.getY(i) / 3.2); col[i * 3] = col[i * 3 + 1] = col[i * 3 + 2] = pp.getY(i) < 0.01 ? 0.7 : 1; }
+        ge.setAttribute('color', new T.BufferAttribute(col, 3));
+      }
+      g.add(mesh(ge, matPietra, { l: 0.03 }));
       // conci dell'arco e chiave di volta, sul lato esterno
       for (let k = 0; k <= 8; k++) {
         const an = PI - k / 8 * PI, cx = Math.cos(an) * (P + 0.3), cy = 3.0 + Math.sin(an) * (P + 0.3);

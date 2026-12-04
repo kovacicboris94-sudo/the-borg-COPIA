@@ -25,6 +25,7 @@
   Object.assign(sole.shadow.camera, { left: -22, right: 22, top: 22, bottom: -22, near: 1, far: 60 }); sole.shadow.bias = -0.0006; sole.shadow.normalBias = 0.03;
   scene.add(sole); scene.add(sole.target);
   const riempi = new T.DirectionalLight(0xffe2c8, 0.55); riempi.position.set(8, 9, 12); scene.add(riempi);
+  const soleDir = [-10, 15, -5];   // da dove arriva la luce del sole (cambia con l'atmosfera: al tramonto e' bassa)
 
   /* ---------- le due stanze ---------- */
   const gP = new T.Group(), gC = new T.Group(), gN = new T.Group(), gS = new T.Group(), gL = new T.Group(), gT = new T.Group(), gB = new T.Group(), gK = new T.Group(); scene.add(gK); gK.visible = false; scene.add(gB); scene.add(gT); gT.visible = false; gB.visible = false; scene.add(gP); scene.add(gC); scene.add(gN); scene.add(gS); scene.add(gL); gN.visible = false; gS.visible = false; gL.visible = false;
@@ -145,9 +146,12 @@
     scene.background = B.texCielo(a.cieloAlto, a.cieloBasso);
     hemi.color.setHex(a.hemiCielo); hemi.groundColor.setHex(a.hemiTerra); hemi.intensity = a.hemi;
     sole.color.setHex(a.sole); sole.intensity = a.soleInt; riempi.intensity = a.riempi; riempi.color.setHex(a.riempiCol);
+    // il sole si sposta (ombre lunghe al tramonto, luna dall'altra parte di notte); la luce di riempimento arriva dal lato opposto
+    const sd = a.soleDir || [-10, 15, -5]; soleDir[0] = sd[0]; soleDir[1] = sd[1]; soleDir[2] = sd[2]; riempi.position.set(-sd[0], 9, -sd[2]);
+    if (piazza.luciTerra) piazza.luciTerra.forEach(m => { m.opacity = (a.luceTerra || 0) * (m.userData.forza || 1); });
     B.finestreMat.forEach(m => { m.emissiveIntensity = a.finestre; });
     const k = clamp(a.lampioni / 1.6, 0, 1) * 0.95;
-    piazza.aloni.forEach(s => { s.material.opacity = k; });
+    piazza.aloni.forEach(s => { s.material.opacity = k * (s.userData.forza || 1); });
     casa.atm(nome); if (stanze.ospite) stanze.ospite.m.atm(nome); negozio.atm(nome); sala.atm(nome); coll.atm(nome); tcgR.atm(nome); bib.atm(nome); scac.atm(nome); Object.values(casette).forEach(c => c.m.atm(nome)); Object.values(interni).forEach(c => c.m.atm(nome)); assegnaLuci();
     piani.forEach(m => m.atm(nome));
   }
@@ -301,7 +305,7 @@
     const el = C.elev * PI / 180, d = CFG.camera.dist;
     cam.position.set(C.tx + Math.sin(C.az) * Math.cos(el) * d, C.ty + Math.sin(el) * d, C.tz + Math.cos(C.az) * Math.cos(el) * d);
     cam.lookAt(C.tx, C.ty, C.tz);
-    sole.position.set(C.tx - 10, 15 + io.y, C.tz - 5); sole.target.position.set(C.tx, io.y, C.tz); sole.target.updateMatrixWorld();
+    sole.position.set(C.tx + soleDir[0], soleDir[1] + io.y, C.tz + soleDir[2]); sole.target.position.set(C.tx, io.y, C.tz); sole.target.updateMatrixWorld();
   }
   // vista dall'alto per arredare (e ritorno alla visuale di prima)
   function vistaAlto(on, cx, cz, zoom) {
