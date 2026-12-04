@@ -8,6 +8,10 @@ compatibility_flags = ["nodejs_compat"]
 # le variabili messe a mano nel pannello (es. AGENTI_PAUSA) restano anche dopo una nuova pubblicazione
 keep_vars = true
 
+# Workers AI: il cervello del Gufo (Gemma, piano gratuito: 10.000 neuroni al giorno, poi errore e nessun addebito)
+[ai]
+binding = "AI"
+
 [[durable_objects.bindings]]
 name = "BORGO"
 class_name = "Borgo"

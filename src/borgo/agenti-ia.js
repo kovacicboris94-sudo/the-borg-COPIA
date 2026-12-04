@@ -566,7 +566,9 @@
     try {
       const r = await fetch(A.url + '/parla', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ nick: mioNick(), testo, a: id, x: app.io.x, z: app.io.z, stanza: doveIo() }) });
       if (r.status === 429) { nota.textContent = 'Aspetta qualche secondo tra un messaggio e l\'altro.'; return; }
-      const j = await r.json(); if (!j.ok) throw new Error('no');
+      const j = await r.json();
+      if (!j.ok && j.motivo === 'muto') { nota.textContent = '🦉 Il Gufo ti ha messo in silenzio per un po\': potrai riscrivere più tardi.'; return; }
+      if (!j.ok) throw new Error('no');
       inp.value = ''; nota.textContent = 'Consegnato: lo leggerà al prossimo pensiero (di solito entro pochi minuti).';
       if (A.dati) { (A.dati.messaggi || (A.dati.messaggi = [])).push({ t: ora(), da: mioNick(), a: (A.dati.agenti.find(a => a.id === id) || {}).nome, agente: id, testo }); disegnaScheda(); }
     } catch (e) { nota.textContent = 'Non sono riuscito a mandarlo, riprova.'; }

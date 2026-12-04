@@ -88,6 +88,10 @@ for (const tipo of ['lascia', 'vendi_al_mercatino', 'butta']) {
 { const r = await prova([{ tipo: 'costruisci', nome: 'Panca', forma: 'cubo', x: 9, z: 37 }]); riuscita(r, 'costruisci', /iniziato|finito/); }
 { const r = await prova([{ tipo: 'rimuovi', id: 'o999' }]); rifiutata(r, 'rimuovi', /non esiste/); }
 { const r = await prova([{ tipo: 'scrivi', nome: 'Ada', testo: 'ciao' }]); riuscita(r, 'scrivi', /consegnato/); }
+// al Gufo (agenti/gufo.mjs): la domanda va in coda per il Gufo; oltre il limite del giorno e' rifiutata con un motivo
+{ const r = await prova([{ tipo: 'scrivi', nome: 'Gufo', testo: 'come si pesca?' }]); riuscita(r, 'scrivi', /Gufo: consegnato/); ok(r.s.gufo.coda.length === 1 && r.s.gufo.coda[0].chi === 'teo', 'la domanda aspetta il Gufo'); }
+{ const r = await prova([{ tipo: 'scrivi', nome: 'gufo', testo: 'ciao' }], { prepara: s => { s.gufo = undefined; const G = { coda: [], domandeAgenti: [] }; for (let i = 0; i < 6; i++) G.domandeAgenti.push({ chi: 'teo', t: T0 }); s.gufo = Object.assign({ giorno: '', neuroni: 0, chiamate: 0, errori: 0, muti: {}, avvisi: {}, richieste: [], segnalazioni: [], domande: {}, ronda: { visto: 0, ultima: 0 }, diario: [], prossimoId: 1 }, G); } });
+  rifiutata(r, 'scrivi', /al massimo a 6 messaggi al giorno/); }
 { const r = await prova([{ tipo: 'gesto', testo: 'saluta' }]); riuscita(r, 'gesto', /fatto/); }
 { const r = await prova([{ tipo: 'chiacchiera', id: 'ada' }], { vicina: true }); riuscita(r, 'chiacchiera', /iniziato/); }
 { const r = await prova([{ tipo: 'svago', luogo: 'Biblioteca' }]); riuscita(r, 'svago', /iniziato/); }

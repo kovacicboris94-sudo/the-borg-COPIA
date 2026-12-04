@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="utf-8">
-  <meta name="versione" content="c37006f92fcb">
+  <meta name="versione" content="0012ba99accb">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
@@ -33570,7 +33570,9 @@ body.orizz #pagina-zaino .zn-carte{grid-template-columns:repeat(auto-fill,minmax
     try {
       const r = await fetch(A.url + '/parla', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ nick: mioNick(), testo, a: id, x: app.io.x, z: app.io.z, stanza: doveIo() }) });
       if (r.status === 429) { nota.textContent = 'Aspetta qualche secondo tra un messaggio e l\'altro.'; return; }
-      const j = await r.json(); if (!j.ok) throw new Error('no');
+      const j = await r.json();
+      if (!j.ok && j.motivo === 'muto') { nota.textContent = '🦉 Il Gufo ti ha messo in silenzio per un po\': potrai riscrivere più tardi.'; return; }
+      if (!j.ok) throw new Error('no');
       inp.value = ''; nota.textContent = 'Consegnato: lo leggerà al prossimo pensiero (di solito entro pochi minuti).';
       if (A.dati) { (A.dati.messaggi || (A.dati.messaggi = [])).push({ t: ora(), da: mioNick(), a: (A.dati.agenti.find(a => a.id === id) || {}).nome, agente: id, testo }); disegnaScheda(); }
     } catch (e) { nota.textContent = 'Non sono riuscito a mandarlo, riprova.'; }
@@ -35271,6 +35273,171 @@ body.orizz #pagina-zaino .zn-carte{grid-template-columns:repeat(auto-fill,minmax
   setInterval(() => { if (S.cart && S.cart.g) { S.cart.i++; disegnaCartellone(); } }, 9000);
   setTimeout(controllaModeratore, 4000); setInterval(controllaModeratore, 60000);
   B.Sponsor = { facciata, firma, bandiera, defInterno, creato, arreda, editor, scheda, moderazione, controllaModeratore, stato: S, vetrine };
+})();
+/* =====================================================================
+   IL GUFO, guardiano del borgo (3/12/2026, Boris: un agente che modera il
+   mondo e gestisce le richieste dei giocatori, con Gemma gratis).
+   - In piazza: un gufo su un palo vicino alla Fontana. Toccalo per parlargli.
+     (Modello leggero fatto qui col codice; quando arriva il gufo .glb da
+     Blender si sostituisce in creaGufo.)
+   - Chiedi: domande sul borgo, idee e problemi per chi crea il gioco.
+   - Segnala: un giocatore o una cosa che non va (la leggono i moderatori).
+   - Moderatori (variabile MODERATORI sul servizio): richieste, segnalazioni,
+     chi e' in silenzio, energia del gufo di oggi.
+   Il cervello sta sul servizio degli agenti (agenti/gufo.mjs, POST /gufo):
+   Gemma su Cloudflare Workers AI, piano gratuito (si ferma da solo prima).
+   ===================================================================== */
+(function () {
+  const B = window.B3, T = B.T, M = B.M, mesh = B.mesh, G = window.Gioco, PI = Math.PI;
+  const A = () => B.AgentiIA || {};
+  const dati = () => (A().dati && A().dati.gufo) || null;
+  const chiama = corpo => (A().chiama ? A().chiama('/gufo', corpo) : Promise.resolve({ ok: false, motivo: 'Il borgo non risponde.' }));
+  const mioNick = () => (A().mioNick ? A().mioNick() : '');
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const S = { g: null, occhi: null, testa: null, zzz: null, bolla: null, bollaFino: 0, pannello: null, scheda: 'chiedi', storia: [], sonoMod: false, inAttesa: false };
+
+  /* ---------- il gufo 3D (leggero: ~3.000 triangoli) ---------- */
+  function creaGufo() {
+    const g = new T.Group();
+    const piuma = M('#8a6a4a'), petto = M('#e3cfa8'), scuro = M('#5b4330'), oro = M('#e0a83a'), nero = M('#1b1410');
+    const pal = M('#6b4a2f');
+    // palo con la traversa
+    g.add(mesh(new T.CylinderGeometry(0.09, 0.12, 1.5, 10), pal, { y: 0.75, l: 0.008 }));
+    const trav = mesh(new T.CylinderGeometry(0.06, 0.06, 0.7, 8), pal, { y: 1.5, l: 0.006 }); trav.rotation.z = PI / 2; g.add(trav);
+    const corpo = new T.Group(); corpo.position.y = 1.56; corpo.scale.setScalar(1.45); g.add(corpo);
+    const b = mesh(new T.SphereGeometry(0.26, 16, 12), piuma, { y: 0.24, l: 0.01 }); b.scale.set(1, 1.15, 0.92); corpo.add(b);
+    const p = mesh(new T.SphereGeometry(0.2, 14, 10), petto, { y: 0.2, z: 0.1 }); p.scale.set(1, 1.15, 0.7); corpo.add(p);
+    [-1, 1].forEach(s => { const a = mesh(new T.SphereGeometry(0.16, 10, 8), scuro, { x: s * 0.24, y: 0.24, z: -0.02, l: 0.008 }); a.scale.set(0.45, 1.25, 0.9); a.rotation.z = s * 0.2; corpo.add(a); });
+    [-1, 1].forEach(s => corpo.add(mesh(new T.ConeGeometry(0.035, 0.08, 6), oro, { x: s * 0.08, y: 0.0, z: 0.14 })));
+    const testa = new T.Group(); testa.position.y = 0.6; corpo.add(testa); S.testa = testa;
+    const h = mesh(new T.SphereGeometry(0.24, 16, 12), piuma, { l: 0.01 }); h.scale.set(1.1, 0.95, 0.95); testa.add(h);
+    const fac = mesh(new T.SphereGeometry(0.2, 14, 10), petto, { z: 0.08 }); fac.scale.set(1.05, 0.85, 0.6); testa.add(fac);
+    [-1, 1].forEach(s => { const c = mesh(new T.ConeGeometry(0.06, 0.18, 6), scuro, { x: s * 0.16, y: 0.22, z: -0.02 }); c.rotation.z = -s * 0.35; testa.add(c); });
+    const occhi = [];
+    [-1, 1].forEach(s => {
+      const o = new T.Group(); o.position.set(s * 0.09, 0.02, 0.2); testa.add(o);
+      o.add(mesh(new T.SphereGeometry(0.075, 14, 10), M('#ffffff'), { cast: false }));
+      o.add(mesh(new T.SphereGeometry(0.05, 12, 8), oro, { z: 0.035, cast: false }));
+      o.add(mesh(new T.SphereGeometry(0.028, 10, 8), nero, { z: 0.065, cast: false }));
+      occhi.push(o);
+    });
+    S.occhi = occhi;
+    const becco = mesh(new T.ConeGeometry(0.035, 0.09, 6), oro, { y: -0.06, z: 0.25 }); becco.rotation.x = PI / 2 + 0.5; testa.add(becco);
+    // tricorno da pirata (come il gufo di Blender)
+    const cap = new T.Group(); cap.position.set(0, 0.2, -0.01); testa.add(cap);
+    const tesa = mesh(new T.CylinderGeometry(0.3, 0.3, 0.03, 3), M('#2a2026'), { l: 0.006 }); tesa.rotation.y = PI; cap.add(tesa);
+    cap.add(mesh(new T.CylinderGeometry(0.14, 0.17, 0.14, 12), M('#2a2026'), { y: 0.08, l: 0.006 }));
+    const nastro = mesh(new T.TorusGeometry(0.155, 0.012, 6, 20), oro, { y: 0.03 }); nastro.rotation.x = PI / 2; cap.add(nastro);
+    // cartello
+    const [cv, x] = B.tela(256, 96); B.rr(x, 4, 4, 248, 88, 18); x.fillStyle = '#3b2a1e'; x.fill(); x.lineWidth = 5; x.strokeStyle = '#e0a83a'; x.stroke();
+    x.font = 'bold 34px sans-serif'; x.textAlign = 'center'; x.fillStyle = '#ffe9b8'; x.fillText('🦉 Il Gufo', 128, 44); x.font = '22px sans-serif'; x.fillText('tocca per parlare', 128, 76);
+    const cart = new T.Mesh(new T.PlaneGeometry(0.75, 0.28), new T.MeshBasicMaterial({ map: B.tex(cv), transparent: true })); cart.position.set(0, 0.95, 0.13); g.add(cart);
+    return g;
+  }
+
+  function posiziona(a) {
+    if (S.g || !a || !a.piazza || !a.gP) return;
+    // posto fisso, vicino alla Fontana (nel servizio e' una zona dove gli abitanti non costruiscono: PROTETTE in agenti/motore.mjs)
+    const p = { x: 5.5, z: 35 };
+    const g = creaGufo(); g.position.set(p.x, 0, p.z); g.rotation.y = p.x > 0 ? -0.35 : 0.35; a.gP.add(g); S.g = g; S.p = p;   // guarda verso chi arriva dall'ingresso
+    const tocco = new T.Mesh(new T.BoxGeometry(1.1, 3.0, 1.1), new T.MeshBasicMaterial()); tocco.visible = false; tocco.position.y = 1.5; g.add(tocco);
+    g.updateMatrixWorld(true);
+    a.piazza.ostacoli.push({ t: 'b', x0: p.x - 0.25, x1: p.x + 0.25, z0: p.z - 0.25, z1: p.z + 0.25 });
+    a.piazza.toccabili.push({ obj: tocco, fn: apri });
+    if (a.piazza.anim) a.piazza.anim.push(anima);
+  }
+  // si guarda intorno, sbatte le palpebre, dorme quando ha finito l'energia del giorno
+  function anima(t) {
+    if (!S.g) return;
+    const d = dati(), dorme = d && d.sveglio === false;
+    if (S.testa) S.testa.rotation.y = dorme ? 0 : Math.sin(t * 0.5) * 0.5 + Math.sin(t * 1.7) * 0.1;
+    if (S.testa) S.testa.rotation.z = dorme ? 0.25 : 0;
+    const blink = dorme ? 0.08 : (t % 4 < 0.12 ? 0.1 : 1);
+    if (S.occhi) S.occhi.forEach(o => o.scale.y = blink);
+    if (dorme && !S.zzz) { S.zzz = B.etichetta('Zzz', { sfondo: '#cfd8ff', altezza: 0.3 }); S.zzz.position.set(0.4, 3.0, 0); S.g.add(S.zzz); }
+    if (!dorme && S.zzz) { S.g.remove(S.zzz); S.zzz = null; }
+    if (S.zzz) S.zzz.position.y = 3.0 + Math.sin(t * 2) * 0.05;
+    if (S.bolla && Date.now() > S.bollaFino) { S.g.remove(S.bolla); S.bolla.material.map.dispose(); S.bolla.material.dispose(); S.bolla = null; }
+  }
+  function dice(testo) {
+    if (!S.g) return;
+    if (S.bolla) { S.g.remove(S.bolla); S.bolla.material.map.dispose(); S.bolla.material.dispose(); }
+    S.bolla = B.fumetto(testo); S.bolla.position.y = 2.95; S.g.add(S.bolla); S.bollaFino = Date.now() + 9000;
+  }
+
+  /* ---------- il pannello ---------- */
+  function apri() {
+    if (S.pannello) S.pannello.remove();
+    const el = document.createElement('div'); el.id = 'gufo-pannello';
+    el.style.cssText = 'position:absolute;left:50%;top:calc(70px + env(safe-area-inset-top));transform:translateX(-50%);width:min(440px,94vw);max-height:76vh;overflow:auto;z-index:60;background:#1d1f2b;color:#fff;border:2px solid #e0a83a;border-radius:16px;padding:12px 14px;font-family:sans-serif;box-sizing:border-box';
+    ['pointerdown', 'touchstart', 'wheel'].forEach(ev => el.addEventListener(ev, e => e.stopPropagation(), { passive: true }));
+    (document.getElementById('app') || document.body).appendChild(el); S.pannello = el;
+    disegna();
+    chiama({ azione: 'moderatore' }).then(r => { if (r && r.ok && r.moderatore !== S.sonoMod) { S.sonoMod = !!r.moderatore; disegna(); } }).catch(() => { });
+  }
+  function chiudi() { if (S.pannello) { S.pannello.remove(); S.pannello = null; } }
+  const btn = (cls, txt, on) => `<button class="${cls}" style="flex:1;padding:8px;border-radius:10px;border:0;font-weight:700;cursor:pointer;background:${on ? '#e0a83a' : '#2a2d3d'};color:${on ? '#1d1f2b' : '#fff'}">${txt}</button>`;
+  function disegna() {
+    const el = S.pannello; if (!el) return;
+    const d = dati(), en = d ? d.energia : null;
+    let h = `<button aria-label="Chiudi" class="gf-x" style="position:absolute;right:8px;top:4px;background:none;border:0;color:#fff;font-size:24px;cursor:pointer">×</button>
+      <div style="display:flex;gap:10px;align-items:center"><div style="font-size:40px">🦉</div><div><div style="font-size:19px;font-weight:800">Il Gufo</div><div style="font-size:12px;opacity:.85">Il guardiano del borgo: risponde alle domande, porta le tue idee a chi crea il gioco e tiene il borgo gentile.</div>
+      ${en == null ? '' : `<div style="font-size:11px;margin-top:3px;opacity:.9">${d.sveglio ? '⚡ Energia di oggi: ' + en + '%' : '😴 Dorme fino all\'una di notte: i messaggi li legge chi crea il gioco'}</div>`}</div></div>
+      <div style="display:flex;gap:6px;margin-top:10px">${btn('gf-t-chiedi', '💬 Chiedi', S.scheda === 'chiedi')}${btn('gf-t-segnala', '🚩 Segnala', S.scheda === 'segnala')}${S.sonoMod ? btn('gf-t-mod', '🛡️ Moderatori', S.scheda === 'mod') : ''}</div>`;
+    if (S.scheda === 'mod') { el.innerHTML = h + '<div class="gf-mod" style="margin-top:10px">Un attimo...</div>'; agganci(); return moderatori(); }
+    if (S.scheda === 'segnala') h += `<input class="gf-contro" maxlength="60" placeholder="Chi o cosa segnali? (nome del giocatore, negozio...)" style="width:100%;box-sizing:border-box;margin-top:10px;padding:8px;border-radius:9px;border:0;color:#111;background:#fff">`;
+    h += `<textarea class="gf-testo" maxlength="400" rows="3" placeholder="${S.scheda === 'segnala' ? 'Cosa è successo?' : 'Es. Come si guadagnano Starlight? Oppure: vorrei i cavalli nel borgo!'}" style="width:100%;box-sizing:border-box;margin-top:8px;padding:8px;border-radius:9px;border:0;color:#111;background:#fff;font-family:sans-serif;resize:vertical"></textarea>
+      <button class="gf-manda" ${S.inAttesa ? 'disabled' : ''} style="width:100%;margin-top:6px;padding:10px;border-radius:10px;border:0;background:#3fbf6a;color:#fff;font-weight:800;cursor:pointer">${S.inAttesa ? 'Il gufo ci pensa...' : 'Manda al Gufo'}</button>
+      <div class="gf-nota" style="font-size:13px;margin-top:6px;color:#ffd98a"></div>`;
+    h += S.storia.slice(-6).reverse().map(q => `<div style="background:#2a2d3d;border-radius:12px;padding:8px 10px;margin-top:8px"><div style="font-size:12px;opacity:.8">Tu: ${esc(q.d)}</div><div style="margin-top:3px">🦉 ${esc(q.r)}</div></div>`).join('');
+    h += `<div style="font-size:11px;opacity:.7;margin-top:8px">Non scrivere dati personali (telefono, indirizzo, password). Il gufo è un'intelligenza artificiale: può sbagliare.</div>`;
+    el.innerHTML = h; agganci();
+    el.querySelector('.gf-manda').addEventListener('click', manda);
+  }
+  function agganci() {
+    const el = S.pannello;
+    el.querySelector('.gf-x').addEventListener('click', chiudi);
+    [['chiedi', '.gf-t-chiedi'], ['segnala', '.gf-t-segnala'], ['mod', '.gf-t-mod']].forEach(([k, c]) => { const b = el.querySelector(c); if (b) b.addEventListener('click', () => { S.scheda = k; disegna(); }); });
+  }
+  async function manda() {
+    const el = S.pannello; if (!el || S.inAttesa) return;
+    const nota = t => { const x = el.querySelector('.gf-nota'); if (x) x.textContent = t; };
+    if (!mioNick()) return nota('Prima scegli il tuo nome nel gioco.');
+    let t = el.querySelector('.gf-testo').value.trim(); const contro = el.querySelector('.gf-contro') ? el.querySelector('.gf-contro').value.trim() : '';
+    if (!t) return nota('Scrivi qualcosa al gufo.');
+    if (S.scheda === 'segnala' && !contro) return nota('Scrivi chi o cosa segnali.');
+    // lo stesso filtro della chat: niente dati personali o insulti gravi (le segnalazioni possono citare le parole brutte)
+    const F = window.FiltroChat;
+    if (F && S.scheda === 'chiedi') { const c = F.controlla(t); if (!c.ok) return nota(c.avviso || 'Questo messaggio non si può mandare.'); t = c.testo; }
+    S.inAttesa = true; disegna();
+    const r = await chiama(S.scheda === 'segnala' ? { azione: 'segnala', contro, testo: t } : { azione: 'chiedi', testo: t }).catch(() => ({ ok: false, motivo: 'Il borgo non risponde.' }));
+    S.inAttesa = false;
+    if (r.ok) { S.storia.push({ d: (contro ? '🚩 ' + contro + ': ' : '') + t, r: r.risposta }); if (S.storia.length > 20) S.storia.shift(); dice(r.risposta); }
+    disegna();
+    if (!r.ok) { const x = S.pannello && S.pannello.querySelector('.gf-nota'); if (x) x.textContent = r.motivo || 'Non riuscito.'; }
+  }
+
+  /* ---------- i moderatori ---------- */
+  async function moderatori() {
+    const box = S.pannello && S.pannello.querySelector('.gf-mod'); if (!box) return;
+    const r = await chiama({ azione: 'registro' }).catch(() => null);
+    if (!r || !r.ok) { box.textContent = (r && r.motivo) || 'Non si può.'; return; }
+    const q = (x, tipo) => `<div style="background:#2a2d3d;border-radius:10px;padding:8px;margin-top:6px;${x.letta ? 'opacity:.55' : ''}"><div style="font-size:11px;opacity:.8">${new Date(x.t).toLocaleString('it-IT')} · ${esc(x.chi)}${x.contro ? ' → ' + esc(x.contro) : ''}${x.senzaGufo ? ' · (gufo addormentato)' : ''}</div><div style="font-size:13px;margin-top:2px"><b>${esc(x.riassunto)}</b></div><div style="font-size:12px;opacity:.85">"${esc(x.testo)}"</div>
+      <div style="display:flex;gap:6px;margin-top:5px">${x.letta ? '' : `<button class="gf-letta" data-id="${x.id}" style="padding:5px 8px;border-radius:8px;border:1px solid #fff;background:none;color:#fff;cursor:pointer;font-size:12px">✓ Letta</button>`}${tipo === 's' && x.contro ? `<button class="gf-zitto" data-n="${esc(x.contro)}" style="padding:5px 8px;border-radius:8px;border:0;background:#d9534f;color:#fff;cursor:pointer;font-size:12px">🔇 Silenzio 1 ora a ${esc(x.contro)}</button>` : ''}</div></div>`;
+    let h = `<div style="font-size:12px;opacity:.85">Gemma oggi: ${r.oggi.chiamate} risposte, ${r.oggi.neuroni} neuroni su ${r.oggi.tetto} gratuiti${r.oggi.errori ? ', ' + r.oggi.errori + ' errori' : ''}.</div>`;
+    h += `<div style="margin-top:8px;font-weight:700">🔇 In silenzio adesso</div>` + (r.muti.length ? r.muti.map(m => `<div style="font-size:13px;margin-top:4px">${esc(m.nick)} fino alle ${new Date(m.fino).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })} · ${esc(m.motivo)} <button class="gf-smuta" data-n="${esc(m.nick)}" style="padding:4px 8px;border-radius:8px;border:0;background:#3fbf6a;color:#fff;cursor:pointer;font-size:12px">Ridai la parola</button></div>`).join('') : '<div style="font-size:13px;opacity:.8">Nessuno.</div>');
+    h += `<div style="margin-top:10px;font-weight:700">🚩 Segnalazioni e messaggi tolti</div>` + (r.segnalazioni.length ? r.segnalazioni.map(x => q(x, 's')).join('') : '<div style="font-size:13px;opacity:.8">Nessuna.</div>');
+    h += `<div style="margin-top:10px;font-weight:700">💡 Richieste per il gioco</div>` + (r.richieste.length ? r.richieste.map(x => q(x, 'r')).join('') : '<div style="font-size:13px;opacity:.8">Nessuna.</div>');
+    h += `<div style="margin-top:10px;font-weight:700">📓 Diario del gufo</div>` + r.diario.map(x => `<div style="font-size:12px;opacity:.85;margin-top:3px">${new Date(x.t).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })} ${esc(x.s)}</div>`).join('');
+    box.innerHTML = h;
+    const fatto = async corpo => { const x = await chiama(corpo); if (!x.ok) G.emetti('toast', x.motivo || 'Non riuscito.'); moderatori(); };
+    box.querySelectorAll('.gf-letta').forEach(b => b.addEventListener('click', () => fatto({ azione: 'letta', id: +b.dataset.id })));
+    box.querySelectorAll('.gf-smuta').forEach(b => b.addEventListener('click', () => fatto({ azione: 'smuta', contro: b.dataset.n })));
+    box.querySelectorAll('.gf-zitto').forEach(b => b.addEventListener('click', () => { if (b.dataset.sicuro) fatto({ azione: 'zittisci', contro: b.dataset.n, minuti: 60, motivo: 'segnalazione controllata' }); else { b.dataset.sicuro = '1'; b.textContent = 'Sicuro? Tocca ancora'; } }));
+  }
+
+  setInterval(() => posiziona(B.app), 2000);
+  B.Gufo = { apri, chiudi, dice, stato: S, creaGufo };
 })();
 </script>
 <script>

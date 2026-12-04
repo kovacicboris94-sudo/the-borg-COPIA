@@ -35,6 +35,7 @@ Dimensioni tra parentesi: file grandi da leggere a pezzi (Grep + offset).
 | `interfaccia.js` (48K) | schermata iniziale, barra, chat, messaggi privati, profilo |
 | `tutorial.js` · `zaino.js` | primo accesso · pagina Zaino |
 | `agenti-ia.js` (57K) | Ada e Teo nel gioco: scheda, cronaca, banconi, regali, DM (`URL_PREDEFINITO` = servizio Cloudflare) |
+| `gufo.js` | il Gufo su un palo vicino alla Fontana (x 5.5, z 35): pannello Chiedi / Segnala / Moderatori, servizio `/gufo` |
 | `terreni.js` (49K) | lotti, case, ville, cantieri, insegne dei negozi |
 | `banca.js` | Banca del Borgo: conto, mutui, prestiti, appartamenti |
 | `lavoro.js` | turni da dipendente per i giocatori |

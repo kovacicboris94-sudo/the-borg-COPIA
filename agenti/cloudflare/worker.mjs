@@ -9,7 +9,8 @@
 //    (tabella SQLite del Durable Object, nessun costo di modello).
 // =====================================================================
 import { DurableObject } from 'cloudflare:workers';
-import { nuovoStato, passo, vistaPubblica, giocatoreParla, giocatoreRegala, giocatoreTurno, giocatoreVende, giocatoreTerreno, giocatoreDipendente, giocatoreSponsor, logoDi, cronaca, proposte } from '../motore.mjs';
+import { nuovoStato, passo, vistaPubblica, giocatoreParla, giocatoreRegala, giocatoreTurno, giocatoreVende, giocatoreTerreno, giocatoreDipendente, giocatoreSponsor, giocatoreGufo, passoGufo, mutoFino, logoDi, cronaca, proposte } from '../motore.mjs';
+import { cervelloGemma, gufoFinto } from '../gufo.mjs';
 import { cervelloClaude, cervelloFinto } from '../cervello.mjs';
 import { osserva } from '../registro.mjs';
 
@@ -22,6 +23,8 @@ export class Borgo extends DurableObject {
     super(ctx, env);
     this.env = env; this.stato = null; this.voci = new Map();
     this.cervello = env.AGENTI_FINTI === '1' ? cervelloFinto(7) : cervelloClaude(env.ANTHROPIC_API_KEY);
+    // il Gufo pensa con Gemma su Workers AI (gratis, 10.000 neuroni al giorno). GUFO_SPENTO=1 lo spegne.
+    this.gufo = env.GUFO_SPENTO === '1' ? null : env.AGENTI_FINTI === '1' ? gufoFinto() : cervelloGemma(env.AI);
   }
   async carica() {
     if (!this.stato) {
@@ -58,7 +61,10 @@ export class Borgo extends DurableObject {
   }
   async alarm() {
     const s = await this.carica();
-    try { await passo(s, Date.now(), this.cervello, { pausa: this.env.AGENTI_PAUSA === '1' }); }
+    try {
+      await passo(s, Date.now(), this.cervello, { pausa: this.env.AGENTI_PAUSA === '1' });
+      try { await passoGufo(s, Date.now(), this.gufo, { pausa: this.env.AGENTI_PAUSA === '1' }); } catch (e) { console.log('gufo: ' + (e && e.message)); }
+    }
     finally {
       await this.ctx.storage.put('stato', s);
       await this.archivia(s, Date.now());
@@ -77,6 +83,7 @@ export class Borgo extends DurableObject {
       if (ora - (this.voci.get(chi) || 0) < 8000) return json({ ok: false, motivo: 'piano' }, 429);
       this.voci.set(chi, ora); if (this.voci.size > 500) this.voci.clear();
       let d = {}; try { d = await req.json(); } catch (e) { /* vuoto */ }
+      if (mutoFino(s, d.nick, ora)) return json({ ok: false, motivo: 'muto', fino: mutoFino(s, d.nick, ora) });
       const ok = giocatoreParla(s, d.nick, d.testo, d.x, d.z, ora, { stanza: d.stanza, a: d.a });
       if (ok) await this.ctx.storage.put('stato', s);
       return json({ ok });
@@ -132,6 +139,16 @@ export class Borgo extends DurableObject {
       if (r.ok && !['coda', 'moderatore', 'mia'].includes(d.azione)) await this.ctx.storage.put('stato', s);
       return json(r);
     }
+    if (url.pathname === '/gufo' && req.method === 'POST') {
+      // il Gufo: domande, richieste e segnalazioni dei giocatori, pannello dei moderatori (una richiesta ogni 4 secondi)
+      const chi = 'g' + (req.headers.get('CF-Connecting-IP') || 'x'), ora = Date.now();
+      if (ora - (this.voci.get(chi) || 0) < 4000) return json({ ok: false, motivo: 'Piano, il gufo sta ancora pensando.' }, 429);
+      this.voci.set(chi, ora); if (this.voci.size > 500) this.voci.clear();
+      let d = {}; try { d = JSON.parse((await req.text()).slice(0, 4000)); } catch (e) { /* vuoto */ }
+      const r = await giocatoreGufo(s, d.nick, d, ora, this.gufo, this.env.MODERATORI || '');
+      if (!['moderatore', 'registro'].includes(d.azione)) await this.ctx.storage.put('stato', s);
+      return json(r);
+    }
     if (url.pathname === '/logo') {
       // il logo approvato di una vetrina (l'indirizzo cambia a ogni nuova approvazione: si puo' tenere in cache)
       const m = /^data:(image\/(?:png|jpeg|webp));base64,(.+)$/.exec(logoDi(s, url.searchParams.get('lotto') || ''));
@@ -139,7 +156,7 @@ export class Borgo extends DurableObject {
       const b = Uint8Array.from(atob(m[2]), c => c.charCodeAt(0));
       return new Response(b, { headers: Object.assign({ 'Content-Type': m[1], 'Cache-Control': 'public, max-age=86400', 'X-Content-Type-Options': 'nosniff' }, CORS) });
     }
-    return json({ ok: true, borgo: 'Il Borgo degli Agenti', chiave: !!this.cervello, pausa: this.env.AGENTI_PAUSA === '1', agenti: Object.keys(s.agenti) });
+    return json({ ok: true, borgo: 'Il Borgo degli Agenti', chiave: !!this.cervello, pausa: this.env.AGENTI_PAUSA === '1', gufo: !!this.gufo, agenti: Object.keys(s.agenti) });
   }
 }
 
