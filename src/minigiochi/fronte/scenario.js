@@ -447,7 +447,7 @@
   };
 
   const RICETTE = {};
-  const FASE = 2;
+  const FASE = 3;
   /* ---------- edifici: muri veri (intonaco scrostato, mattoni, cemento), finestre, porte, danni, tetti ---------- */
   const INTONACI = [[1.0, 0.96, 0.88], [1.0, 0.9, 0.72], [1.0, 0.88, 0.8], [0.9, 0.93, 0.88], [1.05, 1.04, 1.0], [0.86, 0.9, 0.95], [0.98, 0.84, 0.66], [0.92, 0.9, 0.86]];
   const SCURO = [0.2, 0.2, 0.21], RUGGINE = [0.62, 0.38, 0.24];
@@ -596,6 +596,187 @@
     };
     fila(true, -1); fila(true, 1); fila(false, -1); fila(false, 1);
     for (let i = 0; i < 30; i++) { const a = R() * PI * 2, d = 26 + R() * 60, x = Math.cos(a) * (A + d), z = Math.sin(a) * (Z + d); const s = finta(id++, x, z, 8 + R() * 9, 8 + R() * 7, 8 + R() * 9); s.lontano = true; RICETTE.casa(C, s); }
+  }
+  /* ---------- coperture: sacchi di sabbia, casse, fusti, container, rottami, barriere alte ---------- */
+  function sacchiMuro(C, s) {
+    const lx = s.w >= s.d, L = lx ? s.w : s.d, W = lx ? s.d : s.w, G = geo(), righe = Math.max(2, Math.round(s.h / 0.3)), hr = s.h / (righe + 0.09), n = Math.max(2, Math.round(L / 0.72)), lb = L / n;
+    C.porta(s.x, s.z, lx ? 0 : PI / 2);
+    for (let r = 0; r < righe; r++) for (let k = 0; k < n - (r % 2); k++) {
+      const id = s.i * 53 + r * 11 + k, u = -L / 2 + (k + 0.5 + (r % 2) * 0.5) * lb, v = h(id, 1);
+      C.forma('sacco', G.sacco, mtx(u + (h(id, 2) - 0.5) * 0.06, r * hr, (h(id, 3) - 0.5) * 0.07, lb / 1.13, hr * 0.99, W / 1.19, (h(id, 4) - 0.5) * 0.16), per([1, 0.97, 0.9], 0.8 + v * 0.3), { ao: 0.42 });
+    }
+    C.porta();
+  }
+  RICETTE.sacchi = sacchiMuro;
+  const jersey = RICETTE.muretto;
+  RICETTE.muretto = (C, s, mp) => (h(s.i, 9) < 0.34 ? sacchiMuro(C, s) : jersey(C, s, mp));
+  function cassa(C, x, y, z, w, hh, d, ry, id) {
+    const mil = h(id, 1) < 0.42, tinta = mil ? per([0.6, 0.68, 0.48], 0.9 + h(id, 2) * 0.2) : per([1, 0.95, 0.88], 0.82 + h(id, 2) * 0.3), bordo = per(tinta, 0.66), e = 0.075, o = { c: bordo, t: 1.3, ao: 0.15 };
+    C.porta(x, z, ry);
+    C.box('legno', 0, y, 0, w - 0.05, hh, d - 0.05, { c: tinta, t: 1.25, ao: 0.32 });
+    [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(q => C.box('legno', q[0] * (w / 2 - e / 2), y, q[1] * (d / 2 - e / 2), e, hh, e, o));
+    [y, y + hh - e].forEach(yy => { [-1, 1].forEach(sg => { C.box('legno', 0, yy, sg * (d / 2 - e / 2), w - 2 * e, e, e, o); C.box('legno', sg * (w / 2 - e / 2), yy, 0, e, e, d - 2 * e, o); }); });
+    const st = mil ? pick(['st4', 'st0', 'st5'], id, 3) : pick(['st2', 'st3', 'st1'], id, 3), k = h(id, 4) < 0.5 ? 0 : 1, lw = Math.min(w, d) * 0.62;
+    C.decal(st, 0, (k ? -1 : 1) * d / 2, 0, k ? -1 : 1, 0, y + hh * 0.36, lw, lw * 0.31, 0.012, mil ? [1, 1, 1] : [0.9, 0.9, 0.9]); C.decal(st, (k ? 1 : -1) * w / 2, 0, k ? 1 : -1, 0, 0, y + hh * 0.36, lw, lw * 0.31, 0.012, mil ? [1, 1, 1] : [0.9, 0.9, 0.9]);
+    C.porta();
+  }
+  RICETTE.cassa = (C, s) => cassa(C, s.x, 0, s.z, s.w, s.h, s.d, (h(s.i) - 0.5) * 0.16, s.i);
+  RICETTE.casse = (C, s) => { const hb = s.h * 0.55; cassa(C, s.x, 0, s.z, s.w, hb, s.d, 0, s.i); cassa(C, s.x + 0.08, hb, s.z - 0.05, s.w * 0.74, s.h - hb, s.d * 0.74, 0.3 + h(s.i) * 0.3, s.i + 77); };
+  const FUSTI = [[0.42, 0.5, 0.36], [0.62, 0.3, 0.22], [0.3, 0.42, 0.56], [0.74, 0.62, 0.26], [0.5, 0.5, 0.5]];
+  function fusto(C, x, z, r, hh, id) {
+    const G = geo(), c = pick(FUSTI, id, 1), d = 2 * r;
+    C.forma('metallo', G.cil, mtx(x, 0, z, d, hh, d, h(id, 2) * 6), c, { su: 2, sv: 1, ao: 0.45 });
+    [0.02, 0.34, 0.66, 0.97].forEach(f => C.forma('metallo', G.cil, mtx(x, hh * f, z, d * 1.05, hh * 0.03, d * 1.05, 0), per(c, 0.75), { su: 2, sv: 0.05 }));
+    C.forma('metallo', G.cil, mtx(x, hh - 0.03, z, d * 0.9, 0.012, d * 0.9, 0), per(c, 0.5), { su: 1, sv: 0.05 });
+  }
+  RICETTE.botte = (C, s) => { const a0 = h(s.i) * 6; for (let k = 0; k < 3; k++) { const a = a0 + k * 2.094; fusto(C, s.x + Math.cos(a) * s.r * 0.5, s.z + Math.sin(a) * s.r * 0.5, s.r * 0.47, s.h * (k === 1 ? 0.92 : 1), s.i * 7 + k); } };
+  // un'auto bruciata e abbandonata (sta dentro l'ingombro del vecchio carro)
+  RICETTE.carro = (C, s) => {
+    const lx = s.w >= s.d, L = lx ? s.w : s.d, W = (lx ? s.d : s.w) - 0.12, G = geo(), base = pick([[0.8, 0.46, 0.3], [0.56, 0.62, 0.46], [0.86, 0.84, 0.78], [0.5, 0.56, 0.66]], s.i, 1), scuro = per(base, 0.5), t = 1.6;
+    C.porta(s.x, s.z, (lx ? 0 : PI / 2) + (h(s.i, 2) < 0.5 ? PI : 0));
+    C.box('metallo', 0, 0.3, 0, L, 0.58, W, { c: base, t, ao: 0.5, sotto: true });
+    C.box('metallo', L / 2 - 0.02, 0.36, 0, 0.1, 0.2, W + 0.06, { c: SCURO, ao: 0.2 }); C.box('metallo', -L / 2 + 0.02, 0.36, 0, 0.1, 0.2, W + 0.06, { c: SCURO, ao: 0.2 });
+    const xb0 = -L * 0.4, xb1 = L * 0.16, xt0 = -L * 0.33, xt1 = L * 0.03, yb = 0.88, yt = s.h - 0.12, wb = W / 2 - 0.02, wt = W / 2 - 0.16, tetto = per(base, 0.85);
+    const lati = [[[xb0, yb, wb], [xb1, yb, wb], [xt1, yt, wt], [xt0, yt, wt]], [[xb1, yb, -wb], [xb0, yb, -wb], [xt0, yt, -wt], [xt1, yt, -wt]], [[xb1, yb, wb], [xb1, yb, -wb], [xt1, yt, -wt], [xt1, yt, wt]], [[xb0, yb, -wb], [xb0, yb, wb], [xt0, yt, wt], [xt0, yt, -wt]]];
+    lati.forEach((q, i) => {
+      C.quad('metallo', q[0], q[1], q[2], q[3], [0, 0, 0.6, 0.4], per(base, 0.7), tetto);
+      const cx = (q[0][0] + q[1][0] + q[2][0] + q[3][0]) / 4, cy = (yb + yt) / 2, cz = (q[0][2] + q[1][2] + q[2][2] + q[3][2]) / 4, sp = i === 0 ? [0, 0.012] : i === 1 ? [0, -0.012] : i === 2 ? [0.012, 0] : [-0.012, 0];
+      const v = q.map(p => [cx + (p[0] - cx) * 0.8 + sp[0] * 2, cy + (p[1] - cy) * 0.66 + 0.02, cz + (p[2] - cz) * 0.8 + sp[1] * 2]);
+      C.quad('foglio', v[0], v[1], v[2], v[3], TX.RITAGLI.vetroAuto, [0.9, 0.9, 0.9]);
+    });
+    C.quad('metallo', [xt0, yt, wt], [xt1, yt, wt], [xt1, yt, -wt], [xt0, yt, -wt], [0, 0, 0.6, 0.5], tetto);
+    C.box('metallo', L * 0.33, 0.88, 0, L * 0.3, 0.05, W * 0.9, { c: per(base, 0.8), ao: 0.1, ry: 0 });   // cofano
+    const manca = Math.floor(h(s.i, 3) * 5);
+    [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach((q, i) => { if (i === manca) { C.box('metallo', q[0] * L * 0.31, 0.12, q[1] * (W / 2 - 0.12), 0.3, 0.2, 0.1, { c: SCURO }); return; } C.forma('metallo', G.ruota, mtx(q[0] * L * 0.31, 0.32, q[1] * (W / 2 - 0.06), 0.2, 0.64, 0.64, PI / 2), [0.16, 0.16, 0.17], { su: 1, ao: 0.3 }); C.forma('metallo', G.ruota, mtx(q[0] * L * 0.31, 0.32, q[1] * (W / 2 + 0.045), 0.02, 0.34, 0.34, PI / 2), scuro, { su: 1 }); });
+    C.porta();
+  };
+  // container da carico (al posto della bancarella): lamiera ondulata, telaio, porte, numeri a stampino
+  RICETTE.bancarella = (C, s) => {
+    const lx = s.w >= s.d, L = lx ? s.w : s.d, W = lx ? s.d : s.w, tinta = pick([[0.52, 0.6, 0.44], [0.78, 0.42, 0.3], [0.38, 0.52, 0.66], [0.8, 0.72, 0.5]], s.i, 1), tel = per(tinta, 0.6), o = { c: tel, t: 1, ao: 0.2 };
+    C.porta(s.x, s.z, lx ? 0 : PI / 2);
+    C.box('lamiera', 0, 0.14, 0, L - 0.08, s.h - 0.26, W - 0.08, { c: tinta, t: 1.1, ao: 0.3, no: 'T' });
+    C.box('metallo', 0, 0, 0, L, 0.16, W, o); C.box('metallo', 0, s.h - 0.13, 0, L, 0.13, W, { c: tel, t: 1, ao: 0.1, cima: per(tinta, 0.8) });
+    [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(q => C.box('metallo', q[0] * (L / 2 - 0.06), 0.16, q[1] * (W / 2 - 0.06), 0.12, s.h - 0.29, 0.12, o));
+    [-0.45, -0.15, 0.15, 0.45].forEach(v => C.box('metallo', L / 2 - 0.02, 0.2, v * W * 0.8, 0.04, s.h - 0.4, 0.035, { c: per(tinta, 0.45), ao: 0 }));
+    C.box('metallo', L / 2 - 0.01, 0.16, 0, 0.03, s.h - 0.3, 0.03, { c: SCURO, ao: 0 });
+    C.decal('st5', 0, W / 2 - 0.02, 0, 1, L * 0.2, s.h * 0.68, 1.1, 0.34, 0.02); C.decal('st0', 0, -W / 2 + 0.02, 0, -1, L * 0.2, s.h * 0.68, 1.1, 0.34, 0.02); C.decal('st4', 0, W / 2 - 0.02, 0, 1, -L * 0.22, s.h * 0.3, 1.0, 0.31, 0.02);
+    C.porta();
+  };
+  RICETTE.albero = (C, s, mp) => {
+    const G = geo(), v = h(s.i, 7), morto = v > (mp && mp.id === 'ultima' ? 0.94 : 0.72), pino = v < 0.4, cor = [0.5, 0.43, 0.36];
+    if (pino) {
+      C.forma('legno', G.tronco, mtx(s.x, 0, s.z, s.r * 1.3, s.h * 0.9, s.r * 1.3, h(s.i) * 6), cor, { su: 2, sv: 3, ao: 0.3 });
+      for (let k = 0; k < 6; k++) { const d = 3.1 - k * 0.46; C.forma('foglie', G.cono, mtx(s.x + (h(s.i, k + 20) - 0.5) * 0.2, s.h * (0.16 + k * 0.142), s.z + (h(s.i, k + 30) - 0.5) * 0.2, d, s.h * 0.3, d, h(s.i, k) * 6, (h(s.i, k + 40) - 0.5) * 0.14, (h(s.i, k + 50) - 0.5) * 0.14), per([0.74, 0.86, 0.78], 0.74 + h(s.i, k + 3) * 0.3), { su: 4, sv: 1.5, ao: 0.6 }); }
+    } else if (morto) {
+      C.forma('legno', G.tronco, mtx(s.x, 0, s.z, s.r * 1.5, s.h * 0.99, s.r * 1.5, h(s.i) * 6, 0.03, 0.02), per(cor, 0.6), { su: 2, sv: 3, ao: 0.3 });
+      for (let k = 0; k < 5; k++) { const a = k * 1.4 + h(s.i, k) * 2, y = s.h * (0.4 + k * 0.1); C.forma('legno', G.tronco, mtx(s.x, y, s.z, 0.2, 1.4 + h(s.i, k + 5) * 1.2, 0.2, a, 0.9 + h(s.i, k + 9) * 0.4, 0), per(cor, 0.55), { su: 1, sv: 2 }); }
+    } else {
+      C.forma('legno', G.tronco, mtx(s.x, 0, s.z, s.r * 1.9, s.h * 0.58, s.r * 1.9, h(s.i) * 6, 0.03, -0.02), cor, { su: 2, sv: 3, ao: 0.3 });
+      for (let k = 0; k < 3; k++) { const a = k * 2.1 + h(s.i, k) * 2; C.forma('legno', G.tronco, mtx(s.x, s.h * 0.4, s.z, 0.3, s.h * 0.34, 0.3, a, 0.75, 0), per(cor, 0.85), { su: 1, sv: 2 }); }
+      for (let k = 0; k < 8; k++) { const a = k * 0.82 + h(s.i, k) * 2, d = k ? 1.1 + h(s.i, k + 3) * 0.9 : 0, sc = k ? 2.0 + h(s.i, k + 6) * 1.1 : 3.2; C.forma('foglie', G.chioma, mtx(s.x + Math.cos(a) * d, s.h * (0.68 + (k ? (h(s.i, k + 9) - 0.5) * 0.3 : 0.14)), s.z + Math.sin(a) * d, sc, sc * 0.78, sc, a * 3), per([1, 1.04, 0.9], 0.74 + h(s.i, k + 12) * 0.4), { su: 3, ao: 0.6 }); }
+    }
+  };
+  RICETTE.lampione = (C, s) => {
+    const G = geo();
+    C.forma('metallo', G.cil8, mtx(s.x, 0, s.z, 0.42, 0.5, 0.42, 0), per(SCURO, 1.1), { su: 1, ao: 0.4 });
+    C.forma('metallo', G.cil8, mtx(s.x, 0, s.z, 0.15, s.h - 0.2, 0.15, 0, 0.03, 0.02), per(SCURO, 1.2), { su: 1, sv: 3 });
+    C.box('metallo', s.x + 0.32, s.h - 0.3, s.z + 0.1, 0.8, 0.06, 0.06, { c: SCURO, ao: 0 }); C.box('metallo', s.x + 0.62, s.h - 0.42, s.z + 0.1, 0.44, 0.12, 0.22, { c: per(SCURO, 1.3), ao: 0, sotto: true });
+    C.box('luce', s.x + 0.62, s.h - 0.45, s.z + 0.1, 0.3, 0.035, 0.14, { c: [1, 0.9, 0.66], ao: 0, sotto: true });
+  };
+  function masso(C, x, z, r, hh, id, tinta) {   // un sasso grande quanto il suo ingombro: largo 2r, alto hh
+    const G = geo(), g = r > 1.2 ? G.sasso2 : r > 0.4 ? G.sasso1 : G.sasso0; if (!g.boundingBox) g.computeBoundingBox(); const b = g.boundingBox;
+    C.forma('roccia', g, mtx(x, -hh * 0.03, z, r * 2.06 / (b.max.x - b.min.x), hh * 1.04 / b.max.y, r * 2.06 / (b.max.z - b.min.z), h(id) * 6), tinta, { uvMondo: 3.2, ao: 0.5, aoK: 1.6 });
+  }
+  const ROCCE = [[1, 0.96, 0.9], [0.92, 0.9, 0.86], [1.06, 0.98, 0.88], [0.86, 0.84, 0.8]];
+  RICETTE.roccia = (C, s) => {
+    const t = pick(ROCCE, s.i);
+    masso(C, s.x, s.z, s.r, s.h, s.i, t);
+    if (s.r > 1.5) masso(C, s.x + s.r * 0.62, s.z - s.r * 0.45, s.r * 0.5, s.h * 0.5, s.i + 31, per(t, 0.92));
+    for (let k = 0; k < 4; k++) { const a = h(s.i, k) * 7, d = s.r * (1.0 + h(s.i, k + 4) * 0.15); masso(C, s.x + Math.cos(a) * d, s.z + Math.sin(a) * d, 0.16 + h(s.i, k + 8) * 0.2, 0.2 + h(s.i, k + 12) * 0.16, s.i * 5 + k, per(t, 0.9)); }
+  };
+  RICETTE.carrello = (C, s) => {
+    const G = geo(), c = [0.6, 0.42, 0.3];
+    C.box('metallo', s.x, 0.34, s.z, s.w, s.h - 0.46, s.d, { c, t: 1.2, ao: 0.4, sotto: true }); C.box('metallo', s.x, s.h - 0.14, s.z, s.w + 0.08, 0.08, s.d + 0.08, { c: per(c, 0.6), ao: 0, mCima: 'liscio', cima: [0.05, 0.05, 0.06] });
+    C.box('metallo', s.x, 0.2, s.z, s.w * 0.7, 0.14, s.d * 0.9, { c: SCURO, ao: 0 });
+    [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(q => C.forma('metallo', G.ruota, mtx(s.x + q[0] * (s.w / 2 - 0.02), 0.22, s.z + q[1] * (s.d / 2 - 0.36), 0.09, 0.44, 0.44, 0), SCURO, { su: 1, ao: 0.3 }));
+    for (let k = 0; k < 6; k++) C.forma(k % 3 ? 'roccia' : 'luce', G.sasso0, mtx(s.x + (h(s.i, k) - 0.5) * s.w * 0.6, s.h - 0.22, s.z + (h(s.i, k + 3) - 0.5) * s.d * 0.7, 0.42, 0.42, 0.42, k), k % 3 ? [0.55, 0.5, 0.48] : [0.5, 0.92, 1], { ao: 0.5 });
+  };
+  // barriere alte di cemento a "T" (al posto dell'impalcatura)
+  RICETTE.impalcatura = (C, s) => {
+    const lx = s.w >= s.d, L = lx ? s.w : s.d, W = lx ? s.d : s.w, n = Math.max(1, Math.round(L / 1.35)), lb = L / n;
+    C.porta(s.x, s.z, lx ? 0 : PI / 2);
+    for (let j = 0; j < n; j++) {
+      const u = -L / 2 + (j + 0.5) * lb, id = s.i * 29 + j, tinta = per([0.95, 0.94, 0.9], 0.86 + h(id, 1) * 0.22);
+      C.box('cemento', u, 0, 0, lb - 0.05, 0.3, W, { c: per(tinta, 0.9), ao: 0.45, t: 2 });
+      C.box('cemento', u, 0.3, 0, lb - 0.05, s.h - 0.3, 0.32, { c: tinta, ao: 0.3, t: 2.5 });
+      C.box('metallo', u, s.h, 0, 0.16, 0.07, 0.05, { c: RUGGINE, ao: 0 });
+      [1, -1].forEach(sg => { if (h(id, 2 + sg) < 0.5) C.decal(pick(['st5', 'st0', 'st1'], id, sg), u, sg * 0.16, 0, sg, 0, s.h * 0.62, lb * 0.7, lb * 0.22, 0.012, [0.3, 0.3, 0.3]); if (h(id, 5 + sg) < 0.45) C.decal('fori', u, sg * 0.16, 0, sg, 0, 0.8 + h(id, 6) * 0.8, 0.9, 0.9, 0.014); C.decal('strisce', u, sg * 0.16, 0, sg, 0, 0.32, lb - 0.07, 0.2, 0.01, [0.8, 0.8, 0.8]); });
+    }
+    C.porta();
+  };
+  RICETTE.cristallo = (C, s) => {
+    const G = geo();
+    masso(C, s.x, s.z, s.r * 1.1, 0.7, s.i, [0.5, 0.46, 0.56]);
+    for (let k = 0; k < 6; k++) { const a = k / 6 * PI * 2 + h(s.i, k), hh = s.h * (0.55 + h(s.i, k + 2) * 0.45); C.forma('luce', G.cono, mtx(s.x + Math.cos(a) * s.r * 0.35, 0.1, s.z + Math.sin(a) * s.r * 0.35, 0.34, hh, 0.34, a, Math.cos(a) * 0.4, Math.sin(a) * 0.4), k % 2 ? [0.6, 0.98, 1.0] : [0.82, 0.7, 1.0], { ao: 0.72 }); }
+  };
+  RICETTE.frammento = (C, s) => {
+    const G = geo();
+    for (let k = 0; k < 16; k++) { const a = k / 16 * PI * 2 + h(k, 1) * 0.3, d = s.r * (1.5 + h(k, 2) * 0.35); masso(C, s.x + Math.cos(a) * d, s.z + Math.sin(a) * d, 0.3 + h(k, 3) * 0.45, 0.2 + h(k, 4) * 0.3, k, [0.5, 0.44, 0.42]); }
+    C.forma('roccia', G.sasso2, mtx(s.x, -0.2, s.z, s.r * 2.1, s.h * 1.7, s.r * 2.1, 0.7), [0.34, 0.3, 0.4], { uvMondo: 2.4, ao: 0.4 });
+    for (let k = 0; k < 9; k++) { const a = k / 9 * PI * 2; C.forma('luce', G.sasso0, mtx(s.x + Math.cos(a) * s.r * 0.72, 0.15 + h(s.i, k) * s.h * 0.75, s.z + Math.sin(a) * s.r * 0.72, 0.42, 0.62, 0.42, a, 0.4, 0.3), k % 2 ? [1, 0.9, 0.62] : [0.6, 0.92, 1], { ao: 0.5 }); }
+    C.forma('luce', G.sfera, mtx(s.x, s.h * 0.95, s.z, 0.8, 0.7, 0.8, 0), [1, 0.95, 0.78], { ao: 0.35 });
+  };
+
+  /* ---------- piccole cose sparse, che non bloccano nessuno: macerie, ciuffi d'erba, assi, sassi, binari ---------- */
+  function ciuffo(C, x, z, w, hh, col, a) {
+    const r = TX.RITAGLI.ciuffo, c = Math.cos(a) * w / 2, s = Math.sin(a) * w / 2;
+    C.quad('foglio', [x - c, 0, z - s], [x + c, 0, z + s], [x + c, hh, z + s], [x - c, hh, z - s], r, per(col, 0.7), col); C.quad('foglio', [x + s, 0, z - c], [x - s, 0, z + c], [x - s, hh, z + c], [x + s, hh, z - c], r, per(col, 0.7), col);
+  }
+  function arredi(C, mp, lista, R) {
+    const G = geo(), A = mp.AX, Z = mp.AZ, big = mp.id === 'ultima', erba = mp.id === 'ultima' ? [0.8, 1, 0.66] : mp.id === 'cava' ? [1, 0.86, 0.6] : [0.92, 0.92, 0.66];
+    const libero = (x, z, r) => RG.liberoIn(lista, A, Z, x, z, r);
+    lista.forEach(s => {
+      if (s.t !== 'b' || !(s.tipo === 'casa' || s.tipo === 'torre' || s.tipo === 'muro' || s.tipo === 'capanno')) return;
+      C.zona(s.x, s.z);
+      const n = s.tipo === 'muro' ? 5 : big ? 5 : 9;
+      for (let j = 0; j < n; j++) {
+        const f = faccia(s, Math.floor(h(s.i, j) * 4)), u = (h(s.i, j + 20) - 0.5) * f.L, d = 0.12 + h(s.i, j + 40) * 0.5, x = f.cx + f.nz * u + f.nx * d, z = f.cz - f.nx * u + f.nz * d, k = h(s.i, j + 60);
+        if (Math.abs(x) > A - 0.2 || Math.abs(z) > Z - 0.2) continue;
+        if (k < 0.3) ciuffo(C, x, z, 0.5 + k, 0.3 + k * 0.9, per(erba, 0.8 + k), k * 9);   // al massimo 57 cm: non nasconde nessuno
+        else if (k < 0.62) C.forma('cemento', G.sasso0, mtx(x, -0.03, z, 0.22 + k * 0.4, 0.14 + k * 0.2, 0.2 + k * 0.3, k * 20), k < 0.45 ? [0.86, 0.6, 0.48] : [0.84, 0.82, 0.78], { uvMondo: 1.5, ao: 0.4 });
+        else if (k < 0.82) C.box('mattoni', x, 0, z, 0.24, 0.07 + k * 0.06, 0.12, { ry: k * 30, t: 1.2, ao: 0.3, c: [0.95, 0.9, 0.86] });
+        else C.box('legno', x, 0, z, 0.9 + k, 0.035, 0.14, { ry: k * 17, t: 1.3, ao: 0.2, c: [0.8, 0.76, 0.7] });
+      }
+    });
+    // sparsi sul campo
+    const n = big ? 620 : mp.id === 'cava' ? 150 : 130;
+    for (let i = 0; i < n; i++) {
+      const x = (R() * 2 - 1) * (A - 0.4), z = (R() * 2 - 1) * (Z - 0.4), k = R(), q = R();
+      if (!libero(x, z, 0.2)) continue; C.zona(x, z);
+      if (big ? k < 0.72 : mp.id === 'cava' ? k < 0.28 : k < 0.36) { if (mp.id === 'borgo' && Math.abs(z) < 3.4) continue; ciuffo(C, x, z, 0.5 + q * 0.5, 0.28 + q * 0.3, per(erba, 0.75 + q * 0.4), q * 9); }
+      else if (k < (mp.id === 'borgo' ? 0.62 : 0.86)) C.forma('roccia', G.sasso0, mtx(x, -0.03, z, 0.14 + q * 0.34, 0.1 + q * 0.16, 0.14 + q * 0.3, q * 20), per([0.95, 0.9, 0.84], 0.8 + q * 0.3), { uvMondo: 1.6, ao: 0.4 });
+      else if (k < 0.8 && mp.id === 'borgo') C.box('mattoni', x, 0, z, 0.24, 0.07, 0.12, { ry: q * 30, t: 1.2, ao: 0.3, c: [0.95, 0.9, 0.86] });
+      else C.box('legno', x, 0, z, 0.8 + q * 1.2, 0.035, 0.13 + q * 0.06, { ry: q * 17, t: 1.3, ao: 0.2, c: [0.78, 0.74, 0.68] });
+    }
+    if (mp.id === 'cava') {
+      // binari veri: rotaie e traversine (basse, non intralciano)
+      C.zona();
+      [-1, 1].forEach(sg => {
+        const f = u => sg * (9 + Math.cos(u / 9) * 2);
+        for (let u = -A; u < A - 0.01; u += 1.5) {
+          const z0 = f(u), z1 = f(u + 1.5), a = Math.atan2(-(z1 - z0), 1.5), l = Math.hypot(1.5, z1 - z0) + 0.02, xm = u + 0.75, zm = (z0 + z1) / 2;
+          if (Math.hypot(xm, zm) < 3.6) continue;
+          [-0.55, 0.55].forEach(o => C.box('metallo', xm + Math.sin(a) * o, 0.03, zm + Math.cos(a) * o, l, 0.09, 0.07, { ry: a, c: [0.42, 0.34, 0.3], t: 1, ao: 0.2, cima: [0.62, 0.6, 0.58] }));
+          [0.25, 0.75, 1.25].forEach(k => { const xx = u + k, zz = f(xx); if (libero(xx, zz, 0.1)) C.box('legno', xx, 0, zz, 0.2, 0.06, 1.6, { ry: a, c: [0.5, 0.44, 0.38], t: 1.3, ao: 0.3 }); });
+        }
+      });
+    }
+  }
+  // il bosco di pini e querce oltre la recinzione della valle
+  function bosco(C, mp, R) {
+    const A = mp.AX;
+    for (let i = 0; i < 170; i++) { const a = R() * PI * 2, d = A + 4 + R() * 26, x = Math.cos(a) * d * 1.2, z = Math.sin(a) * d * 1.2; if (Math.abs(x) < A + 2.5 && Math.abs(z) < A + 2.5) continue; C.zona(x, z); RICETTE.albero(C, { i: 900 + i, x, z, r: 0.45, h: 7 + R() * 4 }, { id: 'bosco' }); }
+    C.zona();
   }
 
   /* ---------- fuori dal campo ---------- */
