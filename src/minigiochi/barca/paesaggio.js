@@ -163,6 +163,27 @@
       massa(mu, 0, 4.0, 0, 2.1, 1.75, 2.1, 1, FOGLIA_GIU, FOGLIA_SU, { grinza: 0.3 });
       return { geo: chiudi(mu, true), raggio: 2.2 };
     },
+    // salice sul fiume: chioma larga e i rami lunghi che pendono verso l'acqua
+    salice() {
+      const mu = mucchio(), cn = [0, 3.6, 0];
+      tubo(mu, [[0, -0.5, 0, 0.42], [0.1, 0.8, 0, 0.3], [-0.1, 2.2, 0.1, 0.22], [0, 3.4, 0, 0.12]], 6, LEGNO0, LEGNO1);
+      massa(mu, 0, 4.3, 0, 2.2, 1.5, 2.2, 1, FOGLIA_GIU, FOGLIA_SU, { cn });
+      massa(mu, -1.4, 3.7, 0.6, 1.3, 1.0, 1.3, 0, FOGLIA_GIU, FOGLIA_SU, { cn }); massa(mu, 1.3, 3.8, -0.7, 1.3, 1.0, 1.3, 0, FOGLIA_GIU, FOGLIA_SU, { cn });
+      const c0 = C('#c9d6b0'), c1 = C('#f4ffd0');
+      for (let i = 0; i < 14; i++) {   // le fronde che pendono: strisce a punta, si muovono molto col vento
+        const a = i / 14 * TAU + (i % 2) * 0.2, r = 1.9 + (i % 3) * 0.25, cs = Math.cos(a), sn = Math.sin(a), y1 = 4.1 - (i % 2) * 0.3, y0 = 0.9 + sparso(i, 2, 9) * 1.2, w = 0.34;
+        const tl = punto(mu, cs * r + sn * w, y1, sn * r - cs * w, cs * 0.6, 0.8, sn * 0.6, c1, 1, 0.07), tr = punto(mu, cs * r - sn * w, y1, sn * r + cs * w, cs * 0.6, 0.8, sn * 0.6, c1, 1, 0.07);
+        const m = punto(mu, cs * (r + 0.25) + sn * w * 0.7, (y1 + y0) / 2, sn * (r + 0.25) - cs * w * 0.7, cs * 0.6, 0.8, sn * 0.6, c0, 1, 0.16), e = punto(mu, cs * (r + 0.2), y0, sn * (r + 0.2), cs * 0.6, 0.8, sn * 0.6, c0, 1, 0.26);
+        triFuori(mu, tl, tr, m, 0, 2.5, 0); triFuori(mu, tl, m, e, 0, 2.5, 0);
+      }
+      return { geo: chiudi(mu, true), raggio: 2.5 };
+    },
+    // felce del sottobosco: nove foglie larghe che si aprono basse
+    felce() {
+      const mu = mucchio(), c0 = C('#8a9a8a'), c1 = C('#f6ffd8');
+      for (let i = 0; i < 9; i++) { const a = i / 9 * TAU + (i % 2) * 0.25; filo(mu, 0, 0, 0, Math.cos(a), Math.sin(a), 0.42 + (i % 3) * 0.16, 0.17, 0.75 + (i % 2) * 0.25, c0, c1, 1, 0.12); }
+      return { geo: chiudi(mu, true), raggio: 0.9 };
+    },
     // cespuglio: tre masse basse
     cespuglio() {
       const mu = mucchio(), cn = [0, 0.2, 0];
@@ -183,7 +204,7 @@
       for (let i = 0; i < 6; i++) {
         const a = i / 6 * TAU + 0.3, x = Math.cos(a) * 0.14, z = Math.sin(a) * 0.14, h = 1.4 + sparso(i, 5, 2) * 0.9, dx = Math.cos(a), dz = Math.sin(a);
         filo(mu, x, -0.3, z, dx, dz, h + 0.3, 0.055, 0.15 + (i % 2) * 0.5, v0, v1, 0, 0.03);
-        if (i % 2 === 0) {   // lo stelo dritto con la pannocchia
+        if (i % 3 === 0) {   // lo stelo dritto con la pannocchia
           const hh = h * 1.05, ox = x * 2.4, oz = z * 2.4;
           tubo(mu, [[ox, -0.3, oz, 0.035], [ox, hh - 0.3, oz, 0.028]], 3, v0, v1, 0, 0.03);
           tubo(mu, [[ox, hh - 0.3, oz, 0.085], [ox, hh + 0.14, oz, 0.085], [ox, hh + 0.42, oz, 0.012]], 3, m0, m1, 0, 0.03);
@@ -204,7 +225,7 @@
       return { geo: chiudi(mu, true), raggio: 0.5 };
     }
   };
-  const LONTANI = { pino: 'pinoL', latifoglia: 'latifogliaL' };   // la versione leggera, da lontano
+  const LONTANI = { pino: 'pinoL', latifoglia: 'latifogliaL', salice: 'latifogliaL' };   // la versione leggera, da lontano
   const PICCOLE = { ciuffo: 1, canne: 1, fiori: 1, cespuglio: 1, felce: 1, agave: 1 };
   const _tipi = {};
   const tipo = n => _tipi[n] || (_tipi[n] = TIPI[n]());
@@ -260,13 +281,16 @@
       verdi: { pino: ['#2f7d4c', '#3a8f52', '#2a6e52', '#4a9a4e'], latifoglia: ['#4fa548', '#66b84a', '#3f9550', '#86c24e', '#6fb04a', '#e0a83a', '#d9823a'], cespuglio: ['#6fb555', '#84c45a', '#5aa552', '#9acb5e'] },
       ciuffi: 1, canne: 0.36, fiori: 1, cespugli: 1, sassi: 120, case: 16, montagne: '#8196c4', neve: true
     },
+    // FIUME NEL BOSCO: rive basse di terra, bosco fitto fin sull'acqua, salici, felci, tronchi caduti col muschio
     fiume: {
-      off: [-11, -6, -2.2, 0.3, 1.7, 3.6, 7, 12, 20, 32, 52, 85], alt: [-4.0, -3.0, -1.0, -0.12, 0.32, 0.62, 1.1, 2.0, 3.6, 6.5, 11, 19], colline: 6,
-      erba: ['#6aa650', '#4f9446', '#7fb556'], lontano: '#5a8a5c', sabbia: '#c9b889', kSabbia: 4,
-      alberi: { passo: 3, quanti: 0.8, da: 4.5, a: 24, tipi: [['pino', 0.4], ['latifoglia', 0.6]] },
-      bosco: { passo: 4, quanti: 0.9, da: 24, a: 82, soglia: 0.3, tipi: [['pinoL', 0.5], ['latifogliaL', 0.5]] },
-      verdi: { pino: ['#2a6e48', '#327d4c', '#25624a'], latifoglia: ['#3f9446', '#55a548', '#337f48', '#6fb04a'] },
-      ciuffi: 1.1, canne: 0.5, fiori: 0.5, cespugli: 1.4, sassi: 100, case: 4, montagne: '#6f8aa8', neve: false
+      off: [-11, -6, -2.2, 0.3, 1.2, 2.4, 5, 10, 18, 30, 50, 85], alt: [-3.8, -3.0, -0.9, -0.12, 0.3, 0.55, 0.8, 1.3, 2.4, 4.5, 8, 14], colline: 7,
+      erba: ['#5f9a48', '#477f3e', '#74aa50'], lontano: '#3f7448', sabbia: '#9a8660', kSabbia: 4,
+      alberi: { passo: 2.8, quanti: 0.85, da: 2.9, a: 15, grande: [1.0, 1.75], tipi: [['salice', 0.09], ['pino', 0.31], ['latifoglia', 0.6]] },
+      bosco: { passo: 3, quanti: 0.9, da: 15, a: 62, soglia: 0.1, tipi: [['pinoL', 0.45], ['latifogliaL', 0.55]] },
+      verdi: { pino: ['#215f44', '#2a6e48', '#1f5846', '#2f7a4a'], latifoglia: ['#3a8a42', '#4f9c44', '#2f7844', '#62a846', '#3f8f52'], salice: ['#7fb04a', '#8fbb52', '#74a54a'], cespuglio: ['#4f964a', '#62a84c', '#3f8448'], felce: ['#4f9a44', '#66ad48', '#3f8a4a'] },
+      ciuffi: 1.2, canne: 0.42, fiori: 0.5, cespugli: 1.3, felci: 0.8, tronchi: 44, sassi: 130, sasso: '#7f8574', muschio: '#6a9a4a',
+      case: 4, stileCase: 'legno', montagne: '#5f7f8f', neve: false,
+      acqua: { basso: '#4fae84', profondo: '#0d463a', sabbia: '#8f8058' }, nebbia: [110, 560]
     },
     mare: {
       off: [-19, -7, -2.5, 0.3, 1.7, 3.6, 7, 12, 20, 32, 52, 85], alt: [-4.2, -3.2, -1.0, -0.12, 0.32, 0.62, 1.1, 2.0, 3.6, 6.5, 11, 19], colline: 6,
@@ -297,7 +321,7 @@
 
     /* ---- i pezzi del percorso ---- */
     const nP = Math.ceil((Z1 - Z0) / PEZZO), pezzi = [];
-    for (let i = 0; i < nP; i++) { const g = new T.Group(), gp = new T.Group(), gv = new T.Group(), gl = new T.Group(); g.userData.paesaggio = true; gr.add(g); g.add(gp, gv, gl); pezzi.push({ g, gp, gv, gl, z0: Z0 + i * PEZZO, z1: Z0 + (i + 1) * PEZZO, solidi: mucchio(), piante: {} }); }
+    for (let i = 0; i < nP; i++) { const g = new T.Group(), gp = new T.Group(), gv = new T.Group(); g.userData.paesaggio = true; gr.add(g); g.add(gp, gv); pezzi.push({ g, gp, gv, code: [], z0: Z0 + i * PEZZO, z1: Z0 + (i + 1) * PEZZO, solidi: mucchio(), piante: {} }); }
     const pezzo = (z, r) => { const pz = pezzi[clamp(Math.floor((z - Z0) / PEZZO), 0, nP - 1)]; if (r) { pz.z0 = Math.min(pz.z0, z - r); pz.z1 = Math.max(pz.z1, z + r); } return pz; };
 
     /* ---- la riva in sezione a una certa z: riempie S.off e S.y ---- */
@@ -386,7 +410,7 @@
     /* ---- le cose ferme di ogni mappa (case, fari, pareti...) prima delle piante: prendono il posto ---- */
     if (TM.case) for (let i = 0; i < TM.case; i++) {
       const z = 40 + i * (L / TM.case) + rnd() * 30, sg = i % 2 ? 1 : -1, d = 13 + rnd() * 10, x = lato(sg, z, d);
-      casa(pezzo(z).solidi, x, quota(sg, d, z), z, rnd() * TAU, i);
+      casa(pezzo(z).solidi, x, quota(sg, d, z), z, rnd() * TAU, i, TM.stileCase);
       occupato.push([x, z, 4.5]);
     }
     if (TM.prima) TM.prima(ctx);
@@ -399,12 +423,12 @@
         if (rnd() > cfg.quanti) return;
         let u = rnd(), nome = cfg.tipi[cfg.tipi.length - 1][0];
         for (const tp of cfg.tipi) { if (u < tp[1]) { nome = tp[0]; break; } u -= tp[1]; }
-        const tp = tipo(nome), s = vicino ? tra(0.85, 1.5) : tra(0.9, 1.7), zz = z + (rnd() - 0.5) * cfg.passo;
+        const tp = tipo(nome), gd = cfg.grande || (vicino ? [0.85, 1.5] : [0.9, 1.7]), s = tra(gd[0], gd[1]), zz = z + (rnd() - 0.5) * cfg.passo;
         const d = Math.max(vicino ? lerp(cfg.da, cfg.a, Math.pow(rnd(), 1.5)) : tra(cfg.da, cfg.a), tp.raggio * s + 0.4), x = lato(sg, zz, d);
         if (!vicino && nz(x / 34 + 50, zz / 34) < cfg.soglia) return;   // il bosco fa macchie, con i prati in mezzo
         if (Math.abs(zz) < 30 && d < 14) return;                        // spazio per il pontile e la partenza
         if (!libero(x, zz, 2)) return;
-        const base = nome.indexOf('pino') === 0 ? 'pino' : 'latifoglia';
+        const base = TM.verdi[nome] ? nome : nome.indexOf('pino') === 0 ? 'pino' : 'latifoglia';
         pianta(nome, x, quota(sg, d, zz) - 0.1, zz, s, tinta(TM.verdi[base] || TM.verdi.latifoglia), s * tra(0.9, 1.2));
       });
     };
@@ -439,12 +463,25 @@
       pianta('cespuglio', x, quota(sg, d, zz) - 0.05, zz, s, tinta(TM.verdi.cespuglio || TM.verdi.latifoglia, 0.1), s * tra(0.9, 1.25));
     });
 
+    if (TM.felci) for (let z = Z0 + 5; z < Z1 - 5; z += 1.6 / TM.felci) [-1, 1].forEach(sg => {
+      const zz = z + (rnd() - 0.5) * 1.5, d = 1.6 + Math.pow(rnd(), 1.3) * 12, x = lato(sg, zz, d);
+      if (pontile(zz, d) || !libero(x, zz, 0)) return;
+      pianta('felce', x, quota(sg, d, zz) + 0.02, zz, tra(0.9, 1.7), tinta(TM.verdi.felce || TM.verdi.latifoglia, 0.1));
+    });
+    // tronchi caduti col muschio e ceppi tagliati
+    for (let i = 0; i < (TM.tronchi || 0); i++) {
+      const z = 20 + rnd() * (L - 20), sg = rnd() < 0.5 ? -1 : 1, lung = tra(3.5, 7), d = tra(1.6, 9) + 0.6, x = lato(sg, z, d);
+      if (!libero(x, z, 1)) continue;
+      if (i % 4 === 3) ceppo(pezzo(z).solidi, x, quota(sg, d, z), z, tra(0.4, 0.65));
+      else tronco(pezzo(z).solidi, x, quota(sg, d, z) + 0.28, z, lung, tra(0.3, 0.48), rnd() * TAU, (rnd() - 0.5) * 0.14, TM.muschio || '#6a9a4a');
+    }
+
     /* ---- sassi sul bordo dell'acqua ---- */
     for (let i = 0; i < (TM.sassi || 0); i++) {
       const z = Z0 + 20 + rnd() * (Z1 - Z0 - 40), sg = rnd() < 0.5 ? -1 : 1, s = tra(0.4, 1.1), d = s * 0.9 + rnd() * 2.4;
       if (TM.latoSassi && TM.latoSassi !== sg) continue;
       if (pontile(z, d)) continue;
-      sasso(pezzo(z).solidi, lato(sg, z, d), quota(sg, d, z) - s * 0.15, z, s, s * tra(0.5, 0.8), s, TM.sasso || '#8f8a7c', rnd);
+      sasso(pezzo(z).solidi, lato(sg, z, d), quota(sg, d, z) - s * 0.15, z, s, s * tra(0.5, 0.8), s, TM.sasso || '#8f8a7c', rnd, TM.muschio);
     }
 
     /* ---- montagne lontane, oltre le colline ---- */
@@ -459,31 +496,33 @@
     const conti = {}; API.conti = conti;   // quante piante per tipo e quanti triangoli ha ognuna (per controllare il peso)
     pezzi.forEach(pz => {
       if (pz.solidi.nv) { const m = new T.Mesh(chiudi(pz.solidi), mt.solidi); m.frustumCulled = false; pz.g.add(m); }
+      // gli alberi belli hanno anche la versione leggera: sta in coda a quelli del bosco dello stesso tipo,
+      // cosi' da lontano basta allungare il conto (un disegno solo per tipo)
+      const code = {};
+      Object.keys(LONTANI).forEach(nome => { const l = pz.piante[nome]; if (l) { const c = code[LONTANI[nome]] || (code[LONTANI[nome]] = []); for (let i = 0; i < l.length; i++) c.push(l[i]); } });
+      Object.keys(code).forEach(nm => { if (!pz.piante[nm]) pz.piante[nm] = []; });
       Object.keys(pz.piante).forEach(nome => {
-        const l = pz.piante[nome], n = l.length / 9;
-        const fai = (nm, dove) => {
-          const tp = tipo(nm), im = new T.InstancedMesh(tp.geo, mt.veg, n);
-          for (let i = 0; i < n; i++) {
-            const q = i * 9;
-            _m.compose(_p.set(l[q], l[q + 1], l[q + 2]), _q.setFromEuler(_e.set(0, l[q + 5], 0)), _s.set(l[q + 3], l[q + 4], l[q + 3])); im.setMatrixAt(i, _m);
-            im.setColorAt(i, _c.setRGB(l[q + 6], l[q + 7], l[q + 8]));
-          }
-          im.frustumCulled = false; dove.add(im);
-          const ct = conti[nm] || (conti[nm] = [0, tp.geo.index.count / 3]); ct[0] += n;
-        };
-        if (LONTANI[nome]) { fai(nome, pz.gv); fai(LONTANI[nome], pz.gl); } else fai(nome, PICCOLE[nome] ? pz.gp : pz.g);
+        const l = pz.piante[nome], n0 = l.length / 9, coda = code[nome], tutti = coda ? l.concat(coda) : l, n = tutti.length / 9, tp = tipo(nome), im = new T.InstancedMesh(tp.geo, mt.veg, n);
+        for (let i = 0; i < n; i++) {
+          const q = i * 9;
+          _m.compose(_p.set(tutti[q], tutti[q + 1], tutti[q + 2]), _q.setFromEuler(_e.set(0, tutti[q + 5], 0)), _s.set(tutti[q + 3], tutti[q + 4], tutti[q + 3])); im.setMatrixAt(i, _m);
+          im.setColorAt(i, _c.setRGB(tutti[q + 6], tutti[q + 7], tutti[q + 8]));
+        }
+        im.frustumCulled = false; (PICCOLE[nome] ? pz.gp : LONTANI[nome] ? pz.gv : pz.g).add(im);
+        if (coda) pz.code.push([im, n0, n]);
+        const ct = conti[nome] || (conti[nome] = [0, tp.geo.index.count / 3]); ct[0] += n;
       });
       pz.solidi = null; pz.piante = null;
     });
 
     /* ---- ogni fotogramma: il vento, e si accendono solo i pezzi davanti alla camera ---- */
-    const lontano = (TM.nebbia || 620) - 30, cam = o.cam;
+    const lontano = (TM.nebbia ? TM.nebbia[1] : 620) - 30, cam = o.cam;
     anim.push(t => {
       uVento.value = t * 1.5;
       if (!cam) return;
       cam.getWorldDirection(_v);
       const zc = cam.position.z, a = zc - (_v.z > 0.3 ? 50 : lontano), b = zc + (_v.z < -0.3 ? 50 : lontano);
-      for (let i = 0; i < pezzi.length; i++) { const pz = pezzi[i]; pz.g.visible = pz.z1 > a && pz.z0 < b; pz.gp.visible = pz.z1 > zc - 30 && pz.z0 < zc + 170; pz.gv.visible = pz.z0 < zc + 270; pz.gl.visible = !pz.gv.visible; }   // erba e fiori solo vicino, alberi leggeri da lontano
+      for (let i = 0; i < pezzi.length; i++) { const pz = pezzi[i]; pz.g.visible = pz.z1 > a && pz.z0 < b; pz.gp.visible = pz.z1 > zc - 30 && pz.z0 < zc + 170; const vic = pz.z0 < zc + 230; pz.gv.visible = vic; for (let q = 0; q < pz.code.length; q++) { const cd = pz.code[q]; cd[0].count = vic ? cd[1] : cd[2]; cd[0].visible = cd[0].count > 0; } }   // erba e fiori solo vicino, alberi leggeri da lontano
     });
   }
 
@@ -492,15 +531,27 @@
      ===================================================================== */
   const _box = new T.BoxGeometry(1, 1, 1), _dod = new T.DodecahedronGeometry(1, 0), _pir = new T.ConeGeometry(1, 1, 4, 1);
   // sasso: scuro sotto e chiaro sopra, un po' schiacciato e storto
-  function sasso(mu, x, y, z, sx, sy, sz, col, rnd) {
-    const base = C(col), sc = base.clone().multiplyScalar(0.62), ch = base.clone().lerp(C('#ffffff'), 0.25), k = rnd() * 9;
+  function sasso(mu, x, y, z, sx, sy, sz, col, rnd, muschio) {
+    const base = C(col), sc = base.clone().multiplyScalar(0.62), ch = muschio ? C(muschio) : base.clone().lerp(C('#ffffff'), 0.25), k = rnd() * 9;
     _m.compose(_p.set(x, y, z), _q.setFromEuler(_e.set(rnd() * 0.6, rnd() * TAU, rnd() * 0.6)), _s.set(sx, sy, sz));
     metti(mu, _dod, _m, (px, py, pz, ny, out) => { out.copy(sc).lerp(ch, liscio(-0.5, 0.8, py + (sparso(px + k, py, pz) - 0.5) * 0.5)); });
   }
+  // tronco caduto: un cilindro sdraiato, corteccia scura e muschio sopra, il legno chiaro dove e' tagliato
+  const _cil = new T.CylinderGeometry(1, 1, 1, 7, 1), CORTECCIA = C('#5f4630'), TAGLIO = C('#c9a070');
+  function tronco(mu, x, y, z, lung, r, ry, pend, muschio) {
+    const ms = C(muschio);
+    _m.compose(_p.set(x, y, z), _q.setFromEuler(_e.set(0, ry, PI / 2 + pend)), _s.set(r, lung, r));
+    metti(mu, _cil, _m, (px, py, pz, ny, out) => { if (Math.abs(ny) > 0.9) out.copy(TAGLIO); else out.copy(CORTECCIA).lerp(ms, liscio(0.1, 0.8, px + (sparso(px, py * 3, pz) - 0.5) * 0.7)); });
+  }
+  function ceppo(mu, x, y, z, r) {
+    _m.compose(_p.set(x, y + 0.25, z), _q.identity(), _s.set(r, 0.9, r));
+    metti(mu, _cil, _m, (px, py, pz, ny, out) => { if (ny > 0.9) out.copy(TAGLIO); else out.copy(CORTECCIA).multiplyScalar(0.8 + sparso(px, 1, pz) * 0.4); });
+  }
   // casetta del borgo: muri chiari, tetto rosso, porta, finestre e camino
   const MURI = ['#f1e4cc', '#e9d2b0', '#f4ecdf', '#ead9c0'].map(C), TETTI = ['#c4453b', '#b8503a', '#cf5a44'].map(C);
-  function casa(mu, x, y, z, ry, i) {
-    const base = mat4(x, y, z, 0, ry, 0), muro = MURI[i % MURI.length], tetto = TETTI[i % TETTI.length], scuro = tetto.clone().multiplyScalar(0.8);
+  const LEGNI = ['#9a6a40', '#8a5c38', '#a8774a'].map(C), TETTI_L = ['#4f5a48', '#5a4a3a', '#44524a'].map(C);
+  function casa(mu, x, y, z, ry, i, stile) {
+    const lg = stile === 'legno', base = mat4(x, y, z, 0, ry, 0), muro = (lg ? LEGNI : MURI)[i % (lg ? 3 : MURI.length)], tetto = (lg ? TETTI_L : TETTI)[i % 3], scuro = tetto.clone().multiplyScalar(0.8);
     const pz = (px, py, pzz, sx, sy, sz, col, rr) => metti(mu, _box, _m2.copy(base).multiply(_m.compose(_p.set(px, py, pzz), _q.setFromEuler(_e.set(0, rr || 0, 0)), _s.set(sx, sy, sz))), col);
     pz(0, -0.4, 0, 4.3, 2.2, 3.7, C('#a39a8a'));                          // basamento di pietra (sta anche sul pendio)
     pz(0, 2.0, 0, 4, 3, 3.4, (a, b, c, ny, out) => out.copy(muro).multiplyScalar(0.92 + (b + 0.5) * 0.1));

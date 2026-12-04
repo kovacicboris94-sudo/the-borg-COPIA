@@ -48,9 +48,12 @@
     const nome = (window.Gioco && window.Gioco.stato && window.Gioco.stato.atmosfera) || 'giorno', a = B.CFG.atmosfere[nome] || B.CFG.atmosfere.giorno;
     if (B.Acqua) B.Acqua.atmosfera(nome);
     scena.background = B.texCielo(a.cieloAlto, a.cieloBasso);
-    scena.fog = new T.Fog(a.nebbia || 0xd6e9f8, 140, 620);
+    // ogni mappa ha la sua aria: nebbia piu' o meno vicina e luce un po' diversa (TEMI in paesaggio.js)
+    const tm = (P && B.BarcaPaesaggio.TEMI[P.tema]) || {}, nb = tm.nebbia || [140, 620], lu = tm.luce;
+    scena.fog = new T.Fog(a.nebbia || 0xd6e9f8, nb[0], nb[1]);
     hemi.color.setHex(a.hemiCielo); hemi.groundColor.setHex(a.hemiTerra); hemi.intensity = a.hemi * 1.35;
     sole.color.setHex(a.sole); sole.intensity = a.soleInt * 1.1;
+    if (lu) { const tn = new T.Color(lu.tinta); hemi.color.lerp(tn, lu.quanto); sole.color.lerp(tn, lu.quanto * 0.5); hemi.intensity *= lu.hemi; sole.intensity *= lu.sole; }
     const d = a.soleDir || [-7.5, 15, 10.4]; sole.position.set(d[0] * 8, d[1] * 8, d[2] * 8);
     const notte = nome === 'notte';
     if (boeL) boeL.material.emissiveIntensity = notte ? 2.2 : nome === 'tramonto' ? 1.2 : 0.5;
@@ -78,7 +81,8 @@
       pos.setZ(i, R().altezza(P, z));
     }
     geo.computeVertexNormals();
-    matAcqua = B.Acqua.materiale({ forma: [75, lung / 2], scala: 0.12, forza: 0.62, basso: '#3aa6a6', profondo: '#0c4a66', sabbia: '#b9a77e', alfa: 0.96, riflesso: 1, schiuma: 0.0, caust: 0.9 });
+    const colA = (B.BarcaPaesaggio.TEMI[P.tema] || {}).acqua || {};   // ogni mappa ha la sua acqua (verde nel fiume, blu al mare...)
+    matAcqua = B.Acqua.materiale({ forma: [75, lung / 2], scala: 0.12, forza: 0.62, basso: colA.basso || '#3aa6a6', profondo: colA.profondo || '#0c4a66', sabbia: colA.sabbia || '#b9a77e', alfa: 0.96, riflesso: 1, schiuma: 0.0, caust: 0.9 });
     acqua = new T.Mesh(geo, matAcqua); acqua.rotation.x = -PI / 2; acqua.position.set(0, 0, (Z0 + Z1) / 2); acqua.frustumCulled = false;
     gPerc.add(acqua);
     B.Acqua.collega(acqua, { specchio: true, vicino: 5000, centro: new T.Vector3(0, 3, 40), anim, dimFoto: 128 });
