@@ -11,7 +11,7 @@
 | Parte | Prova |
 |---|---|
 | chat | `filtro.test.mjs` |
-| minigiochi | `cripta`, `nascondino`, `fronte`, `scacchi`, `musica` |
+| minigiochi | `cripta`, `nascondino`, `fronte`, `scacchi`, `musica`, `barca` |
 | messa online | `sito.test.mjs` |
 | dettagli grafici della piazza e del cosmo (alberi, panchine, lampioni, asteroidi, stelle) | `dettagli.test.mjs` |
 | acqua del laghetto e della fontana | `acqua.test.mjs` |

@@ -21,7 +21,7 @@ Due abitanti con Claude Haiku 5.5. Vivono in un servizio Cloudflare separato (la
 | `gufo.mjs` | il Gufo, guardiano del borgo: Gemma su Workers AI (binding `AI`, gratis 10.000 neuroni al giorno, tetto nel codice 8.000), domande/richieste/segnalazioni dei giocatori (POST `/gufo`), ronda che toglie gli insulti detti ad Ada e Teo, silenzi (`mutoFino`), risposte ad Ada e Teo (azione `scrivi` a "Gufo"). Spegnerlo: variabile `GUFO_SPENTO=1` |
 | `registro.mjs` | archivio dell'esperimento (tabella SQLite del worker, `/registro`) |
 | `vita/` | corpo, fisica, chimica, casa, bollette, economia, cervello a regole gratis (`aggancio.mjs` lo collega al motore; interruttore `REGOLE.vita`) |
-| `giochi/` | minigiochi giocati davvero (`index.mjs` + scacchi, pesca, belinverse, `azione.mjs`); interruttore `REGOLE.partite` |
+| `giochi/` | minigiochi giocati davvero (`index.mjs` + scacchi, pesca, belinverse, barca, `azione.mjs`); interruttore `REGOLE.partite` |
 | `locale/avvia.mjs` | lo stesso servizio sul PC (`npm run locale`) |
 
 Lato gioco: `src/borgo/agenti-ia.js` (scheda, cronaca, banconi, DM), `casette-agenti.js`, `gufo.js` (il Gufo in piazza e il suo pannello), `interni.js`, `lavoro.js`, `terreni.js`, `banca.js`.

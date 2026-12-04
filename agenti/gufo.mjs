@@ -123,7 +123,7 @@ export const SAPERE = `IL BORGO (The Borg): un villaggio 3D per telefono, con un
 - Soldi: Starlight. Si guadagnano pescando al Laghetto, giocando ai minigiochi, lavorando come dipendente nei negozi (forno, caffetteria, fioraio...). Si spendono al Mercatino, nei pacchetti di Belinverse, in case e terreni.
 - Luoghi: Fontana, Mercatino, Laghetto (pesca), Ruota panoramica, Torre della Cometa (15 piani di appartamenti), Banca del Borgo (conto, mutui, prestiti), Sala Giochi, Casa degli Scacchi, Biblioteca, Negozio TCG, Laugh Tale Collectibles, Caffetteria, Forno, Fioraio, Arredamenti, Ambulatorio, Portale della Cripta (raid).
 - Casa: ognuno ha la sua casa da arredare. Si puo' comprare un terreno e farci costruire casa, villa o negozio dall'impresa Edilborgo, oppure un appartamento nella Torre (si firma in banca).
-- Minigiochi: go-kart, paintball, nascondino, Fronte della Cometa, la Cripta (raid), Belinverse (carte), Borg Bubble, scacchi, pesca.
+- Minigiochi: go-kart, paintball, nascondino, Fronte della Cometa, la Cripta (raid), Belinverse (carte), Borg Bubble, scacchi, pesca, Corsa in barca.
 - Amici: si gioca insieme con il codice amici; chat della piazza e messaggi privati. Il filtro della chat copre parolacce e blocca insulti gravi e dati personali.
 - Vetrine aziendali: le aziende possono sponsorizzare un negozio; testi, link e loghi restano nascosti finche' un moderatore li approva.
 - Ada e Teo: si possono salutare, ci si puo' parlare vicino o scrivere da lontano, fare loro regali (mobili del Mercatino).`;

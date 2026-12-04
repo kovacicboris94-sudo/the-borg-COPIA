@@ -8,7 +8,7 @@
 //
 //  Giochi a turni (Scacchi, Belinverse 2): le regole vere del gioco, ogni
 //  mossa la sceglie l'abitante. Giochi d'azione (Go-Kart, Paintball,
-//  Fronte, Nascondino, Cripta, Borg Bubble) e Pesca: l'abitante decide la
+//  Fronte, Nascondino, Cripta, Borg Bubble, Corsa in barca) e Pesca: l'abitante decide la
 //  strategia nei momenti chiave e il codice simula l'azione.
 //
 //  Ogni gioco (un modulo qui accanto) ha:
@@ -21,9 +21,10 @@
 import scacchi from './scacchi.mjs';
 import belinverse from './belinverse.mjs';
 import pesca from './pesca.mjs';
+import barca from './barca.mjs';
 import { kart, paintball, nascondino, fronte, cripta, bubble } from './azione.mjs';
 
-export const GIOCHI = { scacchi, belinverse, pesca, kart, paintball, nascondino, fronte, cripta, bubble };
+export const GIOCHI = { scacchi, belinverse, pesca, kart, paintball, nascondino, fronte, cripta, bubble, barca };
 
 export const REGOLE_GIOCHI = {
   mosseAlPasso: 6,         // quante mosse pensate in tutto in un passo del borgo (30 s): il resto al passo dopo
