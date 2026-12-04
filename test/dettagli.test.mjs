@@ -20,7 +20,7 @@ const mondo = {
 mondo.window = mondo; mondo.self = mondo; mondo.globalThis = mondo;
 vm.createContext(mondo);
 const carica = f => vm.runInContext(readFileSync(f, 'utf8'), mondo, { filename: f });
-['src/librerie/three.js', 'src/borgo/base.js', 'src/borgo/piazza-modelli.js', 'src/borgo/piazza.js', 'src/borgo/mura-cosmo.js'].forEach(carica);
+['src/librerie/three.js', 'src/borgo/base.js', 'src/borgo/acqua.js', 'src/borgo/piazza-modelli.js', 'src/borgo/piazza.js', 'src/borgo/mura-cosmo.js'].forEach(carica);
 const B = mondo.B3, T = mondo.THREE;
 
 /* ---------- attrezzi ---------- */

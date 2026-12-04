@@ -32,6 +32,7 @@ export const BLOCCHI = [
   ['GLTFLoader di three.js r150', 'src/librerie/gltf-loader.js'],
   ['BORGO LUME 3D - CONFIGURAZIONE', 'src/borgo/configurazione.js'],
   ['BORGO LUME 3D - BASE:', 'src/borgo/base.js'],
+  ['BORGO LUME 3D - ACQUA VERA', 'src/borgo/acqua.js'],
   ['BORGO LUME 3D - AVATAR CHIBI', 'src/borgo/avatar.js'],
   ['BORGO LUME 3D - FOTO:', 'src/borgo/foto-avatar.js'],
   ['THE BORG - OTTIMIZZA:', 'src/borgo/ottimizza.js'],

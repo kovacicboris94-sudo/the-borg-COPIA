@@ -12,6 +12,7 @@ Dimensioni tra parentesi: file grandi da leggere a pezzi (Grep + offset).
 |---|---|
 | `configurazione.js` | dati, testi, utenti demo (id u1..u18) |
 | `base.js` | materiali, texture disegnate da codice |
+| `acqua.js` | acqua vera del laghetto e della fontana (`B.Acqua`): onde, specchio vero sul laghetto (solo da vicino, mai in grafica leggera), foto a 360° per la fontana, veli che cadono |
 | `avatar.js` (54K) · `foto-avatar.js` | avatar chibi 3D e le sue anteprime |
 | `ottimizza.js` | unisce i pezzi fermi in poche mesh (prestazioni) |
 | `modelli-glb.js` | carica i .glb di `modelli/` |
