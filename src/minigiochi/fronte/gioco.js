@@ -153,7 +153,7 @@
       // solo per l'occhio: il colpo che non trova niente si ferma a terra (polvere e segno), le regole non cambiano
       let tt = h.t, suolo = false; if (!h.chi && d.y < -0.001) { const tg = (o.y - 0.02) / -d.y; if (tg < tt) { tt = tg; suolo = true; } }
       const ex = o.x + d.x * tt, ey = o.y + d.y * tt, ez = o.z + d.z * tt;
-      if (k < 3 && (!s.io || Math.random() < 0.7)) fx.scia(bx, by, bz, ex, ey, ez, def.suono !== 'leggero');
+      if (k < 3 && (!s.io || Math.random() < 0.7)) fx.scia(bx, by, bz, ex, ey, ez, !/^(leggero|pistola)$/.test(def.suono));
       if (h.chi) { const c = colpiti.get(h.chi) || { d: 0, testa: false }; c.d += RG.danno(w.id, h.t, h.testa, w.rar); c.testa = c.testa || h.testa; colpiti.set(h.chi, c); if (k < 2) fx.impatto(ex, ey, ez, -d.x, -d.y, -d.z, 'soldato'); }
       else if ((h.muro || suolo) && k < 5) { const q = FX.superficie(lista, mp, ex, ey, ez, d.x, d.y, d.z); fx.impatto(ex, ey, ez, q.nx, q.ny, q.nz, q.sup); }
     }
@@ -161,7 +161,7 @@
     if (!s.io) fx.lampo(bx, by, bz, dv.x, dv.y, dv.z);
     // il bossolo salta fuori a destra dell'arma (solo se sono vicino)
     if (s.io || (io && Math.hypot(s.x - io.x, s.z - io.z) < 28)) { const rx = -Math.cos(s.yaw), rz = Math.sin(s.yaw); fx.bossolo(bx - dv.x * 0.25 + rx * 0.04, by + 0.02, bz - dv.z * 0.25 + rz * 0.04, rx * rnd(1.6, 2.6) - dv.x * 0.5, rnd(1.4, 2.4), rz * rnd(1.6, 2.6) - dv.z * 0.5); }
-    s.tRadar = def.suono === 'leggero' && def.cap > 20 ? 1.2 : 2;   // chi spara compare sul radar degli avversari
+    s.tRadar = /^(leggero|pistola)$/.test(def.suono) && def.cap > 20 ? 1.2 : 2;   // chi spara compare sul radar degli avversari
     // il suono: forte per me, piu' piano e smorzato da lontano
     if (s.io) SN.sparo(def.suono, 0.9);
     else if (io) { const dx = s.x - io.x, dz = s.z - io.z, dist = Math.hypot(dx, dz), rel = angDiff(io.yaw, Math.atan2(dx, dz)); SN.sparo(def.suono, clamp(1.1 - dist / 70, 0, 0.8), -Math.sin(rel) * 0.8, dist > 25); }

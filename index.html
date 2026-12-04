@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="utf-8">
-  <meta name="versione" content="cc0f7c71cdc9">
+  <meta name="versione" content="6c7640108d2a">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
@@ -16362,7 +16362,7 @@ body.nc-attivo #nc-hud{display:block}
      ruolo: 'primaria' o 'secondaria'. scheda: i dati veri dell'arma (mostrati nel menu). */
   const ARMI = {
     // --- primarie ---
-    akm: { nome: 'AKM', tipo: 'Fucile d\'assalto', ruolo: 'primaria', danno: 33, min: 26, vicino: 30, lontano: 75, cd: 0.1, cap: 30, ris: 150, tRic: 2.3, disp: 0.036, dispMira: 0.008, rinc: 0.024, zoom: 1.5, vel: 0.96, suono: 'pesante',
+    akm: { nome: 'AKM', tipo: 'Fucile d\'assalto', ruolo: 'primaria', danno: 33, min: 26, vicino: 30, lontano: 75, cd: 0.1, cap: 30, ris: 150, tRic: 2.3, disp: 0.036, dispMira: 0.008, rinc: 0.024, zoom: 1.5, vel: 0.96, suono: 'fucile',
       scheda: { paese: 'Unione Sovietica', anno: 1959, calibro: '7,62×39 mm', colpi: 30, cadenza: '600 colpi/min', peso: '3,1 kg', lunghezza: '88 cm', nota: 'Forte a ogni distanza, ma il rinculo e\' duro' } },
     m4a1: { nome: 'M4A1', tipo: 'Fucile d\'assalto', ruolo: 'primaria', danno: 26, min: 19, vicino: 26, lontano: 60, cd: 0.075, cap: 30, ris: 150, tRic: 1.9, disp: 0.03, dispMira: 0.005, rinc: 0.013, zoom: 1.5, vel: 1, suono: 'medio',
       scheda: { paese: 'Stati Uniti', anno: 1994, calibro: '5,56×45 mm', colpi: 30, cadenza: '800 colpi/min', peso: '3,0 kg', lunghezza: '84 cm', nota: 'Preciso e facile da tenere: l\'arma per tutti' } },
@@ -16374,20 +16374,20 @@ body.nc-attivo #nc-hud{display:block}
       scheda: { paese: 'Germania Ovest', anno: 1966, calibro: '9×19 mm', colpi: 30, cadenza: '800 colpi/min', peso: '2,9 kg', lunghezza: '70 cm', nota: 'Svelta e stabile: la migliore tra le case' } },
     uzi: { nome: 'Uzi', tipo: 'Mitraglietta', ruolo: 'primaria', danno: 34, min: 10, vicino: 7, lontano: 20, cd: 0.1, cap: 32, ris: 160, tRic: 1.6, disp: 0.042, dispMira: 0.018, rinc: 0.009, zoom: 1.25, vel: 1.12, suono: 'leggero',
       scheda: { paese: 'Israele', anno: 1954, calibro: '9×19 mm', colpi: 32, cadenza: '600 colpi/min', peso: '3,5 kg', lunghezza: '65 cm', nota: 'Tre colpi da vicinissimo, quasi niente da lontano' } },
-    m1014: { nome: 'M1014', tipo: 'Fucile a pompa', ruolo: 'primaria', danno: 15, min: 0, vicino: 6, lontano: 16, pallini: 8, cono: 0.08, cd: 0.3, cap: 7, ris: 42, tRic: 3.0, disp: 0.03, dispMira: 0.02, rinc: 0.06, zoom: 1.2, vel: 1, suono: 'pompa',
+    m1014: { nome: 'M1014', tipo: 'Fucile a pompa', ruolo: 'primaria', danno: 15, min: 0, vicino: 6, lontano: 16, pallini: 8, cono: 0.08, cd: 0.3, cap: 7, ris: 42, tRic: 3.0, disp: 0.03, dispMira: 0.02, rinc: 0.06, zoom: 1.2, vel: 1, suono: 'calibro12',
       scheda: { paese: 'Italia (per gli Stati Uniti)', anno: 1999, calibro: 'calibro 12', colpi: 7, cadenza: 'semiautomatico', peso: '3,8 kg', lunghezza: '101 cm', nota: 'Un colpo elimina da vicino, oltre i 15 metri non serve' } },
     svd: { nome: 'SVD Dragunov', tipo: 'Fucile di precisione', ruolo: 'primaria', danno: 80, min: 70, vicino: 60, lontano: 200, cd: 0.4, cap: 10, ris: 40, tRic: 2.6, disp: 0.1, dispMira: 0, rinc: 0.05, zoom: 3.5, vel: 0.92, suono: 'cecchino',
       scheda: { paese: 'Unione Sovietica', anno: 1963, calibro: '7,62×54R mm', colpi: 10, cadenza: 'semiautomatico', peso: '4,3 kg', lunghezza: '122 cm', nota: 'Elimina con un colpo alla testa e spara di seguito' } },
-    m24: { nome: 'M24', tipo: 'Fucile di precisione', ruolo: 'primaria', danno: 110, min: 100, vicino: 90, lontano: 250, cd: 1.3, cap: 5, ris: 25, tRic: 3.0, disp: 0.13, dispMira: 0, rinc: 0.1, zoom: 5, vel: 0.88, suono: 'cecchino',
+    m24: { nome: 'M24', tipo: 'Fucile di precisione', ruolo: 'primaria', danno: 110, min: 100, vicino: 90, lontano: 250, cd: 1.3, cap: 5, ris: 25, tRic: 3.0, disp: 0.13, dispMira: 0, rinc: 0.1, zoom: 5, vel: 0.88, suono: 'otturatore',
       scheda: { paese: 'Stati Uniti', anno: 1988, calibro: '7,62×51 mm', colpi: 5, cadenza: 'otturatore a mano', peso: '5,4 kg', lunghezza: '109 cm', nota: 'Un colpo, un avversario, a qualsiasi distanza' } },
-    m249: { nome: 'M249', tipo: 'Mitragliatrice leggera', ruolo: 'primaria', danno: 28, min: 22, vicino: 32, lontano: 75, cd: 0.08, cap: 100, ris: 200, tRic: 5.5, disp: 0.05, dispMira: 0.013, rinc: 0.015, zoom: 1.4, vel: 0.84, suono: 'pesante',
+    m249: { nome: 'M249', tipo: 'Mitragliatrice leggera', ruolo: 'primaria', danno: 28, min: 22, vicino: 32, lontano: 75, cd: 0.08, cap: 100, ris: 200, tRic: 5.5, disp: 0.05, dispMira: 0.013, rinc: 0.015, zoom: 1.4, vel: 0.84, suono: 'mitraglia',
       scheda: { paese: 'Belgio (per gli Stati Uniti)', anno: 1984, calibro: '5,56×45 mm', colpi: 100, cadenza: '750 colpi/min', peso: '7,5 kg', lunghezza: '104 cm', nota: 'Cento colpi senza fermarsi, ma pesa e ricarica piano' } },
     // --- secondarie ---
-    m9: { nome: 'M9', tipo: 'Pistola', ruolo: 'secondaria', danno: 28, min: 18, vicino: 14, lontano: 35, cd: 0.13, cap: 15, ris: 75, tRic: 1.4, disp: 0.03, dispMira: 0.01, rinc: 0.025, zoom: 1.25, vel: 1.05, suono: 'leggero',
+    m9: { nome: 'M9', tipo: 'Pistola', ruolo: 'secondaria', danno: 28, min: 18, vicino: 14, lontano: 35, cd: 0.13, cap: 15, ris: 75, tRic: 1.4, disp: 0.03, dispMira: 0.01, rinc: 0.025, zoom: 1.25, vel: 1.05, suono: 'pistola',
       scheda: { paese: 'Italia (per gli Stati Uniti)', anno: 1985, calibro: '9×19 mm', colpi: 15, cadenza: 'semiautomatica', peso: '0,95 kg', lunghezza: '22 cm', nota: 'Tanti colpi nel caricatore: la pistola piu\' completa' } },
-    m1911: { nome: 'M1911', tipo: 'Pistola', ruolo: 'secondaria', danno: 40, min: 22, vicino: 12, lontano: 30, cd: 0.2, cap: 7, ris: 42, tRic: 1.5, disp: 0.03, dispMira: 0.01, rinc: 0.04, zoom: 1.25, vel: 1.04, suono: 'medio',
+    m1911: { nome: 'M1911', tipo: 'Pistola', ruolo: 'secondaria', danno: 40, min: 22, vicino: 12, lontano: 30, cd: 0.2, cap: 7, ris: 42, tRic: 1.5, disp: 0.03, dispMira: 0.01, rinc: 0.04, zoom: 1.25, vel: 1.04, suono: 'pistolaGrossa',
       scheda: { paese: 'Stati Uniti', anno: 1911, calibro: '.45 ACP', colpi: 7, cadenza: 'semiautomatica', peso: '1,1 kg', lunghezza: '22 cm', nota: 'Pochi colpi ma pesanti: tre bastano da vicino' } },
-    makarov: { nome: 'Makarov PM', tipo: 'Pistola', ruolo: 'secondaria', danno: 30, min: 15, vicino: 10, lontano: 28, cd: 0.14, cap: 8, ris: 48, tRic: 1.1, disp: 0.03, dispMira: 0.011, rinc: 0.022, zoom: 1.2, vel: 1.1, suono: 'leggero',
+    makarov: { nome: 'Makarov PM', tipo: 'Pistola', ruolo: 'secondaria', danno: 30, min: 15, vicino: 10, lontano: 28, cd: 0.14, cap: 8, ris: 48, tRic: 1.1, disp: 0.03, dispMira: 0.011, rinc: 0.022, zoom: 1.2, vel: 1.1, suono: 'pistola',
       scheda: { paese: 'Unione Sovietica', anno: 1951, calibro: '9×18 mm', colpi: 8, cadenza: 'semiautomatica', peso: '0,73 kg', lunghezza: '16 cm', nota: 'Piccola e leggera: si ricarica in un attimo' } },
     skorpion: { nome: 'Skorpion vz. 61', tipo: 'Pistola mitragliatrice', ruolo: 'secondaria', danno: 18, min: 9, vicino: 8, lontano: 22, cd: 0.07, cap: 20, ris: 100, tRic: 1.6, disp: 0.045, dispMira: 0.02, rinc: 0.012, zoom: 1.2, vel: 1.06, suono: 'leggero',
       scheda: { paese: 'Cecoslovacchia', anno: 1961, calibro: '7,65 mm (.32 ACP)', colpi: 20, cadenza: '850 colpi/min', peso: '1,3 kg', lunghezza: '27 cm', nota: 'Spara a raffica continua: una piccola mitraglietta' } },
@@ -17931,7 +17931,8 @@ body.nc-attivo #nc-hud{display:block}
    - suoni: spari, colpo a segno, testa, eliminazione, ricarica, esplosioni,
      tutto sintetizzato (nessun file). Rispetta il tasto degli effetti del borgo.
    Il davanti dell'arma e' verso -z; la bocca della canna e' in 'bocca' (z negativa).
-   Forme e nomi sono nostri: niente copie di armi di altri giochi.
+   Sono armi vere (dieci primarie e cinque secondarie), disegnate da codice con le proporzioni e i pezzi
+   che le fanno riconoscere. Niente marchi, niente scritte, niente decorazioni di fantasia.
    ===================================================================== */
 (function () {
   'use strict';
@@ -17940,21 +17941,25 @@ body.nc-attivo #nc-hud{display:block}
   /* ---------- di cosa sono fatte: [colore, trama (0 metallo, 1 polimero, 2 legno, 3 stoffa), quanto luccica] ---------- */
   const TIPI = {
     acc: [0x2c2e33, 0, 0.8], accC: [0x50545c, 0, 0.6], nero: [0x17181b, 1, 0.28], gomma: [0x0f1012, 1, 0.1], buio: [0x050506, 1, 0],
-    oliva: [0x4b5137, 1, 0.26], sabbia: [0xa38c61, 1, 0.26], sabbiaS: [0x7d6a47, 1, 0.22], grigio: [0x737a83, 1, 0.42], giallo: [0xd6a628, 1, 0.34], verde: [0x435033, 1, 0.26],
-    legno: [0x7a4a24, 2, 0.42], legnoS: [0x553218, 2, 0.32], oro: [0xc9973a, 0, 0.95], azz: [0x4fb6e2, 1, 0.5], lente: [0x1a2c46, 0, 1.6],
+    oliva: [0x4b5137, 1, 0.26], verde: [0x435033, 1, 0.26], bachelite: [0x5e2c1c, 1, 0.55],
+    legno: [0x66391c, 2, 0.42], legnoS: [0x4a2c16, 2, 0.32], legnoL: [0x7a401b, 2, 0.5], ottone: [0xb9913f, 0, 0.9], lente: [0x1a2c46, 0, 1.6],
     // le braccia del pupazzo: colori veri messi da inMano (pelle e vestiti di chi gioca)
     p_mano: [0xf0c8a0, 9, 0], p_avamb: [0xf0c8a0, 9, 0], p_polso: [0x7fb7e8, 9, 0], p_manica: [0x7fb7e8, 9, 0]
   };
   const marche = {};
   const mk = n => marche[n] || (marche[n] = { color: new T.Color(TIPI[n][0]), userData: { trama: TIPI[n][1], lucido: TIPI[n][2], tipo: n, pupazzo: TIPI[n][1] === 9 } });
   function pz(g, geo, n, x, y, z) { const m = new T.Mesh(geo, typeof n === 'string' ? mk(n) : n); m.position.set(x || 0, y || 0, z || 0); g.add(m); return m; }
+  let basso = false;   // si sta costruendo la versione semplice: tubi con meno lati, profili senza smusso
   const blocco = (g, w, h, d, n, x, y, z) => pz(g, new T.BoxGeometry(w, h, d), n, x, y, z);
-  const tubo = (g, r, len, n, x, y, z, seg, r2) => { const m = pz(g, new T.CylinderGeometry(r2 === undefined ? r : r2, r, len, seg || 12), n, x, y, z); m.rotation.x = PI / 2; return m; };
-  const perno = (g, r, len, n, x, y, z) => { const m = pz(g, new T.CylinderGeometry(r, r, len, 8), n, x, y, z); m.rotation.z = PI / 2; return m; };
-  const uovo = (g, rx, ry, rz, n, x, y, z) => { const m = pz(g, new T.SphereGeometry(1, 10, 7), n, x, y, z); m.scale.set(rx, ry, rz); return m; };
-  function profilo(g, punti, spessore, n, x, smusso) {   // profilo laterale [[z, y], ...] estruso sull'asse x, con gli spigoli smussati
+  const tubo = (g, r, len, n, x, y, z, seg, r2) => { const m = pz(g, new T.CylinderGeometry(r2 === undefined ? r : r2, r, len, basso ? Math.min(seg || 12, 6) : seg || 12), n, x, y, z); m.rotation.x = PI / 2; return m; };
+  const anello = (g, r, len, n, x, y, z, seg) => { const m = pz(g, new T.CylinderGeometry(r, r, len, seg || 10, 1, true), n, x, y, z); m.rotation.x = PI / 2; return m; };   // costola: un tubo senza tappi
+  const piolo = (g, r, h, n, x, y, z, seg) => pz(g, new T.CylinderGeometry(r, r, h, seg || 8), n, x, y, z);   // cilindro in piedi
+  const perno = (g, r, len, n, x, y, z) => { const m = pz(g, new T.CylinderGeometry(r, r, len, basso ? 5 : 8), n, x, y, z); m.rotation.z = PI / 2; return m; };
+  const uovo = (g, rx, ry, rz, n, x, y, z) => { const m = pz(g, basso ? new T.SphereGeometry(1, 6, 4) : new T.SphereGeometry(1, 10, 7), n, x, y, z); m.scale.set(rx, ry, rz); return m; };
+  function profilo(g, punti, spessore, n, x, smusso, buco) {   // profilo laterale [[z, y], ...] estruso sull'asse x, con gli spigoli smussati; 'buco' = un foro passante
     const sh = new T.Shape(); punti.forEach((p, i) => (i ? sh.lineTo(p[0], p[1]) : sh.moveTo(p[0], p[1]))); sh.closePath();
-    const b = smusso === undefined ? 0.006 : smusso;
+    if (buco) { const h = new T.Path(); buco.forEach((p, i) => (i ? h.lineTo(p[0], p[1]) : h.moveTo(p[0], p[1]))); h.closePath(); sh.holes.push(h); }
+    const b = basso ? 0 : smusso === undefined ? 0.006 : smusso;
     const geo = new T.ExtrudeGeometry(sh, { depth: spessore - 2 * b, bevelEnabled: b > 0, bevelThickness: b, bevelSize: b, bevelOffset: -b, bevelSegments: 2, curveSegments: 4 });
     geo.translate(0, 0, -(spessore - 2 * b) / 2); geo.rotateY(-PI / 2); geo.computeVertexNormals();
     const m = pz(g, geo, n, x || 0, 0, 0); return m;
@@ -17962,11 +17967,14 @@ body.nc-attivo #nc-hud{display:block}
   // tubo a sezione qualsiasi (ottagono, astina...) lungo z
   function sezione(g, w, h, sm, z0, z1, n, y) { const s = [[-w / 2 + sm, -h / 2], [w / 2 - sm, -h / 2], [w / 2, -h / 2 + sm], [w / 2, h / 2 - sm], [w / 2 - sm, h / 2], [-w / 2 + sm, h / 2], [-w / 2, h / 2 - sm], [-w / 2, -h / 2 + sm]], sh = new T.Shape(); s.forEach((p, i) => (i ? sh.lineTo(p[0], p[1]) : sh.moveTo(p[0], p[1]))); sh.closePath(); const geo = new T.ExtrudeGeometry(sh, { depth: z1 - z0, bevelEnabled: false }); geo.translate(0, y || 0, z0); return pz(g, geo, n); }
   function slitta(g, z0, z1, y, lo) { blocco(g, 0.034, 0.012, z1 - z0, 'acc', 0, y, (z0 + z1) / 2); if (!lo) for (let z = z0 + 0.012; z < z1; z += 0.024) blocco(g, 0.042, 0.009, 0.013, 'nero', 0, y + 0.009, z); }
-  function grilletto(g, z, y) { const t = pz(g, new T.TorusGeometry(0.032, 0.0055, 5, 12, PI), 'acc', 0, y, z); t.rotation.set(0, PI / 2, PI); blocco(g, 0.01, 0.034, 0.009, 'accC', 0, y + 0.004, z - 0.004).rotation.x = 0.35; }
+  function grilletto(g, z, y, r, k) {   // ponticello (mezzo anello allungato) e grilletto: y = il filo sotto il castello
+    r = r || 0.024; const t = pz(g, new T.TorusGeometry(r, 0.0042, 4, basso ? 6 : 10, PI), 'acc', 0, y, z); t.rotation.set(0, PI / 2, PI); t.scale.x = k || 1.35;
+    blocco(g, 0.008, r * 0.95, 0.007, 'accC', 0, y - r * 0.38, z + r * 0.15).rotation.x = 0.3;
+  }
   function volata(g, r, z, y, lo) { tubo(g, r, 0.07, 'acc', 0, y, z, 10); tubo(g, r * 0.62, 0.012, 'buio', 0, y, z - 0.031, 8); if (!lo) for (let i = 0; i < 3; i++) [-1, 1].forEach(s => blocco(g, 0.004, r * 0.9, 0.009, 'buio', s * r * 0.97, y, z + 0.022 - i * 0.02)); }
   function viti(g, lista, x) { lista.forEach(p => [-1, 1].forEach(s => perno(g, p[2] || 0.006, 0.004, 'accC', s * x, p[1], p[0]))); }
   let texVetro = null;
-  function vetro() {   // il vetro del mirino: appena azzurro, con il punto e il cerchietto della cometa al centro
+  function vetro() {   // il vetro del mirino: appena azzurro, con il punto rosso al centro
     if (!texVetro) { const [cv, x] = B.tela(64, 64); x.fillStyle = 'rgba(150,215,255,.16)'; x.fillRect(0, 0, 64, 64); x.strokeStyle = 'rgba(190,235,255,.5)'; x.lineWidth = 2; x.strokeRect(1, 1, 62, 62); x.strokeStyle = 'rgba(110,225,255,.95)'; x.lineWidth = 1.6; x.beginPath(); x.arc(32, 32, 9, 0, 7); x.stroke(); x.fillStyle = '#9ff0ff'; x.beginPath(); x.arc(32, 32, 2.2, 0, 7); x.fill(); texVetro = B.tex(cv); texVetro.name = 'fronte:vetro'; }
     return new T.MeshBasicMaterial({ map: texVetro, transparent: true, depthWrite: false, side: T.DoubleSide, fog: false, name: 'fronte:vetro' });
   }
@@ -17983,7 +17991,7 @@ body.nc-attivo #nc-hud{display:block}
     tubo(o, r, len, 'acc', 0, 0, 0, 12); tubo(o, r * 1.45, len * 0.24, 'acc', 0, 0, -len * 0.5, 12, r * 1.05); tubo(o, r * 1.3, len * 0.2, 'acc', 0, 0, len * 0.5, 12); tubo(o, r * 1.38, 0.012, 'gomma', 0, 0, len * 0.6, 12);
     [-len * 0.2, len * 0.2].forEach(zz => { blocco(o, r * 1.5, r * 1.6, 0.022, 'nero', 0, -r * 1.3, zz); if (!lo) perno(o, 0.006, r * 3.3, 'accC', 0, -r * 1.3, zz); });
     if (!lo) { tubo(o, r * 0.55, r * 1.3, 'nero', 0, r * 1.3, 0, 8).rotation.x = 0; perno(o, r * 0.55, r * 1.3, 'nero', r * 1.3, 0, 0); }
-    pz(o, new T.CircleGeometry(r * 1.3, 14), 'lente', 0, 0, -len * 0.622).rotation.y = PI;
+    pz(o, new T.CircleGeometry(r * 1.3, 12), 'lente', 0, 0, -len * 0.622).rotation.y = PI; pz(o, new T.CircleGeometry(r * 1.15, 12), 'lente', 0, 0, len * 0.607);   // le due lenti: davanti e dalla parte dell'occhio
     return o;
   }
   /* ---------- le braccia: quelle dei pupazzi del borgo viste dai miei occhi. Corte e paffute, manina tonda a muffola
@@ -18002,145 +18010,435 @@ body.nc-attivo #nc-hud{display:block}
   const fuori = r => (r <= 0 ? 0 : r < 0.32 ? r / 0.32 : r < 0.62 ? 1 : Math.max(0, (1 - r) / 0.38));   // caricatore: esce, resta fuori, rientra
   const mobile = (g, nome, x, y, z) => { const m = new T.Group(); m.userData.pezzo = nome; m.position.set(x || 0, y || 0, z || 0); g.add(m); return m; };
 
-  /* ---------- i modelli. 'lo' = versione semplice per chi la tiene in mano da lontano (niente braccia, niente minuterie) ---------- */
-  const MODELLI = {
-    // Falco: fucile d'assalto. Fusto scuro, astina e calcio verde oliva, filetto d'oro della Milizia.
-    falco(lo) {
+  /* ---------- pezzi che tornano in piu' armi ---------- */
+  const tira = r => (r > 0.74 && r < 0.96 ? Math.sin((r - 0.74) / 0.22 * PI) : 0);   // la leva d'armamento tirata a fine ricarica
+  // castello, impugnatura, caricatore dritto da 30 e otturatore: uguali per M4A1 e M16A4
+  function corpoAR(g, lo) {
+    profilo(g, [[-0.135, 0.055], [0.15, 0.055], [0.16, 0.04], [0.16, -0.025], [0.11, -0.04], [-0.005, -0.04], [-0.01, -0.085], [-0.1, -0.075], [-0.105, -0.02], [-0.135, -0.015]], 0.05, 'acc');
+    profilo(g, [[0.07, -0.035], [0.125, -0.035], [0.18, -0.19], [0.165, -0.2], [0.118, -0.2], [0.068, -0.08]], 0.044, 'nero', 0, 0.012);
+    grilletto(g, 0.03, -0.045);
+    const car = mobile(g, 'car'); profilo(car, [[-0.095, -0.06], [-0.015, -0.06], [-0.012, -0.14], [-0.032, -0.255], [-0.112, -0.24], [-0.1, -0.14]], 0.032, 'accC', 0, 0.005);
+    const ot = mobile(g, 'ot'); blocco(ot, 0.006, 0.02, 0.07, 'accC', 0.0235, 0.024, -0.03);   // l'otturatore dietro la finestra di espulsione
+    if (lo) return;
+    [-0.11, -0.17, -0.215].forEach((y, i) => { blocco(car, 0.035, 0.005, 0.082, 'acc', 0, y, -0.056 - i * 0.008).rotation.x = i * 0.08; });
+    blocco(car, 0.036, 0.012, 0.088, 'acc', 0, -0.25, -0.072).rotation.x = 0.17;
+    blocco(g, 0.004, 0.026, 0.085, 'buio', 0.0245, 0.024, -0.025); blocco(g, 0.012, 0.022, 0.022, 'acc', 0.027, 0.03, 0.035);   // finestra e deviatore dei bossoli
+    const fa = perno(g, 0.008, 0.026, 'acc', 0.033, 0.034, 0.085); fa.rotation.y = -0.5;   // spingi-otturatore
+    blocco(g, 0.005, 0.034, 0.014, 'acc', -0.0265, 0.004, -0.03); perno(g, 0.008, 0.006, 'accC', -0.027, -0.012, 0.09); blocco(g, 0.004, 0.006, 0.03, 'accC', -0.029, -0.012, 0.075);
+    blocco(g, 0.042, 0.01, 0.022, 'acc', 0, 0.05, 0.16); viti(g, [[-0.09, -0.008], [0.125, -0.018], [0.03, -0.015, 0.005]], 0.0255);
+    blocco(g, 0.02, 0.012, 0.012, 'nero', 0, -0.09, 0.115);   // il dente dell'impugnatura
+  }
+  // torretta triangolare del mirino sulla canna
+  function torrettaAR(g, z, lo) {
+    profilo(g, [[z - 0.032, -0.006], [z + 0.03, -0.006], [z + 0.03, 0.03], [z + 0.01, 0.09], [z - 0.008, 0.09], [z - 0.032, 0.03]], 0.02, 'acc', 0, 0.004);
+    if (lo) return;
+    [-1, 1].forEach(s => { blocco(g, 0.004, 0.02, 0.016, 'acc', s * 0.0085, 0.098, z); blocco(g, 0.003, 0.03, 0.022, 'buio', s * 0.0095, 0.05, z + 0.002); });
+    blocco(g, 0.004, 0.016, 0.004, 'accC', 0, 0.096, z); blocco(g, 0.008, 0.014, 0.03, 'acc', 0, -0.012, z);
+  }
+  // astina tonda a costole, con l'anello davanti al castello
+  function astinaAR(g, z0, z1, n, lo) {
+    const m = tubo(g, 0.031, z1 - z0, 'nero', 0, 0.008, (z0 + z1) / 2, 10, 0.035); m.scale.x = 0.9;
+    tubo(g, 0.037, 0.03, 'acc', 0, 0.01, z1 + 0.012, 10, 0.031); tubo(g, 0.03, 0.012, 'acc', 0, 0.008, z0 - 0.004, 8);
+    if (lo) return;
+    for (let i = 0; i < n; i++) { const k = (i + 0.5) / n, a = anello(g, 0.0335 + k * 0.004, 0.012, 'gomma', 0, 0.008, z0 + (z1 - z0) * k, 10); a.scale.x = 0.9; }
+  }
+  // cannocchiale corto sovietico: attacco sul fianco sinistro del castello, paraocchio di gomma, due torrette
+  function pso(g, y, z, lo) {
+    const o = new T.Group(); o.position.set(-0.01, y, z); o.scale.setScalar(1.18); g.add(o);
+    tubo(o, 0.02, 0.2, 'acc', 0, 0, 0, 10); tubo(o, 0.028, 0.12, 'acc', 0, 0, -0.15, 10, 0.024);
+    tubo(o, 0.024, 0.07, 'acc', 0, 0, 0.13, 10); tubo(o, 0.022, 0.07, 'gomma', 0, 0, 0.195, 10, 0.029);
+    blocco(o, 0.012, 0.085, 0.13, 'acc', -0.019, -0.055, 0.0); blocco(o, 0.03, 0.014, 0.05, 'acc', -0.008, -0.022, 0.0);
+    if (!lo) { piolo(o, 0.012, 0.024, 'acc', 0, 0.028, -0.03); perno(o, 0.012, 0.024, 'acc', 0.028, 0, -0.03); blocco(o, 0.014, 0.022, 0.03, 'nero', 0.004, -0.028, 0.07); blocco(o, 0.003, 0.03, 0.05, 'buio', -0.0255, -0.06, 0.0); perno(o, 0.007, 0.008, 'accC', -0.028, -0.085, 0.04); }
+    pz(o, new T.CircleGeometry(0.026, 12), 'lente', 0, 0, -0.2105).rotation.y = PI; pz(o, new T.CircleGeometry(0.021, 12), 'lente', 0, 0, 0.2);
+    return o;
+  }
+  // le due mani sulla pistola: la destra impugna, la sinistra la sorregge da sotto
+  function dueMani(g, y, z, w) {
+    manoDestra(g, y, z, w);
+    const sx = mobile(g, 'sx'); manina(sx, -0.04, y - 0.005, z - 0.035, -0.01, 0.07, -0.02); braccioPupazzo(sx, -0.045, y - 0.02, z - 0.005, -0.3, y - 0.36, z + 0.585);
+  }
+  // tacche di presa sul carrello
+  const tacche = (c, n, x, y, z, h) => { for (let i = 0; i < n; i++) [-1, 1].forEach(s => blocco(c, 0.003, h, 0.0035, 'buio', s * x, y, z + i * 0.008)); };
+
+  /* ---------- i modelli: armi vere, senza marchi ne' scritte. 'lo' = versione semplice per chi la tiene in mano da lontano
+     (niente braccia, niente minuterie). Misure: 1,4 unita' per metro vero; la canna e' sempre a y = 0,012 ---------- */
+  const DISEGNI = {
+    /* AKM: castello di lamiera con coperchio, legno lamellare, caricatore curvo d'acciaio, tubo del gas sopra la canna */
+    akm(lo) {
       const g = new T.Group();
-      profilo(g, [[-0.2, 0.07], [0.27, 0.07], [0.3, 0.05], [0.3, -0.035], [0.12, -0.055], [0.03, -0.075], [-0.09, -0.075], [-0.2, -0.045]], 0.07, 'acc');
-      profilo(g, [[0.29, 0.05], [0.47, 0.035], [0.535, 0.035], [0.54, -0.1], [0.5, -0.115], [0.43, -0.05], [0.3, -0.03]], 0.054, 'oliva', 0, 0.01);   // calcio
-      blocco(g, 0.058, 0.14, 0.014, 'gomma', 0, -0.035, 0.545); blocco(g, 0.03, 0.03, 0.2, 'acc', 0, 0.032, 0.38);
-      profilo(g, [[0.06, -0.06], [0.12, -0.06], [0.17, -0.21], [0.15, -0.228], [0.095, -0.228], [0.05, -0.085]], 0.06, 'nero', 0, 0.012);     // impugnatura
-      grilletto(g, 0.035, -0.083);
-      const car = mobile(g, 'car'); profilo(car, [[-0.065, -0.07], [0.0, -0.07], [0.035, -0.2], [0.01, -0.27], [-0.07, -0.258], [-0.085, -0.12]], 0.044, 'accC', 0, 0.006);
-      if (!lo) { for (let i = 0; i < 3; i++) blocco(car, 0.048, 0.006, 0.07, 'acc', 0, -0.13 - i * 0.04, -0.035 - i * 0.008).rotation.x = 0.22; blocco(car, 0.05, 0.016, 0.085, 'nero', 0, -0.266, -0.03).rotation.x = 0.12; }
-      sezione(g, 0.066, 0.094, 0.016, -0.49, -0.19, 'oliva', 0.005);   // astina
-      if (!lo) { for (let i = 0; i < 5; i++) [-1, 1].forEach(s => { blocco(g, 0.006, 0.014, 0.036, 'buio', s * 0.031, 0.018, -0.24 - i * 0.05); blocco(g, 0.006, 0.014, 0.036, 'buio', s * 0.031, -0.016, -0.24 - i * 0.05); });
-        [-1, 1].forEach(s => { blocco(g, 0.004, 0.008, 0.3, 'oro', s * 0.0355, -0.03, 0.05); blocco(g, 0.004, 0.05, 0.11, 'buio', s * 0.0345, 0.022, 0.0); blocco(g, 0.005, 0.03, 0.07, 'accC', 0.0345 * s, 0.02, s > 0 ? 0.0 : 0.02); });
-        viti(g, [[0.2, -0.02], [0.03, -0.045], [-0.15, -0.02], [0.24, 0.03, 0.008]], 0.036); blocco(g, 0.012, 0.014, 0.03, 'accC', -0.04, -0.01, 0.1); blocco(g, 0.014, 0.022, 0.05, 'acc', 0.04, 0.04, 0.2); }
-      tubo(g, 0.014, 0.2, 'accC', 0, 0.012, -0.58); blocco(g, 0.03, 0.045, 0.035, 'acc', 0, 0.03, -0.52); volata(g, 0.021, -0.675, 0.012, lo);
-      slitta(g, -0.46, 0.25, 0.076, lo); olografico(g, 0.09, -0.02, lo);
-      if (!lo) { blocco(g, 0.012, 0.03, 0.014, 'acc', 0, 0.1, -0.44); blocco(g, 0.03, 0.02, 0.02, 'acc', 0, 0.09, 0.22); }
-      const leva = mobile(g, 'ot'); blocco(leva, 0.05, 0.016, 0.03, 'accC', 0, 0.056, 0.24); blocco(leva, 0.022, 0.012, 0.018, 'acc', -0.034, 0.056, 0.245);
-      if (!lo) { manoDestra(g, -0.14, 0.11, 0.03); manoSinistra(mobile(g, 'sx'), -0.042, -0.33, 0.033); }
-      const s = {};
-      return { root: g, bocca: -0.71, anim(P_, t, dt, i) { const k = scatto(s, dt, i.colpo, 0.06), r = fuori(i.ric); P_.ot.position.z = k * 0.035; P_.car.position.set(0, -r * 0.26, r * 0.05); P_.car.rotation.x = r * 0.4; P_.sx.position.set(-r * 0.03, -r * 0.2, r * 0.3); P_.sx.rotation.x = r * 0.35; } };
-    },
-    // Vespa: mitraglietta corta con calcio a filo e caricatore dritto. Nero e giallo vespa.
-    vespa(lo) {
-      const g = new T.Group();
-      profilo(g, [[-0.16, 0.065], [0.17, 0.065], [0.19, 0.04], [0.19, -0.05], [-0.02, -0.06], [-0.16, -0.05]], 0.066, 'acc');
-      profilo(g, [[0.04, -0.05], [0.1, -0.05], [0.14, -0.2], [0.12, -0.215], [0.075, -0.215], [0.03, -0.07]], 0.056, 'nero', 0, 0.012);
-      grilletto(g, 0.015, -0.07);
-      const car = mobile(g, 'car'); blocco(car, 0.038, 0.24, 0.05, 'accC', 0, -0.17, -0.06); blocco(car, 0.044, 0.022, 0.056, 'giallo', 0, -0.29, -0.06); if (!lo) [-0.12, -0.2].forEach(y => blocco(car, 0.041, 0.005, 0.052, 'acc', 0, y, -0.06));
-      blocco(g, 0.05, 0.06, 0.07, 'acc', 0, -0.075, -0.06);
-      [-1, 1].forEach(s => { tubo(g, 0.006, 0.26, 'accC', s * 0.025, 0.02, 0.32, 6); }); blocco(g, 0.06, 0.085, 0.014, 'gomma', 0, -0.01, 0.455); blocco(g, 0.056, 0.02, 0.03, 'acc', 0, 0.02, 0.2);
-      tubo(g, 0.027, 0.2, 'nero', 0, 0.005, -0.26, 10); if (!lo) for (let i = 0; i < 4; i++) [-1, 1].forEach(s => blocco(g, 0.006, 0.012, 0.028, 'buio', s * 0.025, 0.005, -0.19 - i * 0.042));
-      tubo(g, 0.013, 0.08, 'accC', 0, 0.005, -0.4); tubo(g, 0.008, 0.01, 'buio', 0, 0.005, -0.436, 8);
-      blocco(g, 0.07, 0.01, 0.25, 'giallo', 0, -0.045, 0.0);
-      if (!lo) { viti(g, [[0.14, 0.0], [-0.1, -0.02], [0.05, 0.03]], 0.034); [-1, 1].forEach(s => blocco(g, 0.004, 0.04, 0.09, 'buio', s * 0.0325, 0.02, 0.02)); blocco(g, 0.005, 0.026, 0.06, 'accC', 0.0325, 0.02, 0.03); blocco(g, 0.014, 0.012, 0.03, 'accC', -0.038, -0.02, 0.07); }
-      slitta(g, -0.14, 0.16, 0.07, lo); olografico(g, 0.084, 0.0, lo);
-      const ot = mobile(g, 'ot'); blocco(ot, 0.014, 0.02, 0.04, 'accC', -0.04, 0.03, 0.08); if (!lo) perno(ot, 0.009, 0.02, 'nero', -0.054, 0.03, 0.08);
-      if (!lo) { manoDestra(g, -0.13, 0.085, 0.028); manoSinistra(mobile(g, 'sx'), -0.035, -0.2, 0.03); }
-      const s = {};
-      return { root: g, bocca: -0.45, anim(P_, t, dt, i) { const k = scatto(s, dt, i.colpo, 0.045), r = fuori(i.ric); P_.ot.position.z = k * 0.03; P_.car.position.y = -r * 0.28; P_.car.rotation.x = r * 0.25; P_.sx.position.set(-r * 0.02, -r * 0.22, r * 0.2); P_.sx.rotation.x = r * 0.3; } };
-    },
-    // Bufera: fucile a pompa. Legno caldo, tubo serbatoio sotto la canna, pompa che scorre a ogni colpo.
-    bufera(lo) {
-      const g = new T.Group();
-      profilo(g, [[-0.1, 0.06], [0.2, 0.06], [0.22, 0.03], [0.22, -0.05], [-0.1, -0.05]], 0.068, 'acc');
-      profilo(g, [[0.2, 0.045], [0.5, 0.0], [0.53, -0.01], [0.54, -0.14], [0.5, -0.15], [0.3, -0.07], [0.2, -0.05]], 0.056, 'legno', 0, 0.014);
-      blocco(g, 0.056, 0.14, 0.016, 'gomma', 0, -0.075, 0.545); grilletto(g, 0.08, -0.06);
-      tubo(g, 0.018, 0.6, 'acc', 0, 0.03, -0.38, 12); tubo(g, 0.012, 0.012, 'buio', 0, 0.03, -0.676, 10); tubo(g, 0.016, 0.48, 'accC', 0, -0.012, -0.32, 10); tubo(g, 0.019, 0.02, 'acc', 0, -0.012, -0.56, 10);
-      blocco(g, 0.008, 0.012, 0.56, 'acc', 0, 0.052, -0.38); blocco(g, 0.014, 0.05, 0.02, 'acc', 0, 0.01, -0.5);
-      if (!lo) { [-1, 1].forEach(s => blocco(g, 0.004, 0.034, 0.1, 'buio', s * 0.0335, 0.012, 0.03)); blocco(g, 0.006, 0.026, 0.085, 'accC', 0.0335, 0.012, 0.035); viti(g, [[0.17, 0.02], [-0.06, -0.02], [0.1, -0.03]], 0.035); blocco(g, 0.03, 0.01, 0.1, 'buio', 0, -0.052, 0.0); }
-      const pompa = mobile(g, 'ot'); sezione(pompa, 0.064, 0.05, 0.014, -0.42, -0.22, 'legnoS', -0.02);
-      if (!lo) for (let i = 0; i < 7; i++) [-1, 1].forEach(s => blocco(pompa, 0.004, 0.036, 0.01, 'legno', s * 0.032, -0.02, -0.4 + i * 0.027));
-      uovo(g, 0.006, 0.006, 0.006, 'oro', 0, 0.062, -0.655);
-      if (!lo) { manoDestra(g, -0.1, 0.27, 0.026); manoSinistra(pompa, -0.046, -0.32, 0.032); }
-      const s = {};
-      return { root: g, bocca: -0.68, anim(P_, t, dt, i) { const k = scatto(s, dt, i.colpo, 0.45), r = fuori(i.ric), p = k > 0.25 ? Math.sin((1 - (k - 0.25) / 0.75) * PI) : 0; P_.ot.position.z = p * 0.09; g.rotation.z = r * 0.35; } };
-    },
-    // Aquila: fucile di precisione color sabbia, cannocchiale lungo e otturatore a leva.
-    aquila(lo) {
-      const g = new T.Group();
-      profilo(g, [[-0.2, 0.06], [0.24, 0.06], [0.26, 0.03], [0.26, -0.05], [-0.2, -0.05]], 0.064, 'acc');
-      profilo(g, [[0.24, 0.05], [0.5, 0.05], [0.56, 0.02], [0.57, -0.13], [0.52, -0.14], [0.36, -0.08], [0.26, -0.06]], 0.056, 'sabbia', 0, 0.012);
-      blocco(g, 0.05, 0.03, 0.16, 'sabbiaS', 0, 0.07, 0.43); blocco(g, 0.056, 0.15, 0.016, 'gomma', 0, -0.055, 0.575);
-      profilo(g, [[0.1, -0.05], [0.15, -0.05], [0.2, -0.19], [0.18, -0.205], [0.13, -0.205], [0.08, -0.07]], 0.054, 'sabbiaS', 0, 0.012);
-      grilletto(g, 0.06, -0.07);
-      profilo(g, [[-0.62, 0.035], [-0.2, 0.045], [-0.2, -0.05], [-0.6, -0.035]], 0.058, 'sabbia', 0, 0.012);
-      if (!lo) for (let i = 0; i < 5; i++) [-1, 1].forEach(s => blocco(g, 0.006, 0.014, 0.045, 'buio', s * 0.027, 0.0, -0.27 - i * 0.065));
-      tubo(g, 0.014, 0.42, 'accC', 0, 0.012, -0.78, 10, 0.011); volata(g, 0.022, -1.0, 0.012, lo);
-      const car = mobile(g, 'car'); blocco(car, 0.04, 0.1, 0.07, 'acc', 0, -0.08, -0.03); blocco(car, 0.044, 0.014, 0.074, 'nero', 0, -0.13, -0.03);
-      cannocchiale(g, 0.12, -0.05, 0.36, 0.026, lo);
-      [-1, 1].forEach(s => blocco(g, 0.008, 0.008, 0.2, 'acc', s * 0.02, -0.06, -0.5));   // bipiede chiuso
-      if (!lo) { viti(g, [[0.2, 0.0], [-0.1, 0.01], [0.0, -0.03]], 0.033); blocco(g, 0.005, 0.03, 0.09, 'buio', 0.0325, 0.03, 0.06); }
-      const leva = mobile(g, 'ot', 0.035, 0.04, 0.16); blocco(leva, 0.045, 0.012, 0.012, 'accC', 0.02, 0, 0); uovo(leva, 0.013, 0.013, 0.013, 'nero', 0.048, 0, 0);
-      if (!lo) { manoDestra(g, -0.12, 0.14, 0.026); manoSinistra(mobile(g, 'sx'), -0.045, -0.36, 0.03); }
-      const s = {};
-      return { root: g, bocca: -1.04, anim(P_, t, dt, i) { const k = scatto(s, dt, i.colpo, 1.1), r = fuori(i.ric), b = k > 0.2 && k < 0.85 ? Math.sin((k - 0.2) / 0.65 * PI) : 0; P_.ot.rotation.z = -b * 1.2; P_.ot.position.z = 0.16 + b * 0.06; P_.car.position.y = -r * 0.2; P_.sx.position.set(0, -r * 0.16, r * 0.3); P_.sx.rotation.x = r * 0.3; } };
-    },
-    // Tuono: mitragliatrice con cassetta di munizioni sotto, maniglia e scudo forato sulla canna.
-    tuono(lo) {
-      const g = new T.Group();
-      profilo(g, [[-0.22, 0.08], [0.25, 0.08], [0.28, 0.05], [0.28, -0.06], [-0.22, -0.06]], 0.086, 'acc');
-      profilo(g, [[0.27, 0.05], [0.5, 0.04], [0.53, -0.12], [0.48, -0.13], [0.3, -0.06]], 0.058, 'verde', 0, 0.012); blocco(g, 0.06, 0.16, 0.016, 'gomma', 0, -0.04, 0.53);
-      profilo(g, [[0.08, -0.06], [0.14, -0.06], [0.18, -0.21], [0.16, -0.226], [0.11, -0.226], [0.07, -0.08]], 0.06, 'nero', 0, 0.012);
-      grilletto(g, 0.05, -0.08);
-      const car = mobile(g, 'car'); blocco(car, 0.11, 0.12, 0.13, 'verde', 0.01, -0.12, -0.06); blocco(car, 0.112, 0.012, 0.132, 'oro', 0.01, -0.07, -0.06); if (!lo) { blocco(car, 0.114, 0.006, 0.134, 'nero', 0.01, -0.15, -0.06); perno(car, 0.01, 0.006, 'accC', 0.068, -0.11, -0.06); blocco(car, 0.03, 0.02, 0.05, 'oro', -0.02, -0.052, -0.06); }
-      tubo(g, 0.034, 0.36, 'acc', 0, 0.02, -0.4, 12); if (!lo) for (let i = 0; i < 6; i++) [-1, 1].forEach(s => { blocco(g, 0.006, 0.016, 0.026, 'buio', s * 0.033, 0.02, -0.26 - i * 0.05); blocco(g, 0.016, 0.006, 0.026, 'buio', s * 0.014, 0.052, -0.26 - i * 0.05); });
-      tubo(g, 0.017, 0.12, 'accC', 0, 0.02, -0.64, 10); volata(g, 0.026, -0.71, 0.02, lo);
-      const man = new T.Group(); man.position.set(0, 0.13, -0.02); g.add(man); blocco(man, 0.02, 0.012, 0.16, 'nero', 0, 0, 0); [-0.07, 0.07].forEach(z => blocco(man, 0.016, 0.05, 0.012, 'acc', 0, -0.025, z));
-      [-1, 1].forEach(s => blocco(g, 0.01, 0.01, 0.24, 'acc', s * 0.022, -0.04, -0.5));
-      if (!lo) { blocco(g, 0.07, 0.01, 0.2, 'nero', 0, 0.083, 0.14); viti(g, [[0.22, 0.0], [-0.16, 0.0], [0.0, 0.04], [0.1, -0.03]], 0.044); blocco(g, 0.02, 0.012, 0.014, 'acc', 0, 0.096, 0.2); blocco(g, 0.012, 0.03, 0.012, 'acc', 0, 0.07, -0.56); }
-      const ot = mobile(g, 'ot'); blocco(ot, 0.014, 0.024, 0.04, 'accC', 0.05, 0.03, 0.06); if (!lo) perno(ot, 0.008, 0.02, 'nero', 0.064, 0.03, 0.06);
-      if (!lo) { manoDestra(g, -0.14, 0.13, 0.03); manoSinistra(mobile(g, 'sx'), -0.026, -0.36, 0.035); }
-      const s = {};
-      return { root: g, bocca: -0.74, anim(P_, t, dt, i) { const k = scatto(s, dt, i.colpo, 0.06), r = fuori(i.ric); P_.ot.position.z = k * 0.03; P_.car.position.set(r * 0.08, -r * 0.22, 0); g.rotation.z = r * 0.25; P_.sx.position.set(-r * 0.02, -r * 0.2, r * 0.26); P_.sx.rotation.x = r * 0.3; } };
-    },
-    // Saetta: fucile a raffica compatto (caricatore dietro l'impugnatura), grigio e azzurro, mirino lungo.
-    saetta(lo) {
-      const g = new T.Group();
-      profilo(g, [[-0.28, 0.07], [0.32, 0.07], [0.36, 0.045], [0.38, -0.08], [0.2, -0.095], [-0.05, -0.085], [-0.28, -0.05]], 0.08, 'grigio', 0, 0.012);
-      blocco(g, 0.07, 0.15, 0.016, 'gomma', 0, -0.02, 0.385);
-      profilo(g, [[-0.08, -0.08], [-0.02, -0.08], [0.03, -0.23], [0.01, -0.245], [-0.045, -0.245], [-0.09, -0.095]], 0.06, 'nero', 0, 0.012);
-      grilletto(g, -0.09, -0.1);
-      const car = mobile(g, 'car'); profilo(car, [[0.2, -0.09], [0.29, -0.09], [0.3, -0.21], [0.21, -0.21]], 0.046, 'accC', 0, 0.006); if (!lo) blocco(car, 0.05, 0.014, 0.1, 'nero', 0, -0.212, 0.252);
-      [-1, 1].forEach(s => blocco(g, 0.004, 0.012, 0.42, 'azz', s * 0.0405, 0.0, 0.02));
-      if (!lo) { for (let i = 0; i < 4; i++) [-1, 1].forEach(s => blocco(g, 0.005, 0.016, 0.04, 'buio', s * 0.04, 0.035, -0.22 + i * 0.055)); [-1, 1].forEach(s => blocco(g, 0.005, 0.03, 0.08, 'buio', s * 0.04, 0.03, 0.2)); blocco(g, 0.006, 0.022, 0.066, 'accC', 0.04, 0.03, 0.2); viti(g, [[0.32, -0.03], [-0.2, -0.02], [0.1, -0.06], [-0.24, 0.04]], 0.041); profilo(g, [[-0.28, -0.05], [-0.14, -0.078], [-0.14, -0.092], [-0.27, -0.066]], 0.05, 'nero', 0, 0.004); }
-      tubo(g, 0.015, 0.14, 'accC', 0, 0.01, -0.35, 10); volata(g, 0.022, -0.425, 0.01, lo);
-      slitta(g, -0.24, 0.3, 0.076, lo); cannocchiale(g, 0.118, -0.02, 0.2, 0.02, lo);
-      const ot = mobile(g, 'ot'); blocco(ot, 0.02, 0.02, 0.05, 'azz', -0.044, 0.04, 0.18);
-      if (!lo) { manoDestra(g, -0.16, -0.03, 0.028); manoSinistra(mobile(g, 'sx'), -0.07, -0.21, 0.04); }
-      const s = {};
-      return { root: g, bocca: -0.46, anim(P_, t, dt, i) { const k = scatto(s, dt, i.colpo, 0.05), r = fuori(i.ric); P_.ot.position.z = k * 0.03; P_.car.position.set(0, -r * 0.24, r * 0.05); P_.car.rotation.x = -r * 0.3; P_.sx.position.set(-r * 0.02, -r * 0.16, r * 0.34); P_.sx.rotation.x = r * 0.3; } };
-    },
-    // Grillo: pistola con carrello che scorre a ogni colpo e un grillo inciso d'oro. Si tiene con due mani.
-    grillo(lo) {
-      const g = new T.Group();
-      const carr = mobile(g, 'ot'); profilo(carr, [[-0.17, 0.045], [0.06, 0.045], [0.07, 0.03], [0.07, -0.005], [-0.17, -0.005]], 0.048, 'accC', 0, 0.007);
-      if (!lo) { for (let i = 0; i < 6; i++) [-1, 1].forEach(s => blocco(carr, 0.004, 0.03, 0.0035, 'acc', s * 0.0235, 0.02, 0.018 + i * 0.0085)); blocco(carr, 0.002, 0.012, 0.03, 'oro', -0.0245, 0.02, -0.08); blocco(carr, 0.004, 0.018, 0.045, 'buio', 0.0235, 0.026, -0.04); }
-      blocco(carr, 0.008, 0.014, 0.008, 'acc', 0, 0.052, -0.16); blocco(carr, 0.022, 0.012, 0.008, 'acc', 0, 0.051, 0.055); tubo(carr, 0.008, 0.012, 'buio', 0, 0.022, -0.168, 8);
-      profilo(g, [[-0.15, -0.005], [0.04, -0.005], [0.07, -0.16], [0.05, -0.18], [0.0, -0.18], [-0.01, -0.03], [-0.15, -0.025]], 0.044, 'nero', 0, 0.01);
-      grilletto(g, -0.04, -0.035); if (!lo) { blocco(g, 0.03, 0.008, 0.07, 'acc', 0, -0.03, -0.11); viti(g, [[0.03, -0.09], [-0.05, -0.015, 0.004]], 0.023); }
-      const car = mobile(g, 'car'); blocco(car, 0.03, 0.03, 0.04, 'acc', 0, -0.19, 0.03);
+      profilo(g, [[-0.15, 0.036], [0.19, 0.036], [0.19, -0.03], [0.17, -0.046], [-0.15, -0.046]], 0.046, 'acc');
+      sezione(g, 0.042, 0.034, 0.013, -0.125, 0.185, 'acc', 0.05);   // coperchio
+      profilo(g, [[-0.2, 0.03], [-0.12, 0.03], [-0.12, 0.064], [-0.185, 0.07], [-0.2, 0.06]], 0.036, 'acc', 0, 0.004);   // blocco dell'alzo
+      blocco(g, 0.014, 0.006, 0.09, 'accC', 0, 0.075, -0.15).rotation.x = -0.05; blocco(g, 0.022, 0.012, 0.006, 'acc', 0, 0.08, -0.106);
+      sezione(g, 0.054, 0.054, 0.015, -0.385, -0.2, 'legnoL', -0.004); tubo(g, 0.022, 0.165, 'legnoL', 0, 0.05, -0.285, 8);   // astina e paramano
+      blocco(g, 0.05, 0.075, 0.012, 'acc', 0, 0.014, -0.39); tubo(g, 0.0095, 0.08, 'accC', 0, 0.05, -0.42, 8);
+      profilo(g, [[-0.47, 0.0], [-0.425, 0.0], [-0.425, 0.064], [-0.45, 0.064], [-0.47, 0.03]], 0.026, 'acc', 0, 0.004);   // presa di gas
+      tubo(g, 0.0105, 0.5, 'acc', 0, 0.012, -0.44, 8);
+      profilo(g, [[-0.65, -0.004], [-0.6, -0.004], [-0.6, 0.03], [-0.614, 0.07], [-0.632, 0.07], [-0.65, 0.03]], 0.02, 'acc', 0, 0.004);   // mirino
+      profilo(g, [[-0.714, 0.002], [-0.7, 0.03], [-0.675, 0.03], [-0.675, -0.006], [-0.708, -0.006]], 0.03, 'acc', 0, 0.005);   // freno di bocca tagliato obliquo
+      profilo(g, [[0.185, 0.03], [0.5, 0.008], [0.52, 0.004], [0.52, -0.115], [0.5, -0.12], [0.3, -0.058], [0.19, -0.04]], 0.044, 'legnoL', 0, 0.012);
+      blocco(g, 0.04, 0.125, 0.008, 'acc', 0, -0.056, 0.524);
+      profilo(g, [[0.07, -0.046], [0.122, -0.046], [0.168, -0.17], [0.153, -0.185], [0.108, -0.185], [0.062, -0.075]], 0.04, 'legnoL', 0, 0.011);
+      grilletto(g, 0.02, -0.052);
+      const car = mobile(g, 'car'); profilo(car, [[-0.118, -0.046], [-0.036, -0.046], [-0.05, -0.125], [-0.085, -0.195], [-0.135, -0.25], [-0.2, -0.212], [-0.165, -0.15], [-0.135, -0.09]], 0.034, 'accC', 0, 0.005);
+      const ot = mobile(g, 'ot'); blocco(ot, 0.004, 0.018, 0.1, 'accC', 0.0225, 0.036, -0.04); blocco(ot, 0.024, 0.012, 0.016, 'accC', 0.034, 0.036, -0.085);
       if (!lo) {
-        manoDestra(g, -0.1, 0.035, 0.022);
-        const sx = mobile(g, 'sx'); manina(sx, -0.04, -0.105, 0.0, -0.01, 0.07, -0.02); braccioPupazzo(sx, -0.045, -0.12, 0.03, -0.3, -0.46, 0.62);
+        [[-0.087, -0.1, 0.2], [-0.115, -0.158, 0.5], [-0.155, -0.212, 0.66]].forEach(p => { blocco(car, 0.037, 0.006, 0.062, 'acc', 0, p[1], p[0]).rotation.x = p[2]; });
+        [-0.06, 0.02, 0.1].forEach(z => blocco(g, 0.034, 0.004, 0.012, 'acc', 0, 0.068, z));
+        [-1, 1].forEach(s => blocco(g, 0.004, 0.024, 0.016, 'acc', s * 0.009, 0.078, -0.622)); blocco(g, 0.004, 0.018, 0.004, 'accC', 0, 0.076, -0.622);
+        tubo(g, 0.004, 0.32, 'accC', 0, -0.009, -0.54, 6);   // bacchetta
+        blocco(g, 0.003, 0.02, 0.12, 'buio', 0.0225, 0.036, -0.05); blocco(g, 0.003, 0.012, 0.115, 'accC', 0.0245, -0.01, 0.065).rotation.x = 0.07;   // finestra e leva del selettore
+        viti(g, [[-0.13, -0.02], [0.0, -0.03], [0.05, 0.01], [0.16, -0.01]], 0.0235); [-1, 1].forEach(s => blocco(g, 0.004, 0.016, 0.12, 'legnoS', s * 0.0275, -0.002, -0.29));
+        manoDestra(g, -0.115, 0.115, 0.022); manoSinistra(mobile(g, 'sx'), -0.032, -0.29, 0.027);
       }
       const s = {};
-      return { root: g, bocca: -0.18, anim(P_, t, dt, i) { const k = scatto(s, dt, i.colpo, 0.08), r = fuori(i.ric); P_.ot.position.z = k * 0.05; P_.car.position.y = -r * 0.18; g.rotation.z = r * 0.4; P_.sx.position.set(-r * 0.05, -r * 0.14, r * 0.1); } };
+      return { root: g, bocca: -0.71, anim(P_, t, dt, i) { const k = scatto(s, dt, i.colpo, 0.07), r = fuori(i.ric); P_.ot.position.z = Math.max(k, tira(i.ric)) * 0.075; P_.car.position.set(0, -r * 0.22, r * 0.02); P_.car.rotation.x = r * 0.45; P_.sx.position.set(-r * 0.03, -r * 0.2, r * 0.22); P_.sx.rotation.x = r * 0.35; } };
+    },
+    /* M4A1: carabina con calcio a sei scatti sul tubo, slitta piatta con il punto rosso, torretta del mirino, spegnifiamma a gabbia */
+    m4a1(lo) {
+      const g = new T.Group(); corpoAR(g, lo);
+      astinaAR(g, -0.405, -0.165, 6, lo); torrettaAR(g, -0.44, lo);
+      tubo(g, 0.011, 0.19, 'acc', 0, 0.012, -0.56, 8); volata(g, 0.0155, -0.675, 0.012, lo);
+      slitta(g, -0.13, 0.15, 0.061, lo); olografico(g, 0.07, 0.01, lo);
+      tubo(g, 0.017, 0.26, 'acc', 0, 0.022, 0.285, 8);   // tubo del calcio
+      profilo(g, [[0.24, 0.046], [0.462, 0.046], [0.476, 0.03], [0.476, -0.104], [0.452, -0.11], [0.24, -0.004]], 0.044, 'nero', 0, 0.01, [[0.335, -0.004], [0.44, -0.004], [0.44, -0.066]]);
+      if (!lo) { blocco(g, 0.048, 0.125, 0.008, 'gomma', 0, -0.045, 0.478); tubo(g, 0.021, 0.014, 'accC', 0, 0.022, 0.17, 8); blocco(g, 0.012, 0.012, 0.05, 'acc', 0, -0.012, 0.3);
+        manoDestra(g, -0.125, 0.125, 0.024); manoSinistra(mobile(g, 'sx'), -0.026, -0.3, 0.03); }
+      const s = {};
+      return { root: g, bocca: -0.71, anim(P_, t, dt, i) { const k = scatto(s, dt, i.colpo, 0.06), r = fuori(i.ric); P_.ot.position.z = k * 0.045; P_.car.position.set(0, -r * 0.26, r * 0.03); P_.car.rotation.x = r * 0.15; P_.sx.position.set(-r * 0.03, -r * 0.2, r * 0.24); P_.sx.rotation.x = r * 0.35; } };
+    },
+    /* M16A4: lo stesso castello con la canna lunga, il calcio fisso pieno e la maniglia con l'alzo montata sulla slitta */
+    m16a4(lo) {
+      const g = new T.Group(); corpoAR(g, lo);
+      astinaAR(g, -0.585, -0.165, 9, lo); torrettaAR(g, -0.625, lo);
+      tubo(g, 0.011, 0.17, 'acc', 0, 0.012, -0.735, 8); volata(g, 0.0155, -0.815, 0.012, lo);
+      blocco(g, 0.034, 0.012, 0.28, 'acc', 0, 0.061, 0.01);
+      // maniglia di trasporto: due piedi, la sbarra sopra e la scatola dell'alzo dietro
+      profilo(g, [[-0.12, 0.066], [-0.07, 0.066], [-0.05, 0.096], [0.07, 0.096], [0.075, 0.066], [0.15, 0.066], [0.15, 0.112], [0.135, 0.124], [0.08, 0.124], [0.06, 0.112], [-0.07, 0.112], [-0.1, 0.1]], 0.026, 'acc', 0, 0.005);
+      profilo(g, [[0.16, 0.045], [0.535, 0.03], [0.548, 0.02], [0.548, -0.115], [0.53, -0.122], [0.21, -0.04], [0.16, -0.028]], 0.046, 'nero', 0, 0.012);   // calcio fisso
+      blocco(g, 0.048, 0.14, 0.01, 'gomma', 0, -0.048, 0.552);
+      if (!lo) { perno(g, 0.012, 0.012, 'accC', 0.02, 0.1, 0.115); [-1, 1].forEach(s => blocco(g, 0.004, 0.018, 0.008, 'acc', s * 0.011, 0.126, 0.11)); perno(g, 0.009, 0.01, 'accC', 0.018, 0.082, -0.095); blocco(g, 0.01, 0.01, 0.03, 'acc', 0, -0.022, -0.6);
+        manoDestra(g, -0.125, 0.125, 0.024); manoSinistra(mobile(g, 'sx'), -0.026, -0.36, 0.03); }
+      const s = {};
+      return { root: g, bocca: -0.85, anim(P_, t, dt, i) { const k = scatto(s, dt, i.colpo, 0.06), r = fuori(i.ric); P_.ot.position.z = k * 0.045; P_.car.position.set(0, -r * 0.26, r * 0.03); P_.car.rotation.x = r * 0.15; P_.sx.position.set(-r * 0.03, -r * 0.2, r * 0.3); P_.sx.rotation.x = r * 0.35; } };
+    },
+    /* FAMAS F1: tutto dietro (caricatore dopo l'impugnatura), maniglia lunga quanto l'arma, gambe del bipiede ripiegate ai fianchi */
+    famas(lo) {
+      const g = new T.Group();
+      profilo(g, [[-0.31, 0.042], [-0.05, 0.052], [-0.05, -0.06], [-0.13, -0.06], [-0.3, -0.03]], 0.058, 'nero', 0, 0.012);   // astina
+      profilo(g, [[-0.055, 0.055], [0.3, 0.055], [0.3, -0.066], [-0.055, -0.06]], 0.054, 'acc', 0, 0.008);   // castello
+      profilo(g, [[0.28, 0.072], [0.565, 0.072], [0.585, 0.05], [0.585, -0.1], [0.56, -0.112], [0.28, -0.072]], 0.062, 'nero', 0, 0.014);   // calcio con il poggiaguancia
+      blocco(g, 0.06, 0.17, 0.024, 'gomma', 0, -0.022, 0.598);
+      // la maniglia: un arco dal davanti dell'astina fin sopra il caricatore
+      profilo(g, [[-0.27, 0.045], [-0.215, 0.045], [-0.15, 0.128], [0.2, 0.128], [0.245, 0.055], [0.305, 0.055], [0.25, 0.15], [0.22, 0.16], [-0.165, 0.16], [-0.2, 0.146]], 0.03, 'nero', 0, 0.007);
+      tubo(g, 0.011, 0.07, 'acc', 0, 0.012, -0.335, 8); tubo(g, 0.0155, 0.09, 'acc', 0, 0.012, -0.405, 8); tubo(g, 0.008, 0.01, 'buio', 0, 0.012, -0.447, 6);
+      [-1, 1].forEach(s => blocco(g, 0.008, 0.012, 0.32, 'accC', s * 0.034, 0.03, -0.1));   // bipiede chiuso
+      profilo(g, [[-0.03, -0.06], [0.022, -0.06], [0.062, -0.19], [0.047, -0.2], [0.0, -0.2], [-0.04, -0.085]], 0.042, 'nero', 0, 0.011);
+      grilletto(g, -0.07, -0.066);
+      const car = mobile(g, 'car'); profilo(car, [[0.165, -0.06], [0.24, -0.06], [0.222, -0.205], [0.147, -0.195]], 0.03, 'acc', 0, 0.005);
+      const ot = mobile(g, 'ot'); blocco(ot, 0.016, 0.014, 0.03, 'acc', 0, 0.064, -0.04);   // la leva d'armamento sotto la maniglia
+      if (!lo) {
+        [-0.36, -0.385].forEach(z => tubo(g, 0.019, 0.008, 'accC', 0, 0.012, z, 8));
+        blocco(g, 0.01, 0.014, 0.01, 'acc', 0, 0.166, -0.16); [-1, 1].forEach(s => blocco(g, 0.004, 0.018, 0.014, 'acc', s * 0.01, 0.168, 0.2));
+        blocco(g, 0.004, 0.024, 0.07, 'buio', 0.0275, 0.03, 0.2); viti(g, [[0.0, 0.0], [0.26, -0.03], [0.12, 0.02]], 0.0275); perno(g, 0.012, 0.064, 'acc', 0, 0.056, -0.235);
+        for (let i = 0; i < 4; i++) [-1, 1].forEach(s => blocco(g, 0.004, 0.05, 0.008, 'gomma', s * 0.0295, -0.004, -0.25 + i * 0.04));
+        blocco(car, 0.034, 0.012, 0.085, 'nero', 0, -0.203, 0.184).rotation.x = -0.13;
+        manoDestra(g, -0.13, 0.015, 0.023); manoSinistra(mobile(g, 'sx'), -0.05, -0.2, 0.03);
+      }
+      const s = {};
+      return { root: g, bocca: -0.45, anim(P_, t, dt, i) { const k = scatto(s, dt, i.colpo, 0.05), r = fuori(i.ric); P_.ot.position.z = Math.max(k * 0.4, tira(i.ric)) * 0.08; P_.car.position.set(0, -r * 0.24, r * 0.03); P_.car.rotation.x = -r * 0.25; P_.sx.position.set(-r * 0.02, -r * 0.14, r * 0.38); P_.sx.rotation.x = r * 0.3; } };
+    },
+    /* MP5 (calcio a slitta): tubo d'armamento sopra la canna con la manetta a sinistra, mirino ad anello, alzo a tamburo, caricatore curvo */
+    mp5(lo) {
+      const g = new T.Group();
+      profilo(g, [[-0.1, 0.068], [0.19, 0.068], [0.215, 0.04], [0.215, -0.018], [-0.1, -0.018]], 0.044, 'acc', 0, 0.012);   // castello
+      tubo(g, 0.015, 0.29, 'acc', 0, 0.052, -0.24, 8); tubo(g, 0.0105, 0.1, 'acc', 0, 0.012, -0.385, 8);   // tubo d'armamento e canna
+      profilo(g, [[-0.345, 0.03], [-0.1, 0.036], [-0.1, -0.034], [-0.19, -0.036], [-0.335, -0.012]], 0.046, 'nero', 0, 0.013);   // astina sottile
+      profilo(g, [[-0.4, 0.04], [-0.36, 0.04], [-0.36, 0.072], [-0.4, 0.072]], 0.014, 'acc', 0, 0.003);
+      blocco(g, 0.04, 0.05, 0.075, 'acc', 0, -0.04, -0.056);   // bocchetta del caricatore
+      profilo(g, [[-0.02, -0.018], [0.2, -0.018], [0.2, -0.042], [0.12, -0.05], [0.158, -0.19], [0.142, -0.2], [0.094, -0.2], [0.058, -0.085], [0.05, -0.045], [-0.02, -0.045]], 0.04, 'nero', 0, 0.01);   // scatola dello scatto e impugnatura
+      grilletto(g, 0.012, -0.05);
+      [-1, 1].forEach(s => blocco(g, 0.007, 0.012, 0.5, 'acc', s * 0.0255, 0.03, 0.28)); blocco(g, 0.062, 0.03, 0.022, 'acc', 0, 0.03, 0.225);   // aste del calcio
+      profilo(g, [[0.515, 0.062], [0.548, 0.056], [0.552, -0.085], [0.53, -0.095], [0.522, -0.02]], 0.058, 'gomma', 0, 0.008);
+      const car = mobile(g, 'car'); profilo(car, [[-0.088, -0.06], [-0.03, -0.06], [-0.038, -0.13], [-0.058, -0.195], [-0.09, -0.255], [-0.145, -0.228], [-0.115, -0.17], [-0.097, -0.115]], 0.03, 'acc', 0, 0.005);
+      const ot = mobile(g, 'ot'); perno(ot, 0.008, 0.03, 'nero', -0.028, 0.052, -0.3);   // manetta d'armamento
+      if (lo) { blocco(g, 0.03, 0.03, 0.014, 'acc', 0, 0.086, -0.38); blocco(g, 0.026, 0.02, 0.026, 'acc', 0, 0.082, 0.16); }
+      else {
+        pz(g, new T.TorusGeometry(0.014, 0.0035, 4, 10), 'acc', 0, 0.088, -0.38); blocco(g, 0.004, 0.016, 0.004, 'accC', 0, 0.08, -0.38);
+        piolo(g, 0.014, 0.02, 'acc', 0, 0.084, 0.16, 8); blocco(g, 0.034, 0.01, 0.04, 'acc', 0, 0.074, 0.16); blocco(g, 0.008, 0.006, 0.004, 'buio', 0, 0.095, 0.174);
+        blocco(g, 0.004, 0.008, 0.2, 'buio', -0.016, 0.062, -0.23); tubo(g, 0.014, 0.012, 'accC', 0, 0.012, -0.425, 8);
+        blocco(g, 0.004, 0.02, 0.07, 'buio', 0.0225, 0.04, 0.0); perno(g, 0.008, 0.006, 'accC', -0.0225, -0.03, 0.1); blocco(g, 0.004, 0.006, 0.03, 'accC', -0.024, -0.03, 0.085);
+        viti(g, [[-0.07, -0.005], [0.18, -0.008], [0.02, -0.03, 0.005]], 0.0225); blocco(car, 0.033, 0.01, 0.066, 'acc', 0, -0.245, -0.119).rotation.x = 0.46;
+        manoDestra(g, -0.125, 0.105, 0.022); manoSinistra(mobile(g, 'sx'), -0.042, -0.22, 0.025);
+      }
+      const s = {};
+      // in ricarica la manetta resta tirata indietro finche' il caricatore non e' dentro, poi scatta avanti
+      return { root: g, bocca: -0.435, anim(P_, t, dt, i) { scatto(s, dt, i.colpo, 0.05); const r = fuori(i.ric), q = i.ric, m = q <= 0 ? 0 : q < 0.12 ? q / 0.12 : q < 0.86 ? 1 : Math.max(0, (0.92 - q) / 0.06); P_.ot.position.z = m * 0.13; P_.car.position.set(0, -r * 0.26, r * 0.02); P_.car.rotation.x = r * 0.2; P_.sx.position.set(-r * 0.03, -r * 0.2, r * 0.16); P_.sx.rotation.x = r * 0.3; } };
+    },
+    /* Uzi: castello a scatola, caricatore dritto dentro l'impugnatura, calcio di metallo pieghevole, pomello d'armamento sopra */
+    uzi(lo) {
+      const g = new T.Group();
+      profilo(g, [[-0.24, 0.052], [0.29, 0.052], [0.29, -0.03], [-0.24, -0.03]], 0.056, 'acc', 0, 0.006);
+      blocco(g, 0.046, 0.008, 0.5, 'acc', 0, 0.056, 0.02);   // coperchio
+      tubo(g, 0.011, 0.1, 'acc', 0, 0.012, -0.285, 8); tubo(g, 0.021, 0.03, 'accC', 0, 0.012, -0.252, 10);   // canna e ghiera
+      sezione(g, 0.066, 0.058, 0.014, -0.215, -0.035, 'nero', -0.032);   // astina
+      blocco(g, 0.04, 0.03, 0.2, 'acc', 0, -0.042, 0.06);
+      profilo(g, [[0.04, -0.04], [0.128, -0.04], [0.136, -0.2], [0.05, -0.2]], 0.046, 'nero', 0, 0.01);   // impugnatura (dentro c'e' il caricatore)
+      grilletto(g, 0.0, -0.057, 0.022, 1.4);
+      [-1, 1].forEach(s => { blocco(g, 0.006, 0.02, 0.28, 'accC', s * 0.02, -0.02, 0.425).rotation.x = 0.06; });   // calcio aperto
+      blocco(g, 0.05, 0.11, 0.012, 'accC', 0, -0.05, 0.57);
+      const car = mobile(g, 'car'); blocco(car, 0.03, 0.2, 0.05, 'accC', 0, -0.27, 0.092); blocco(car, 0.034, 0.008, 0.056, 'acc', 0, -0.372, 0.092);
+      const ot = mobile(g, 'ot'); blocco(ot, 0.03, 0.016, 0.028, 'nero', 0, 0.066, -0.1);
+      // mirino e alzo con le orecchie di protezione
+      [-0.205, 0.255].forEach(z => { blocco(g, 0.03, 0.008, 0.024, 'acc', 0, 0.062, z); [-1, 1].forEach(s => blocco(g, 0.005, 0.026, 0.022, 'acc', s * 0.013, 0.076, z)); });
+      if (!lo) {
+        blocco(g, 0.004, 0.016, 0.004, 'accC', 0, 0.076, -0.205); blocco(g, 0.014, 0.014, 0.004, 'accC', 0, 0.072, 0.255);
+        [-1, 1].forEach(s => { blocco(g, 0.003, 0.01, 0.3, 'buio', s * 0.0275, 0.03, 0.09); blocco(g, 0.003, 0.008, 0.2, 'buio', s * 0.0275, 0.008, 0.14); });
+        for (let i = 0; i < 5; i++) [-1, 1].forEach(s => blocco(g, 0.004, 0.04, 0.008, 'gomma', s * 0.0325, -0.034, -0.19 + i * 0.034));
+        blocco(g, 0.004, 0.024, 0.075, 'buio', 0.0275, 0.03, -0.1); blocco(g, 0.02, 0.09, 0.008, 'acc', 0, -0.11, 0.136);   // finestra di espulsione e sicura dorsale
+        blocco(g, 0.006, 0.008, 0.03, 'accC', -0.0255, -0.036, 0.07); viti(g, [[0.26, 0.0], [-0.2, 0.02]], 0.0285); perno(g, 0.008, 0.05, 'acc', 0, -0.012, 0.29);
+        for (let i = 0; i < 3; i++) blocco(g, 0.048, 0.004, 0.02, 'gomma', 0, -0.09 - i * 0.04, 0.09);
+        manoDestra(g, -0.125, 0.09, 0.025); manoSinistra(mobile(g, 'sx'), -0.062, -0.13, 0.03);
+      }
+      const s = {};
+      return { root: g, bocca: -0.335, anim(P_, t, dt, i) { scatto(s, dt, i.colpo, 0.05); const r = fuori(i.ric); P_.ot.position.z = tira(i.ric) * 0.12; P_.car.position.set(0, -r * 0.3, 0); P_.sx.position.set(-r * 0.02, -r * 0.24, r * 0.2); P_.sx.rotation.x = r * 0.3; g.rotation.z = r * 0.12; } };
+    },
+    /* M1014: semiautomatico calibro 12. Serbatoio a tubo sotto la canna, alzo ad anello con le alette, calcio a scheletro con il poggiaguancia */
+    m1014(lo) {
+      const g = new T.Group();
+      profilo(g, [[-0.25, 0.046], [0.07, 0.046], [0.13, 0.02], [0.13, -0.045], [0.0, -0.062], [-0.25, -0.062]], 0.054, 'acc', 0, 0.01);
+      tubo(g, 0.0155, 0.67, 'acc', 0, 0.012, -0.573, 10); tubo(g, 0.011, 0.01, 'buio', 0, 0.012, -0.905, 8);   // canna
+      tubo(g, 0.0155, 0.58, 'acc', 0, -0.03, -0.54, 10); tubo(g, 0.018, 0.03, 'accC', 0, -0.03, -0.838, 10);   // serbatoio a tubo e tappo
+      blocco(g, 0.02, 0.07, 0.02, 'acc', 0, -0.008, -0.78);
+      profilo(g, [[-0.63, 0.032], [-0.25, 0.038], [-0.25, -0.062], [-0.4, -0.066], [-0.62, -0.052]], 0.06, 'nero', 0, 0.014);   // astina
+      profilo(g, [[0.07, -0.05], [0.126, -0.044], [0.178, -0.19], [0.162, -0.2], [0.112, -0.2], [0.066, -0.085]], 0.044, 'nero', 0, 0.012);
+      grilletto(g, 0.035, -0.066);
+      blocco(g, 0.032, 0.01, 0.2, 'acc', 0, 0.05, -0.1);   // slitta
+      profilo(g, [[-0.9, 0.024], [-0.87, 0.024], [-0.87, 0.074], [-0.888, 0.074]], 0.008, 'acc', 0, 0.002);   // mirino
+      // calcio: tubo, poggiaguancia, calciolo e il tirante sotto
+      tubo(g, 0.017, 0.34, 'acc', 0, 0.012, 0.3, 8);
+      profilo(g, [[0.25, 0.05], [0.475, 0.05], [0.475, 0.0], [0.25, -0.004]], 0.046, 'nero', 0, 0.012);
+      blocco(g, 0.05, 0.165, 0.03, 'gomma', 0, -0.035, 0.49);
+      profilo(g, [[0.16, -0.14], [0.478, -0.118], [0.478, -0.094], [0.17, -0.118]], 0.022, 'nero', 0, 0.005);
+      const ot = mobile(g, 'ot'); blocco(ot, 0.004, 0.024, 0.09, 'accC', 0.0255, 0.012, -0.12); perno(ot, 0.007, 0.03, 'acc', 0.04, 0.012, -0.15);   // otturatore e manetta
+      if (lo) blocco(g, 0.034, 0.03, 0.014, 'acc', 0, 0.07, 0.05);
+      else {
+        pz(g, new T.TorusGeometry(0.011, 0.0035, 4, 10), 'acc', 0, 0.074, 0.05); [-1, 1].forEach(s => blocco(g, 0.005, 0.034, 0.028, 'acc', s * 0.02, 0.07, 0.05)); blocco(g, 0.046, 0.008, 0.03, 'acc', 0, 0.057, 0.05);
+        [-1, 1].forEach(s => blocco(g, 0.004, 0.022, 0.012, 'acc', s * 0.008, 0.066, -0.885));
+        blocco(g, 0.004, 0.028, 0.11, 'buio', 0.0255, 0.012, -0.11); for (let z = -0.19; z < -0.01; z += 0.024) blocco(g, 0.04, 0.008, 0.013, 'nero', 0, 0.058, z);
+        for (let i = 0; i < 3; i++) [-1, 1].forEach(s => blocco(g, 0.004, 0.008, 0.3, 'gomma', s * 0.0305, -0.035 + i * 0.022, -0.43));
+        blocco(g, 0.03, 0.006, 0.1, 'buio', 0, -0.062, -0.13); viti(g, [[0.09, -0.01], [-0.2, -0.03], [0.0, -0.035]], 0.0275); blocco(g, 0.006, 0.014, 0.02, 'accC', -0.0275, -0.02, -0.06);
+        manoDestra(g, -0.125, 0.122, 0.024); manoSinistra(mobile(g, 'sx'), -0.064, -0.42, 0.03);
+      }
+      const s = {};
+      // le cartucce si spingono una alla volta nel serbatoio, da sotto: la mano sinistra va e viene
+      return { root: g, bocca: -0.91, anim(P_, t, dt, i) { const k = scatto(s, dt, i.colpo, 0.09), r = fuori(i.ric), su = i.ric > 0 ? Math.abs(Math.sin(i.ric * PI * 5)) : 0; P_.ot.position.z = k * 0.08; P_.sx.position.set(r * 0.01, -r * (0.05 + su * 0.05), r * 0.3); g.rotation.z = r * 0.32; } };
+    },
+    /* SVD: canna lunga e sottile, astina di legno traforata, calcio a scheletro con il foro per il pollice, cannocchiale sul fianco sinistro */
+    svd(lo) {
+      const g = new T.Group();
+      profilo(g, [[-0.222, 0.04], [0.11, 0.04], [0.13, 0.02], [0.13, -0.04], [-0.222, -0.046]], 0.046, 'acc');
+      sezione(g, 0.042, 0.03, 0.012, -0.2, 0.125, 'acc', 0.052);
+      sezione(g, 0.05, 0.072, 0.016, -0.544, -0.222, 'legnoL', 0.016);   // astina
+      blocco(g, 0.052, 0.076, 0.012, 'acc', 0, 0.016, -0.548); blocco(g, 0.03, 0.05, 0.036, 'acc', 0, 0.03, -0.607); tubo(g, 0.008, 0.06, 'accC', 0, 0.046, -0.575, 6);   // presa di gas
+      tubo(g, 0.0092, 0.46, 'acc', 0, 0.012, -0.77, 8, 0.0115); tubo(g, 0.014, 0.1, 'acc', 0, 0.012, -1.04, 8); tubo(g, 0.007, 0.01, 'buio', 0, 0.012, -1.087, 6);   // canna e spegnifiamma
+      profilo(g, [[-0.995, 0.0], [-0.955, 0.0], [-0.955, 0.03], [-0.965, 0.074], [-0.985, 0.074], [-0.995, 0.03]], 0.02, 'acc', 0, 0.004);   // mirino
+      blocco(g, 0.014, 0.006, 0.08, 'accC', 0, 0.071, -0.19); blocco(g, 0.03, 0.03, 0.03, 'acc', 0, 0.052, -0.215);   // alzo
+      // calcio a scheletro: un pezzo solo con il foro
+      profilo(g, [[0.1, 0.03], [0.2, 0.036], [0.6, 0.012], [0.622, 0.004], [0.622, -0.132], [0.6, -0.14], [0.43, -0.105], [0.21, -0.142], [0.172, -0.146], [0.13, -0.062], [0.1, -0.046]], 0.044, 'legnoL', 0, 0.011,
+        [[0.245, 0.0], [0.5, -0.016], [0.535, -0.07], [0.44, -0.072], [0.25, -0.1], [0.218, -0.05]]);
+      blocco(g, 0.04, 0.14, 0.008, 'acc', 0, -0.064, 0.626); sezione(g, 0.04, 0.036, 0.012, 0.3, 0.48, 'nero', 0.04);   // calciolo e poggiaguancia
+      grilletto(g, 0.035, -0.05);
+      const car = mobile(g, 'car'); profilo(car, [[-0.13, -0.046], [-0.026, -0.046], [-0.032, -0.14], [-0.052, -0.186], [-0.166, -0.166], [-0.146, -0.1]], 0.036, 'acc', 0, 0.005);
+      const ot = mobile(g, 'ot'); blocco(ot, 0.004, 0.018, 0.1, 'accC', 0.0225, 0.038, -0.07); blocco(ot, 0.024, 0.012, 0.016, 'accC', 0.034, 0.038, -0.11);
+      pso(g, 0.115, 0.0, lo);
+      if (!lo) {
+        for (let i = 0; i < 6; i++) [-1, 1].forEach(s => blocco(g, 0.004, 0.011, 0.034, 'buio', s * 0.0235, 0.028, -0.51 + i * 0.05).rotation.x = -0.45);
+        for (let i = 0; i < 5; i++) { const a = i / 5 * PI * 2 + 0.3; blocco(g, 0.004, 0.006, 0.07, 'buio', Math.cos(a) * 0.0125, 0.012 + Math.sin(a) * 0.0125, -1.04).rotation.z = a; }   // le feritoie dello spegnifiamma
+        [-1, 1].forEach(s => blocco(g, 0.004, 0.02, 0.016, 'acc', s * 0.009, 0.08, -0.975)); blocco(g, 0.004, 0.016, 0.004, 'accC', 0, 0.078, -0.975);
+        [-0.09, -0.135].forEach(y => blocco(car, 0.039, 0.006, 0.095, 'accC', 0, y, -0.09).rotation.x = 0.14);
+        blocco(g, 0.003, 0.02, 0.11, 'buio', 0.0225, 0.038, -0.07); blocco(g, 0.003, 0.012, 0.1, 'accC', 0.0245, -0.012, 0.06).rotation.x = 0.07; viti(g, [[-0.19, -0.02], [0.06, -0.02]], 0.0235);
+        manoDestra(g, -0.105, 0.168, 0.022); manoSinistra(mobile(g, 'sx'), -0.022, -0.4, 0.026);
+      }
+      const s = {};
+      return { root: g, bocca: -1.09, anim(P_, t, dt, i) { const k = scatto(s, dt, i.colpo, 0.09), r = fuori(i.ric); P_.ot.position.z = Math.max(k, tira(i.ric)) * 0.08; P_.car.position.set(0, -r * 0.2, r * 0.02); P_.car.rotation.x = r * 0.35; P_.sx.position.set(-r * 0.03, -r * 0.18, r * 0.3); P_.sx.rotation.x = r * 0.3; } };
+    },
+    /* M24: otturatore girevole-scorrevole con la manetta a destra, calcio verde di materiale composito con il calciolo regolabile, canna pesante, cannocchiale grande */
+    m24(lo) {
+      const g = new T.Group();
+      profilo(g, [[-0.63, -0.03], [-0.62, 0.0], [-0.22, 0.004], [0.1, -0.004], [0.14, 0.02], [0.2, 0.036], [0.42, 0.036], [0.42, -0.132], [0.4, -0.138], [0.27, -0.1], [0.205, -0.132], [0.172, -0.138], [0.125, -0.062], [0.05, -0.05], [-0.6, -0.046]], 0.058, 'oliva', 0, 0.015);
+      tubo(g, 0.0135, 0.86, 'acc', 0, 0.012, -0.65, 10, 0.017); tubo(g, 0.008, 0.01, 'buio', 0, 0.012, -1.077, 8);   // canna pesante
+      tubo(g, 0.0215, 0.31, 'acc', 0, 0.012, -0.085, 10); tubo(g, 0.014, 0.035, 'acc', 0, 0.012, 0.086, 8);   // castello tondo e codetta dell'otturatore
+      blocco(g, 0.022, 0.008, 0.2, 'acc', 0, 0.037, -0.08);   // basetta del cannocchiale
+      blocco(g, 0.03, 0.09, 0.016, 'acc', 0, -0.04, 0.427); blocco(g, 0.052, 0.165, 0.02, 'gomma', 0, -0.05, 0.445);   // calciolo regolabile
+      grilletto(g, 0.07, -0.052); blocco(g, 0.028, 0.008, 0.13, 'acc', 0, -0.05, -0.05);
+      [-1, 1].forEach(s => { blocco(g, 0.011, 0.011, 0.24, 'acc', s * 0.022, -0.03, -0.735); blocco(g, 0.014, 0.014, 0.03, 'gomma', s * 0.022, -0.03, -0.865); }); blocco(g, 0.056, 0.024, 0.03, 'acc', 0, -0.04, -0.612);   // bipiede chiuso in avanti
+      // la manetta: fa perno sull'asse dell'otturatore, pomello tondo in fuori e in basso
+      const ot = mobile(g, 'ot', 0, 0.012, 0.055); const br = blocco(ot, 0.055, 0.012, 0.012, 'accC', 0.044, -0.014, 0); br.rotation.z = -0.5; uovo(ot, 0.017, 0.017, 0.017, 'nero', 0.07, -0.03, 0); tubo(ot, 0.0125, 0.06, 'accC', 0, 0, 0.0, 8);
+      cannocchiale(g, 0.09, -0.07, 0.4, 0.021, lo);
+      if (!lo) {
+        blocco(g, 0.004, 0.02, 0.1, 'buio', 0.0205, 0.016, -0.06); perno(g, 0.02, 0.012, 'accC', 0, -0.04, 0.416); viti(g, [[0.3, -0.03], [-0.5, -0.02]], 0.03);
+        blocco(g, 0.006, 0.012, 0.02, 'acc', 0.014, 0.03, 0.08); [-0.55, -0.3].forEach(z => blocco(g, 0.01, 0.008, 0.014, 'acc', 0, -0.05, z));
+        manoDestra(g, -0.09, 0.168, 0.025); manoSinistra(mobile(g, 'sx'), -0.046, -0.36, 0.031);
+      }
+      const s = {};
+      // a ogni colpo: manetta su, indietro, avanti, giu'. In ricarica l'otturatore resta aperto mentre si infilano i colpi dall'alto
+      return { root: g, bocca: -1.08, anim(P_, t, dt, i) {
+        const k = scatto(s, dt, i.colpo, 1.0), f = k > 0.12 && k < 0.88 ? 1 - (k - 0.12) / 0.76 : 0, q = i.ric, ap = q <= 0 ? 0 : q < 0.15 ? q / 0.15 : q < 0.85 ? 1 : Math.max(0, (1 - q) / 0.15);
+        const su = Math.max(Math.min(1, f * 5, (1 - f) * 5), Math.min(1, ap * 2)), dietro = Math.max(f > 0 ? Math.sin(f * PI) : 0, Math.max(0, ap * 2 - 1));
+        P_.ot.rotation.z = su * 1.15; P_.ot.position.z = 0.055 + dietro * 0.1; const r = fuori(q); P_.sx.position.set(r * 0.02, r * 0.05, r * 0.3); P_.sx.rotation.x = r * 0.15; g.rotation.z = r * 0.2;
+      } };
+    },
+    /* M249: mitragliatrice leggera. Coperchio dell'alimentazione a costole, scatola da 200 colpi sotto con il nastro, paracalore, bipiede e maniglia sulla canna */
+    m249(lo) {
+      const g = new T.Group();
+      profilo(g, [[-0.25, 0.05], [0.25, 0.05], [0.25, -0.05], [0.16, -0.062], [-0.25, -0.062]], 0.064, 'acc', 0, 0.007);
+      profilo(g, [[-0.238, 0.05], [0.04, 0.05], [0.04, 0.074], [0.0, 0.086], [-0.2, 0.086], [-0.238, 0.07]], 0.058, 'acc', 0, 0.006);   // coperchio dell'alimentazione
+      tubo(g, 0.013, 0.55, 'acc', 0, 0.012, -0.525, 8); volata(g, 0.016, -0.817, 0.012, lo);
+      profilo(g, [[-0.66, -0.036], [-0.6, -0.036], [-0.6, 0.03], [-0.618, 0.092], [-0.634, 0.092], [-0.66, 0.03]], 0.024, 'acc', 0, 0.004);   // presa di gas con il mirino
+      tubo(g, 0.01, 0.38, 'accC', 0, -0.026, -0.45, 6);   // cilindro del gas
+      sezione(g, 0.05, 0.03, 0.012, -0.57, -0.255, 'acc', 0.036);   // paracalore
+      sezione(g, 0.066, 0.058, 0.016, -0.52, -0.25, 'nero', -0.042);   // astina
+      [-1, 1].forEach(s => blocco(g, 0.009, 0.009, 0.32, 'acc', s * 0.03, -0.082, -0.47)); blocco(g, 0.07, 0.02, 0.024, 'acc', 0, -0.05, -0.625);   // bipiede chiuso sotto l'astina
+      // maniglia di trasporto, piegata di lato
+      tubo(g, 0.009, 0.1, 'nero', 0.046, 0.06, -0.3, 6); blocco(g, 0.04, 0.008, 0.012, 'acc', 0.028, 0.05, -0.26).rotation.z = 0.5;
+      profilo(g, [[0.07, -0.06], [0.126, -0.06], [0.172, -0.2], [0.157, -0.21], [0.11, -0.21], [0.066, -0.09]], 0.044, 'nero', 0, 0.012);
+      grilletto(g, 0.035, -0.07);
+      profilo(g, [[0.25, 0.046], [0.555, 0.06], [0.6, 0.05], [0.604, -0.1], [0.57, -0.112], [0.4, -0.076], [0.25, -0.05]], 0.054, 'nero', 0, 0.013);   // calcio pieno
+      profilo(g, [[0.045, 0.05], [0.115, 0.05], [0.115, 0.09], [0.1, 0.106], [0.06, 0.106], [0.045, 0.09]], 0.03, 'acc', 0, 0.004);   // alzo
+      const car = mobile(g, 'car'); blocco(car, 0.1, 0.135, 0.17, 'verde', -0.004, -0.133, -0.11); blocco(car, 0.012, 0.085, 0.05, 'ottone', -0.04, 0.0, -0.13).rotation.z = 0.2;   // scatola e nastro
+      const ot = mobile(g, 'ot'); blocco(ot, 0.016, 0.02, 0.03, 'accC', 0.04, 0.0, -0.09);
+      if (!lo) {
+        [-0.016, 0, 0.016].forEach(x => blocco(g, 0.007, 0.005, 0.19, 'accC', x, 0.088, -0.1)); blocco(g, 0.05, 0.014, 0.014, 'accC', 0, 0.062, 0.03);
+        for (let i = 0; i < 5; i++) blocco(g, 0.02, 0.004, 0.03, 'buio', 0, 0.0515, -0.54 + i * 0.062);
+        for (let i = 0; i < 4; i++) [-1, 1].forEach(s => blocco(g, 0.004, 0.012, 0.045, 'gomma', s * 0.0325, -0.04, -0.48 + i * 0.062));
+        [-1, 1].forEach(s => blocco(g, 0.004, 0.018, 0.014, 'acc', s * 0.01, 0.1, -0.626)); blocco(g, 0.004, 0.016, 0.004, 'accC', 0, 0.096, -0.626);
+        perno(g, 0.01, 0.012, 'accC', 0.02, 0.085, 0.08); blocco(g, 0.004, 0.006, 0.2, 'buio', 0.0325, 0.0, 0.0); viti(g, [[0.2, 0.0], [-0.2, 0.02], [0.2, -0.04]], 0.0325);
+        blocco(car, 0.104, 0.012, 0.174, 'nero', -0.004, -0.07, -0.11); blocco(car, 0.03, 0.03, 0.06, 'nero', -0.004, -0.058, -0.11); blocco(g, 0.05, 0.02, 0.008, 'nero', 0, 0.066, 0.602);
+        manoDestra(g, -0.135, 0.122, 0.025); manoSinistra(mobile(g, 'sx'), -0.07, -0.42, 0.033);
+      }
+      const s = {};
+      return { root: g, bocca: -0.855, anim(P_, t, dt, i) { scatto(s, dt, i.colpo, 0.06); const r = fuori(i.ric); P_.ot.position.z = tira(i.ric) * 0.12; P_.car.position.set(-r * 0.1, -r * 0.2, 0); g.rotation.z = r * 0.22; P_.sx.position.set(-r * 0.03, -r * 0.16, r * 0.3); P_.sx.rotation.x = r * 0.3; } };
+    },
+    /* M1911: carrello con le tacche dietro, guancette di legno, cane a vista, sicura dorsale */
+    m1911(lo) {
+      const g = new T.Group();
+      const c = mobile(g, 'ot'); profilo(c, [[-0.19, 0.038], [0.07, 0.038], [0.077, 0.026], [0.077, -0.004], [-0.19, -0.004]], 0.036, 'acc', 0, 0.006);
+      blocco(c, 0.005, 0.01, 0.012, 'acc', 0, 0.042, -0.178); blocco(c, 0.02, 0.01, 0.012, 'acc', 0, 0.042, 0.062); tubo(c, 0.0075, 0.008, 'buio', 0, 0.02, -0.188, 8);
+      profilo(g, [[-0.145, -0.004], [0.08, -0.004], [0.104, -0.012], [0.086, -0.032], [0.116, -0.168], [0.106, -0.178], [0.04, -0.178], [0.006, -0.046], [-0.03, -0.03], [-0.145, -0.028]], 0.03, 'acc', 0, 0.006);
+      profilo(g, [[0.014, -0.04], [0.08, -0.035], [0.107, -0.162], [0.046, -0.167]], 0.04, 'legno', 0, 0.007);   // guancette
+      grilletto(g, -0.024, -0.03, 0.019, 1.25);
+      const car = mobile(g, 'car'); blocco(car, 0.024, 0.14, 0.04, 'accC', 0, -0.105, 0.066).rotation.x = -0.22; blocco(car, 0.028, 0.008, 0.05, 'accC', 0, -0.182, 0.076);
+      blocco(g, 0.01, 0.022, 0.012, 'acc', 0, 0.012, 0.088).rotation.x = -0.6;   // cane
+      if (!lo) {
+        tacche(c, 6, 0.0175, 0.018, 0.02, 0.03); blocco(c, 0.004, 0.016, 0.045, 'buio', 0.0165, 0.024, -0.04); tubo(c, 0.006, 0.008, 'accC', 0, 0.004, -0.188, 6);
+        viti(g, [[0.045, -0.06, 0.004], [0.085, -0.14, 0.004]], 0.0205); blocco(g, 0.005, 0.01, 0.03, 'accC', -0.0165, -0.012, 0.055); blocco(g, 0.005, 0.008, 0.04, 'accC', -0.0165, -0.012, -0.03);
+        dueMani(g, -0.1, 0.065, 0.021);
+      }
+      const s = {};
+      return { root: g, bocca: -0.195, anim(P_, t, dt, i) { const k = scatto(s, dt, i.colpo, 0.08), r = fuori(i.ric); P_.ot.position.z = k * 0.055; P_.car.position.set(0, -r * 0.2, r * 0.045); g.rotation.z = r * 0.4; P_.sx.position.set(-r * 0.05, -r * 0.14, r * 0.1); } };
+    },
+    /* M9: carrello aperto sopra, con la canna scoperta; leve della sicura sui due lati, tutto nero */
+    m9(lo) {
+      const g = new T.Group();
+      tubo(g, 0.0095, 0.2, 'accC', 0, 0.02, -0.1, 8); tubo(g, 0.006, 0.006, 'buio', 0, 0.02, -0.199, 6);   // la canna che si vede
+      const c = mobile(g, 'ot'); profilo(c, [[-0.03, 0.04], [0.076, 0.04], [0.086, 0.026], [0.086, -0.002], [-0.03, -0.002]], 0.038, 'acc', 0, 0.006);
+      [-1, 1].forEach(s => blocco(c, 0.009, 0.026, 0.16, 'acc', s * 0.0145, 0.011, -0.108)); blocco(c, 0.038, 0.01, 0.16, 'acc', 0, 0.002, -0.108);
+      blocco(c, 0.03, 0.014, 0.026, 'acc', 0, 0.03, -0.177); blocco(c, 0.005, 0.01, 0.01, 'acc', 0, 0.042, -0.178); blocco(c, 0.02, 0.01, 0.01, 'acc', 0, 0.044, 0.07);
+      profilo(g, [[-0.155, -0.003], [0.086, -0.003], [0.104, -0.016], [0.09, -0.04], [0.118, -0.176], [0.104, -0.186], [0.04, -0.186], [0.01, -0.05], [-0.02, -0.036], [-0.155, -0.03]], 0.032, 'acc', 0, 0.006);
+      profilo(g, [[0.018, -0.045], [0.084, -0.04], [0.11, -0.17], [0.05, -0.175]], 0.042, 'nero', 0, 0.008);
+      grilletto(g, -0.022, -0.032, 0.02, 1.3);
+      const car = mobile(g, 'car'); blocco(car, 0.026, 0.14, 0.044, 'accC', 0, -0.112, 0.068).rotation.x = -0.21; blocco(car, 0.03, 0.01, 0.056, 'nero', 0, -0.19, 0.076);
+      uovo(g, 0.006, 0.012, 0.01, 'acc', 0, 0.014, 0.096);   // cane tondo
+      if (!lo) {
+        tacche(c, 6, 0.0185, 0.02, 0.025, 0.03); [-1, 1].forEach(s => blocco(c, 0.006, 0.008, 0.024, 'accC', s * 0.021, 0.022, 0.064).rotation.x = 0.3);   // sicura sui due lati
+        blocco(g, 0.004, 0.008, 0.045, 'accC', -0.0175, -0.014, -0.02); viti(g, [[0.05, -0.065, 0.004], [0.09, -0.15, 0.004]], 0.0215); blocco(g, 0.034, 0.012, 0.006, 'acc', 0, -0.06, -0.058);
+        dueMani(g, -0.105, 0.067, 0.022);
+      }
+      const s = {};
+      return { root: g, bocca: -0.205, anim(P_, t, dt, i) { const k = scatto(s, dt, i.colpo, 0.08), r = fuori(i.ric); P_.ot.position.z = k * 0.055; P_.car.position.set(0, -r * 0.2, r * 0.045); g.rotation.z = r * 0.4; P_.sx.position.set(-r * 0.05, -r * 0.14, r * 0.1); } };
+    },
+    /* Makarov: piccola e tonda, impugnatura di bachelite marrone in un pezzo solo, liscia */
+    makarov(lo) {
+      const g = new T.Group();
+      const c = mobile(g, 'ot'); profilo(c, [[-0.14, 0.028], [-0.132, 0.038], [0.058, 0.038], [0.07, 0.022], [0.07, -0.004], [-0.14, -0.004]], 0.034, 'acc', 0, 0.009);
+      blocco(c, 0.004, 0.008, 0.01, 'acc', 0, 0.041, -0.128); blocco(c, 0.016, 0.008, 0.01, 'acc', 0, 0.041, 0.052); tubo(c, 0.0065, 0.008, 'buio', 0, 0.018, -0.138, 8);
+      profilo(g, [[-0.112, -0.004], [0.07, -0.004], [0.082, -0.016], [0.072, -0.036], [0.088, -0.142], [0.078, -0.152], [0.02, -0.152], [0.0, -0.046], [-0.02, -0.03], [-0.112, -0.028]], 0.028, 'acc', 0, 0.006);
+      profilo(g, [[0.014, -0.04], [0.078, -0.034], [0.096, -0.14], [0.03, -0.146]], 0.04, 'bachelite', 0, 0.011);
+      grilletto(g, -0.026, -0.03, 0.018, 1.25);
+      const car = mobile(g, 'car'); blocco(car, 0.022, 0.11, 0.036, 'accC', 0, -0.092, 0.05).rotation.x = -0.16; blocco(car, 0.026, 0.008, 0.05, 'accC', 0, -0.156, 0.054);
+      blocco(g, 0.008, 0.016, 0.01, 'acc', 0, 0.012, 0.076).rotation.x = -0.5;
+      if (!lo) {
+        tacche(c, 5, 0.0165, 0.018, 0.022, 0.026); blocco(c, 0.005, 0.008, 0.02, 'accC', -0.0185, 0.022, 0.05).rotation.x = -0.4; blocco(c, 0.004, 0.012, 0.032, 'buio', 0.0155, 0.026, -0.03);
+        perno(g, 0.005, 0.004, 'accC', -0.021, -0.09, 0.056); pz(g, new T.TorusGeometry(0.007, 0.002, 4, 8), 'accC', -0.016, -0.15, 0.085).rotation.y = PI / 2;   // vite e anello del correggiolo
+        dueMani(g, -0.092, 0.05, 0.021);
+      }
+      const s = {};
+      return { root: g, bocca: -0.145, anim(P_, t, dt, i) { const k = scatto(s, dt, i.colpo, 0.075), r = fuori(i.ric); P_.ot.position.z = k * 0.045; P_.car.position.set(0, -r * 0.17, r * 0.03); g.rotation.z = r * 0.4; P_.sx.position.set(-r * 0.05, -r * 0.14, r * 0.1); } };
+    },
+    /* Skorpion vz.61: pistola mitragliatrice. Caricatore curvo davanti al grilletto, calcio di filo ripiegato sopra, pomelli d'armamento ai lati */
+    skorpion(lo) {
+      const g = new T.Group();
+      profilo(g, [[-0.225, 0.042], [0.1, 0.042], [0.112, 0.026], [0.112, -0.01], [-0.225, -0.01]], 0.04, 'acc', 0, 0.007);
+      profilo(g, [[-0.2, -0.008], [0.112, -0.008], [0.112, -0.034], [0.02, -0.042], [-0.19, -0.042]], 0.036, 'acc', 0, 0.006);
+      tubo(g, 0.0085, 0.05, 'acc', 0, 0.015, -0.245, 8); tubo(g, 0.005, 0.006, 'buio', 0, 0.015, -0.268, 6);
+      profilo(g, [[0.022, -0.04], [0.086, -0.035], [0.118, -0.15], [0.102, -0.166], [0.052, -0.166], [0.03, -0.1]], 0.04, 'legno', 0, 0.012);
+      grilletto(g, -0.014, -0.042, 0.02, 1.4);
+      // calcio di filo ripiegato in avanti: due aste sopra il castello e la spalliera ad arco davanti alla bocca
+      [-1, 1].forEach(s => { blocco(g, 0.005, 0.005, 0.345, 'accC', s * 0.024, 0.05, -0.07); blocco(g, 0.005, 0.03, 0.005, 'accC', s * 0.024, 0.036, -0.243); });
+      blocco(g, 0.053, 0.005, 0.005, 'accC', 0, 0.022, -0.243); blocco(g, 0.05, 0.012, 0.012, 'acc', 0, 0.044, 0.104);
+      [-0.2, 0.07].forEach(z => { [-1, 1].forEach(s => blocco(g, 0.004, 0.018, 0.016, 'acc', s * 0.009, 0.05, z)); });   // orecchie del mirino e dell'alzo
+      const car = mobile(g, 'car'); profilo(car, [[-0.128, -0.04], [-0.072, -0.04], [-0.078, -0.1], [-0.1, -0.172], [-0.154, -0.16], [-0.138, -0.1]], 0.022, 'accC', 0, 0.004);
+      const ot = mobile(g, 'ot'); perno(ot, 0.009, 0.052, 'accC', 0, 0.022, -0.085);   // pomelli d'armamento
+      if (!lo) {
+        blocco(g, 0.004, 0.014, 0.004, 'accC', 0, 0.05, -0.2); blocco(g, 0.012, 0.012, 0.004, 'accC', 0, 0.048, 0.07);
+        blocco(g, 0.004, 0.016, 0.05, 'buio', 0.0185, 0.026, -0.03); viti(g, [[0.09, -0.02], [-0.17, -0.025], [0.07, -0.1, 0.004]], 0.0205); blocco(g, 0.005, 0.008, 0.024, 'accC', -0.0195, -0.02, 0.04);
+        blocco(car, 0.025, 0.008, 0.06, 'acc', 0, -0.168, -0.128).rotation.x = 0.22;
+        dueMani(g, -0.1, 0.07, 0.021);
+      }
+      const s = {};
+      return { root: g, bocca: -0.27, anim(P_, t, dt, i) { const k = scatto(s, dt, i.colpo, 0.05), r = fuori(i.ric); P_.ot.position.z = Math.max(k, tira(i.ric)) * 0.05; P_.car.position.set(0, -r * 0.18, r * 0.02); P_.car.rotation.x = r * 0.2; g.rotation.z = r * 0.3; P_.sx.position.set(-r * 0.03, -r * 0.12, -r * 0.06); } };
+    },
+    /* Nagant M1895: revolver a sette colpi, canna lunga e sottile, cane a vista, guance di legno e anello per il correggiolo */
+    nagant(lo) {
+      const g = new T.Group();
+      profilo(g, [[-0.118, 0.032], [0.0, 0.036], [0.02, 0.03], [0.026, 0.0], [0.046, -0.02], [0.072, -0.13], [0.056, -0.142], [0.02, -0.136], [0.0, -0.046], [-0.03, -0.038], [-0.118, -0.038]], 0.026, 'acc', 0, 0.005,
+        [[-0.094, 0.026], [-0.03, 0.026], [-0.03, -0.03], [-0.094, -0.03]]);   // il fusto con la finestra del tamburo
+      tubo(g, 0.0082, 0.14, 'acc', 0, 0.015, -0.182, 8, 0.0095); tubo(g, 0.005, 0.006, 'buio', 0, 0.015, -0.25, 6);
+      profilo(g, [[-0.246, 0.02], [-0.226, 0.02], [-0.226, 0.034], [-0.234, 0.042], [-0.244, 0.034]], 0.005, 'acc', 0, 0.001);   // mirino a mezzaluna
+      tubo(g, 0.005, 0.11, 'accC', 0.008, -0.004, -0.165, 6);   // bacchetta dell'estrattore
+      profilo(g, [[0.022, -0.016], [0.05, -0.024], [0.08, -0.13], [0.062, -0.148], [0.02, -0.142], [0.002, -0.05]], 0.038, 'legno', 0, 0.01);
+      grilletto(g, -0.008, -0.04, 0.019, 1.2);
+      profilo(g, [[0.012, 0.02], [0.03, 0.05], [0.048, 0.052], [0.04, 0.034], [0.03, 0.004]], 0.01, 'acc', 0, 0.002);   // cane
+      // il tamburo gira di un settimo di giro a ogni colpo
+      const ot = mobile(g, 'ot', 0, -0.002, -0.062); tubo(ot, 0.027, 0.056, 'accC', 0, 0, 0, 14);
+      for (let i = 0; i < 7; i++) { const a = i / 7 * PI * 2 + PI / 7, sc = blocco(ot, 0.011, 0.006, 0.036, 'acc', Math.sin(a) * 0.0255, Math.cos(a) * 0.0255, 0.012); sc.rotation.z = -a; }
+      if (!lo) {
+        pz(g, new T.TorusGeometry(0.008, 0.002, 4, 8), 'accC', 0, -0.152, 0.042).rotation.y = PI / 2; blocco(g, 0.014, 0.008, 0.004, 'buio', 0, 0.036, 0.008);
+        blocco(g, 0.006, 0.03, 0.02, 'acc', 0.0155, 0.0, -0.022); viti(g, [[0.04, -0.07, 0.004], [-0.105, -0.02, 0.004]], 0.0195);
+        dueMani(g, -0.085, 0.045, 0.02);
+      }
+      const s = { a: 0, v: 0 };
+      return { root: g, bocca: -0.255, anim(P_, t, dt, i) { if (i.colpo && !s.giu) s.v += PI * 2 / 7; s.giu = !!i.colpo; s.a += (s.v - s.a) * Math.min(1, dt * 16); const r = fuori(i.ric); P_.ot.rotation.z = s.a + i.ric * PI * 2; g.rotation.z = r * 0.45; P_.sx.position.set(r * 0.02, r * 0.07, -r * 0.03); } };
     }
   };
+  // ogni disegno si puo' chiedere pieno o semplice: in quello semplice i tubi hanno meno lati e i profili non sono smussati
+  const MODELLI = {};
+  Object.keys(DISEGNI).forEach(k => { MODELLI[k] = lo => { basso = !!lo; try { return DISEGNI[k](lo); } finally { basso = false; } }; });
   // dove sta in mano in prima persona (x a destra, y in basso, z avanti) e quanto e' grande
   const POSA = {
-    // mira = altezza della linea di mira nel modello (per centrare il mirino quando si mira)
-    falco: { x: 0.21, y: -0.2, z: -0.58, s: 0.6, mira: 0.126 }, vespa: { x: 0.2, y: -0.19, z: -0.5, s: 0.66, mira: 0.12 },
-    bufera: { x: 0.21, y: -0.19, z: -0.58, s: 0.6, mira: 0.064 }, aquila: { x: 0.22, y: -0.21, z: -0.6, s: 0.56, mira: 0.12 },
-    tuono: { x: 0.22, y: -0.215, z: -0.6, s: 0.58, mira: 0.1 }, saetta: { x: 0.21, y: -0.2, z: -0.55, s: 0.62, mira: 0.118 },
-    grillo: { x: 0.19, y: -0.17, z: -0.42, s: 0.8, mira: 0.061 }
+    // mira = altezza della linea di mira nel modello (per centrare il mirino quando si mira).
+    // z: quanto sta avanti. Le armi lunghe stanno vicine: il calcio finisce dietro l'occhio e mirando si guarda da subito dietro l'alzo
+    akm: { x: 0.21, y: -0.19, z: -0.31, s: 0.6, mira: 0.087 }, m4a1: { x: 0.21, y: -0.2, z: -0.34, s: 0.6, mira: 0.106 },
+    m16a4: { x: 0.21, y: -0.2, z: -0.4, s: 0.58, mira: 0.108 }, famas: { x: 0.21, y: -0.21, z: -0.46, s: 0.6, mira: 0.176 },
+    mp5: { x: 0.2, y: -0.19, z: -0.43, s: 0.62, mira: 0.09 }, uzi: { x: 0.2, y: -0.18, z: -0.47, s: 0.64, mira: 0.086 },
+    m1014: { x: 0.21, y: -0.19, z: -0.38, s: 0.58, mira: 0.076 }, svd: { x: 0.22, y: -0.21, z: -0.38, s: 0.56, mira: 0.115 },
+    m24: { x: 0.22, y: -0.2, z: -0.36, s: 0.56, mira: 0.09 }, m249: { x: 0.22, y: -0.215, z: -0.39, s: 0.58, mira: 0.102 },
+    m1911: { x: 0.19, y: -0.17, z: -0.42, s: 0.8, mira: 0.05 }, m9: { x: 0.19, y: -0.17, z: -0.42, s: 0.8, mira: 0.052 },
+    makarov: { x: 0.19, y: -0.165, z: -0.42, s: 0.8, mira: 0.048 }, skorpion: { x: 0.19, y: -0.175, z: -0.44, s: 0.78, mira: 0.062 },
+    nagant: { x: 0.19, y: -0.165, z: -0.42, s: 0.8, mira: 0.046 }
   };
+
 
   /* ---------- la trama (metallo spazzolato, polimero, legno, stoffa: una per canale) e il materiale ---------- */
   let texTrama = null, texAmb = null, matArma = null, matSagoma = null;
@@ -18201,8 +18499,8 @@ body.nc-attivo #nc-hud{display:block}
   }
   /* l'arma in mano a me: opz.braccia = { mano, avamb, polso, manica } i colori del mio abitante */
   function inMano(id, opz) {
-    const f = MODELLI[id] || MODELLI.falco, mod = f(false), pk = impacchetta(mod, opz), g0 = mod.root;
-    return { root: pk.root, bocca: mod.bocca, posa: POSA[id] || POSA.falco, id, anim(t, dt, i) { mod.anim(pk.P, t, dt, i); pk.root.rotation.z = g0.rotation.z; } };
+    const f = MODELLI[id] || MODELLI.m4a1, mod = f(false), pk = impacchetta(mod, opz), g0 = mod.root;
+    return { root: pk.root, bocca: mod.bocca, posa: POSA[id] || POSA.m4a1, id, anim(t, dt, i) { mod.anim(pk.P, t, dt, i); pk.root.rotation.z = g0.rotation.z; } };
   }
 
   /* ---------- l'arma in mano agli altri (e a terra come bottino): la stessa forma senza minuterie, una maglia sola ---------- */
@@ -18210,7 +18508,7 @@ body.nc-attivo #nc-hud{display:block}
   function sagomaMat() { return matSagoma || (matSagoma = new T.MeshLambertMaterial({ name: 'fronte:sagoma', vertexColors: true })); }
   function geoSagoma(id) {
     if (geoSag[id]) return geoSag[id];
-    const mod = (MODELLI[id] || MODELLI.falco)(true); mod.root.traverse(o => { if (o.isMesh && o.userData.vetro) o.removeFromParent(); });
+    const mod = (MODELLI[id] || MODELLI.m4a1)(true); mod.root.traverse(o => { if (o.isMesh && o.userData.vetro) o.removeFromParent(); });
     const geo = fondi(mod.root); mod.root.traverse(o => { if (o.isMesh && o.geometry) o.geometry.dispose(); }); geo.userData.bocca = mod.bocca; geo.userData.condivisa = true;
     return (geoSag[id] = geo);
   }
@@ -18271,10 +18569,26 @@ body.nc-attivo #nc-hud{display:block}
     g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(v, t + 0.005); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     o.connect(g); g.connect(out); o.start(t); o.stop(t + dur + 0.02);
   }
+  // che rumore fa ogni arma (i nomi sono quelli di SPARI qui sotto)
+  const SUONO = { akm: 'fucile', m4a1: 'medio', m16a4: 'medio', famas: 'medio', mp5: 'leggero', uzi: 'leggero', m1014: 'calibro12', svd: 'cecchino', m24: 'otturatore', m249: 'mitraglia', m1911: 'pistolaGrossa', m9: 'pistola', makarov: 'pistola', skorpion: 'leggero', nagant: 'revolver' };
   const SPARI = {
     leggero: (o, t, v, l) => { rumore(o, t, 'bandpass', l ? 900 : 1700, 0.9, 0.3 * v, 0.07); tono(o, t, 260, 90, 0.18 * v, 0.06); },
     medio: (o, t, v, l) => { rumore(o, t, 'bandpass', l ? 600 : 1100, 0.7, 0.36 * v, 0.11); tono(o, t, 170, 55, 0.3 * v, 0.1); rumore(o, t + 0.02, 'lowpass', 500, 0, 0.08 * v, 0.25); },
     pesante: (o, t, v, l) => { rumore(o, t, 'lowpass', l ? 500 : 900, 0, 0.5 * v, 0.22); tono(o, t, 120, 40, 0.42 * v, 0.2); rumore(o, t + 0.05, 'lowpass', 350, 0, 0.12 * v, 0.6); },
+    // 7,62 corto: piu' basso e piu' secco del 5,56
+    fucile: (o, t, v, l) => { rumore(o, t, 'bandpass', l ? 520 : 900, 0.7, 0.42 * v, 0.13); tono(o, t, 150, 45, 0.36 * v, 0.13); rumore(o, t + 0.02, 'lowpass', 420, 0, 0.1 * v, 0.3); },
+    // fucili di precisione: schiocco, botto profondo e coda lunga
+    cecchino: (o, t, v, l) => { if (!l) rumore(o, t, 'highpass', 2600, 0, 0.16 * v, 0.03); rumore(o, t, 'lowpass', l ? 450 : 1000, 0, 0.55 * v, 0.26); tono(o, t, 110, 34, 0.46 * v, 0.24); rumore(o, t + 0.06, 'lowpass', 300, 0, 0.14 * v, 0.8); },
+    // lo stesso botto, poi l'otturatore aperto e richiuso a mano
+    otturatore: (o, t, v, l) => { SPARI.cecchino(o, t, v, l); if (!l) { rumore(o, t + 0.3, 'bandpass', 2300, 5, 0.07 * v, 0.04); rumore(o, t + 0.5, 'bandpass', 1500, 4, 0.08 * v, 0.05); rumore(o, t + 0.72, 'bandpass', 2700, 5, 0.07 * v, 0.04); } },
+    // mitragliatrice: corpo basso ma corto, perche' i colpi si accavallano
+    mitraglia: (o, t, v, l) => { rumore(o, t, 'bandpass', l ? 480 : 820, 0.6, 0.4 * v, 0.1); tono(o, t, 135, 48, 0.36 * v, 0.1); rumore(o, t + 0.015, 'lowpass', 380, 0, 0.08 * v, 0.2); },
+    // calibro 12 semiautomatico: il botto della pompa senza la pompa
+    calibro12: (o, t, v, l) => { rumore(o, t, 'lowpass', l ? 600 : 1200, 0, 0.55 * v, 0.26); tono(o, t, 135, 42, 0.42 * v, 0.18); rumore(o, t + 0.05, 'lowpass', 320, 0, 0.1 * v, 0.4); },
+    // pistole: 9 mm secca, .45 piu' grossa, revolver con lo scatto del cane prima del colpo
+    pistola: (o, t, v, l) => { rumore(o, t, 'bandpass', l ? 800 : 1500, 0.9, 0.32 * v, 0.075); tono(o, t, 230, 80, 0.2 * v, 0.07); },
+    pistolaGrossa: (o, t, v, l) => { rumore(o, t, 'bandpass', l ? 600 : 1050, 0.8, 0.36 * v, 0.1); tono(o, t, 165, 55, 0.3 * v, 0.1); rumore(o, t + 0.02, 'lowpass', 450, 0, 0.06 * v, 0.18); },
+    revolver: (o, t, v, l) => { if (!l) rumore(o, t, 'bandpass', 3400, 7, 0.06 * v, 0.02); rumore(o, t + 0.012, 'bandpass', l ? 700 : 1250, 0.8, 0.34 * v, 0.09); tono(o, t + 0.012, 190, 60, 0.26 * v, 0.09); rumore(o, t + 0.03, 'lowpass', 500, 0, 0.06 * v, 0.2); },
     pompa: (o, t, v, l) => { rumore(o, t, 'lowpass', l ? 600 : 1200, 0, 0.55 * v, 0.28); tono(o, t, 140, 45, 0.4 * v, 0.18); if (!l) { rumore(o, t + 0.32, 'bandpass', 2400, 4, 0.08 * v, 0.05); rumore(o, t + 0.45, 'bandpass', 2000, 4, 0.08 * v, 0.05); } }
   };
   const S = {
@@ -18299,7 +18613,7 @@ body.nc-attivo #nc-hud{display:block}
     avviso() { if (muti()) return; const t = ac.currentTime; [0, 0.18].forEach(d => tono(mst, t + d, 740, 740, 0.08, 0.14, 'triangle')); }
   };
 
-  B.FronteArmi = { inMano, sagoma, geoSagoma, fondi, POSA, MODELLI, suoni: S, libera() { [texTrama, texAmb, texVetro].forEach(t => { if (t) t.dispose(); }); } };
+  B.FronteArmi = { inMano, sagoma, geoSagoma, fondi, POSA, MODELLI, SUONO, SPARI, suoni: S, libera() { [texTrama, texAmb, texVetro].forEach(t => { if (t) t.dispose(); }); } };
 })();
 </script>
 <script>
@@ -18812,7 +19126,7 @@ body.nc-attivo #nc-hud{display:block}
       // solo per l'occhio: il colpo che non trova niente si ferma a terra (polvere e segno), le regole non cambiano
       let tt = h.t, suolo = false; if (!h.chi && d.y < -0.001) { const tg = (o.y - 0.02) / -d.y; if (tg < tt) { tt = tg; suolo = true; } }
       const ex = o.x + d.x * tt, ey = o.y + d.y * tt, ez = o.z + d.z * tt;
-      if (k < 3 && (!s.io || Math.random() < 0.7)) fx.scia(bx, by, bz, ex, ey, ez, def.suono !== 'leggero');
+      if (k < 3 && (!s.io || Math.random() < 0.7)) fx.scia(bx, by, bz, ex, ey, ez, !/^(leggero|pistola)$/.test(def.suono));
       if (h.chi) { const c = colpiti.get(h.chi) || { d: 0, testa: false }; c.d += RG.danno(w.id, h.t, h.testa, w.rar); c.testa = c.testa || h.testa; colpiti.set(h.chi, c); if (k < 2) fx.impatto(ex, ey, ez, -d.x, -d.y, -d.z, 'soldato'); }
       else if ((h.muro || suolo) && k < 5) { const q = FX.superficie(lista, mp, ex, ey, ez, d.x, d.y, d.z); fx.impatto(ex, ey, ez, q.nx, q.ny, q.nz, q.sup); }
     }
@@ -18820,7 +19134,7 @@ body.nc-attivo #nc-hud{display:block}
     if (!s.io) fx.lampo(bx, by, bz, dv.x, dv.y, dv.z);
     // il bossolo salta fuori a destra dell'arma (solo se sono vicino)
     if (s.io || (io && Math.hypot(s.x - io.x, s.z - io.z) < 28)) { const rx = -Math.cos(s.yaw), rz = Math.sin(s.yaw); fx.bossolo(bx - dv.x * 0.25 + rx * 0.04, by + 0.02, bz - dv.z * 0.25 + rz * 0.04, rx * rnd(1.6, 2.6) - dv.x * 0.5, rnd(1.4, 2.4), rz * rnd(1.6, 2.6) - dv.z * 0.5); }
-    s.tRadar = def.suono === 'leggero' && def.cap > 20 ? 1.2 : 2;   // chi spara compare sul radar degli avversari
+    s.tRadar = /^(leggero|pistola)$/.test(def.suono) && def.cap > 20 ? 1.2 : 2;   // chi spara compare sul radar degli avversari
     // il suono: forte per me, piu' piano e smorzato da lontano
     if (s.io) SN.sparo(def.suono, 0.9);
     else if (io) { const dx = s.x - io.x, dz = s.z - io.z, dist = Math.hypot(dx, dz), rel = angDiff(io.yaw, Math.atan2(dx, dz)); SN.sparo(def.suono, clamp(1.1 - dist / 70, 0, 0.8), -Math.sin(rel) * 0.8, dist > 25); }
