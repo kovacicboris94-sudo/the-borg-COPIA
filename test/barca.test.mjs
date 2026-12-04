@@ -1,6 +1,6 @@
 // Prove della Corsa in barca: regole del gioco (src/minigiochi/barca/regole.js), collegamenti nel gioco
-// (Sala Giochi, pagina, avvio) e la partita giocata davvero da Ada e Teo (agenti/giochi/barca.mjs).
-//   node test/barca.test.mjs      (per la parte degli agenti serve prima: cd agenti && npm ci)
+// (Sala Giochi, pagina, avvio). Per ora e' solo per i giocatori: Ada e Teo non la usano.
+//   node test/barca.test.mjs
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
@@ -132,43 +132,9 @@ for (const seme of [3, 17, 44, 91]) {
   ok(/premioGioco\('barca'/.test(g) && /B\.Miss\.ev\('barca'\)/.test(g), 'a fine corsa premio e missione');
 }
 
-// 10) Ada e Teo: la corsa e' nel manuale e si gioca davvero
+// 10) per ora la corsa e' solo per i giocatori (scelta di Boris, 4/12/2026): Ada e Teo non la vedono
 {
-  let agenti = null;
-  try { agenti = await import('../agenti/giochi/index.mjs'); } catch (e) { console.log('(salto la parte degli agenti: manca agenti/node_modules)'); }
-  if (agenti) {
-    const { GIOCHI } = agenti, G = GIOCHI.barca;
-    const { COSE, manuale } = await import('../agenti/borgo-cose.mjs');
-    const cosa = COSE.find(c => c.id === 'barca');
-    ok(cosa && cosa.gioco === 'barca' && cosa.dove === 'sala' && cosa.posti.length === 1, 'la Corsa in barca e\' una cosa usabile nella Sala Giochi');
-    ok(/Corsa in barca/.test(manuale('piazza')), 'e\' scritta nel manuale del prompt');
-    const sala = leggi('src/borgo/sala-giochi.js');
-    ok(sala.includes("porte.push({ id: 'gioco-barca'") && Math.abs(cosa.posti[0].z - (-13 + 3.2 + 1.5 + 1.3)) < 0.01, 'il posto degli agenti e\' la porta della vasca nel gioco');
-    let vinte = 0, monete = 0;
-    for (let k = 0; k < 200; k++) {
-      let st = G.nuova({ giocatori: [{ nome: 'Ada', esperienza: k < 100 ? 0.9 : 0.05 }], richiesta: '' });
-      let g = 0;
-      while (!G.fine(st) && g++ < 50) {
-        const d = G.domanda(st, 0);
-        assert.ok(d.testo.length > 20 && d.opzioni.length >= 1, 'domanda chiara');
-        const r = G.applica(st, 0, G.auto(st, 0)); assert.ok(r.ok, JSON.stringify(r));
-        st = JSON.parse(JSON.stringify(st));
-      }
-      const f = G.fine(st); assert.ok(f && f.testi[0], 'la corsa finisce');
-      if (k < 100 && f.esiti[0] === 'vinto') vinte++;
-      if (k >= 100 && f.esiti[0] === 'vinto') vinte -= 1;
-      monete += st.monete;
-    }
-    ok(vinte > 0, 'con esperienza si vince di piu\' che da principianti');
-    ok(monete > 200, 'si prendono monete (' + monete + ' in 200 corse)');
-    // la risposta sbagliata e' rifiutata, quella giusta tra le boe non fa perdere tempo
-    const st = G.nuova({ giocatori: [{ nome: 'Teo', esperienza: 0.5 }] });
-    ok(!G.applica(st, 0, 'vola sulla luna').ok, 'una risposta senza senso e\' rifiutata');
-    st.sit = { tipo: 'boe', varco: 'destra', indizio: 'destra' }; const t0 = st.t[0];
-    ok(G.applica(st, 0, 'destra').ok && st.colpi === 0, 'nel varco giusto si passa pulito');
-    ok(st.t[0] > t0, 'e intanto la corsa va avanti');
-    ok(G.regole && G.nome === 'Corsa in barca' && G.icona === '🚤', 'nome, icona e regole per la scheda dell\'abitante');
-  }
+  ok(!/barca/i.test(leggi('agenti/borgo-cose.mjs')) && !/barca/.test(leggi('agenti/giochi/index.mjs')), 'la Corsa in barca non e\' tra le cose di Ada e Teo');
 }
 
 console.log(`ok  corsa in barca: ${n} controlli`);
