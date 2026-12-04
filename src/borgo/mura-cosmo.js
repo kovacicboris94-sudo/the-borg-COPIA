@@ -27,6 +27,52 @@
   B.Cosmo = { oggetti: [] };
   const nomina = (obj, nome) => { obj.userData.nome = nome; B.Cosmo.oggetti.push({ obj, nome }); return obj; };
 
+  /* ---------- la forma di un asteroide: un sasso irregolare a facce piatte, con bozzi e crateri ----------
+     Lo spostamento dipende solo dalla direzione del vertice: i vertici doppi restano attaccati (niente crepe).
+     Restituisce { geo, linea }: geo ha il colore per vertice (crateri scuri, bordi chiari; con lava = braci accese),
+     linea ha le normali "a palla" per il contorno scuro. det = dettaglio dell'icosaedro (1 = 80 triangoli, 3 = 320, 5 = 720). */
+  function geoAsteroide(seed, det, lava) {
+    let s = (seed * 7919 + 17) % 2147483647; const r = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
+    for (let i = 0; i < 4; i++) r();
+    const ge = new T.IcosahedronGeometry(1, det === undefined ? 3 : det), p = ge.attributes.position, n = p.count;
+    const f = [0, 0, 0, 0, 0, 0].map(() => r() * 6.283), al = [0.82 + r() * 0.34, 0.68 + r() * 0.26, 0.8 + r() * 0.34];
+    const crateri = [];
+    for (let i = 0, nc = det === 0 ? 0 : 3 + Math.floor(r() * 3); i < nc; i++) {
+      const u = r() * 2 - 1, a = r() * 6.283, q = Math.sqrt(1 - u * u);
+      crateri.push({ x: q * Math.cos(a), y: u, z: q * Math.sin(a), amp: 0.34 + r() * 0.3, prof: 0.15 + r() * 0.12 });
+    }
+    const col = new Float32Array(n * 3), nor = new Float32Array(n * 3), v = new T.Vector3();
+    let faccia = 0;
+    for (let j = 0; j < n; j++) {
+      if (j % 3 === 0) faccia = (r() - 0.5) * 0.2;   // ogni faccia ha una sfumatura sua: il sasso resta leggibile anche in ombra
+      v.fromBufferAttribute(p, j).normalize();
+      let h = 1 + 0.2 * Math.sin(v.x * 2.1 + f[0]) * Math.cos(v.y * 1.7 + f[1]) + 0.14 * Math.sin(v.z * 2.6 + f[2] + v.x * 1.3)
+        + 0.07 * Math.sin(v.x * 5.3 + f[3]) * Math.sin(v.y * 4.7 + f[4]) * Math.sin(v.z * 5.9 + f[5]);
+      const grana = Math.sin(v.x * 9.1 + f[1]) * Math.sin(v.y * 8.3 + f[2]) * Math.sin(v.z * 7.7 + f[0]);
+      let ombra = 0, bordo = 0;
+      for (const c of crateri) {
+        const q = Math.acos(Math.max(-1, Math.min(1, v.x * c.x + v.y * c.y + v.z * c.z))) / c.amp;
+        if (q < 1) { h -= c.prof * (1 - q * q); ombra = Math.max(ombra, (1 - q * q) * 0.34 + 0.12); }
+        else if (q < 1.4) { const k = 1 - (q - 1) / 0.4; h += c.prof * 0.4 * k; bordo = Math.max(bordo, k); }
+      }
+      nor.set([v.x, v.y, v.z], j * 3);
+      p.setXYZ(j, v.x * h * al[0], v.y * h * al[1], v.z * h * al[2]);
+      if (lava) {   // sasso infuocato: creste scure, solchi e crateri incandescenti
+        const k = Math.max(0, Math.min(1, (0.93 - h) * 3 + grana * 0.7 + ombra * 2.2 + faccia));
+        col.set(k < 0.5 ? [0.2 + k * 1.6, 0.1 + k * 0.6, 0.09 + k * 0.06] : [1, 0.4 + (k - 0.5) * 1.1, 0.12 + (k - 0.5) * 0.9], j * 3);
+      } else {
+        const chiazza = Math.sin(v.x * 1.9 + f[4]) * Math.sin(v.y * 2.3 + f[5]) + Math.sin(v.z * 3.1 + f[3]) * 0.5 > 0.25 ? 0.14 : 0;   // chiazze piu' scure, come i "mari" della luna
+        const k = Math.max(0.28, Math.min(1, 0.8 + faccia + (h - 1) * 0.8 + grana * 0.1 - chiazza - ombra * 1.25 + bordo * 0.3));
+        col.set([k, k * (0.96 + bordo * 0.04), k * (1.06 - bordo * 0.14 + ombra * 0.2)], j * 3);   // crateri freddi e scuri, bordi chiari e caldi
+      }
+    }
+    ge.setAttribute('color', new T.BufferAttribute(col, 3));
+    ge.computeVertexNormals(); ge.computeBoundingSphere();
+    const linea = new T.BufferGeometry(); linea.setAttribute('position', p); linea.setAttribute('normal', new T.BufferAttribute(nor, 3)); linea.boundingSphere = ge.boundingSphere;
+    return { geo: ge, linea };
+  }
+  B.Cosmo.geoAsteroide = geoAsteroide;
+
   B.costruisciMuraCosmo = function (o) {
     const { scene, ostacoli, anim, fadeVoci, edifici } = o;
     const ostBox = (cx, cz, w, d) => ostacoli.push({ t: 'b', x0: cx - w / 2, x1: cx + w / 2, z0: cz - d / 2, z1: cz + d / 2 });
@@ -157,134 +203,424 @@
     // la lastra dell'isola, larga abbastanza da reggere le mura
     scene.add(mesh(new T.BoxGeometry(PZ.w + 4.8, 2.2, PZ.d + 4.8), M('#8a7a82'), { x: CX, y: -1.12, z: CZ, lb: 0.05, cast: false }));
     const roccia = ['#6f6270', '#5f5463', '#7a6c78'];
+    // uno spuntone di roccia che pende sotto l'isola: facce piatte e irregolari, strati di colore (terra chiara in alto, roccia viola in fondo)
+    const matSpuntoni = M('#ffffff', { vertexColors: true }), matBordoS = B.PM.matLinea(0.05);
+    function spuntone(x, yCima, z, rr, h, lati, f) {
+      const ge = new T.ConeGeometry(rr, h, lati, 4, true); ge.rotateX(PI);   // punta in giu'
+      const p = ge.attributes.position;
+      for (let i = 0; i < p.count; i++) {
+        const X = p.getX(i), Y = p.getY(i), Z = p.getZ(i), a = Math.atan2(Z, X), u = 0.5 - Y / h;   // u: 0 in alto, 1 in punta
+        const k = 1 + Math.sin(a * 3 + f + u * 4) * 0.16 + Math.sin(a * 5 - f * 2 + u * 9) * 0.08 + (u > 0.05 && u < 0.95 ? Math.sin(u * 14 + f) * 0.07 : 0);
+        p.setXYZ(i, X * k + Math.sin(f + u * 2.5) * rr * 0.22 * u, Y, Z * k + Math.cos(f * 1.7 + u * 2) * rr * 0.22 * u);
+      }
+      ge.computeVertexNormals();
+      const piatta = ge.toNonIndexed(), q = piatta.attributes.position, col = new Float32Array(q.count * 3);
+      for (let i = 0; i < q.count; i += 3) {
+        const u = 0.5 - (q.getY(i) + q.getY(i + 1) + q.getY(i + 2)) / 3 / h, strato = Math.floor(u * 6 + Math.sin(f) * 0.5) % 2 ? 0.07 : 0, ombra = 0.92 + Math.sin(i * 12.9898 + f) * 0.08;
+        const c = [(0.6 - u * 0.24 - strato) * ombra, (0.5 - u * 0.2 - strato) * ombra, (0.49 - u * 0.1 - strato * 0.6) * ombra];
+        for (let k = 0; k < 3; k++) col.set(c, (i + k) * 3);
+      }
+      piatta.setAttribute('color', new T.BufferAttribute(col, 3)); piatta.computeVertexNormals();
+      const m = new T.Mesh(piatta, matSpuntoni); m.position.set(x, yCima - h / 2, z); m.castShadow = false; m.receiveShadow = true; m.add(new T.Mesh(ge, matBordoS)); m.children[0].castShadow = false;
+      return m;
+    }
     // la radice: un grande cono di roccia rovesciato sotto il centro
-    { const r = mesh(new T.ConeGeometry(40, 34, 9), M('#5f5463'), { x: CX, y: -2.2 - 17, z: CZ, cast: false, l: 0.06 }); r.rotation.x = PI; r.scale.set(1.35, 1, 1.05); scene.add(r); }
+    { const r = spuntone(CX, -2.2, CZ, 40, 34, 11, 1.3); r.scale.set(1.35, 1, 1.05); scene.add(r); }
     for (let i = 0; i < 34; i++) {
       const x = rnd(PZ.x0 + 3, PZ.x1 - 3), z = rnd(PZ.z0 + 3, PZ.z1 - 3), rr = rnd(3, 8), h = rnd(6, 18);
-      const c = mesh(new T.ConeGeometry(rr, h, 7), M(roccia[i % 3]), { x, y: -2.2 - h / 2 + rnd(0, 1.5), z, cast: false, l: 0.04 }); c.rotation.x = PI; c.rotation.y = rnd(0, PI); scene.add(c);
+      const c = spuntone(x, -2.2 + rnd(0, 1.5), z, rr, h, 8, i * 1.37); c.rotation.y = rnd(0, PI); scene.add(c);
     }
-    // cristalli che brillano sotto l'isola (non si accendono e spengono con la sera: sono magici)
-    const geoCri = new T.OctahedronGeometry(1, 0);
-    const CRI = ['#7fe3ff', '#c39bff', '#ff9bd8'];
-    for (let i = 0; i < 26; i++) {
-      const c = new T.Mesh(geoCri, new T.MeshBasicMaterial({ color: CRI[i % 3] })), s = rnd(0.8, 2.2);
-      c.scale.set(s * 0.6, s * 1.6, s * 0.6); c.position.set(rnd(PZ.x0 + 6, PZ.x1 - 6), rnd(-24, -5), rnd(PZ.z0 + 6, PZ.z1 - 6)); c.rotation.set(rnd(-0.4, 0.4) + PI, rnd(0, PI), rnd(-0.4, 0.4)); scene.add(c);
+    /* cristalli che brillano sotto l'isola (non si accendono e spengono con la sera: sono magici).
+       Ogni cristallo e' un prisma a sei facce con la punta; le facce hanno luminosita' diverse, come una gemma.
+       Tutti i ciuffi sono UNA mesh, e tutti gli aloni sono UNA nuvola di punti che pulsa: due disegni in tutto. */
+    const CRI = ['#7fe3ff', '#c39bff', '#ff9bd8'].map(c => new T.Color(c));
+    const gemma = (() => {   // la forma di base: alta 2, larga 1, punta in alto
+      const corpo = new T.CylinderGeometry(0.42, 0.5, 1.2, 6, 1, true).toNonIndexed(), punta = new T.ConeGeometry(0.42, 0.7, 6, 1, true).toNonIndexed(), fondo = new T.ConeGeometry(0.5, 0.3, 6, 1, true).toNonIndexed();
+      punta.translate(0, 0.95, 0); fondo.rotateX(PI); fondo.translate(0, -0.75, 0);
+      const ar = []; [corpo, punta, fondo].forEach(q => { q.computeVertexNormals(); const a = q.attributes.position, n = q.attributes.normal; for (let i = 0; i < a.count; i++) ar.push([new T.Vector3().fromBufferAttribute(a, i), new T.Vector3().fromBufferAttribute(n, i)]); q.dispose(); });
+      return ar;
+    })();
+    const LUCE_GEMMA = new T.Vector3(0.5, 0.6, 0.62).normalize();
+    // aggiunge un ciuffo (un cristallo grande e due piccoli storti) agli elenchi pos/col; m4 = dove e come e' girato
+    function ciuffoCristalli(pos, col, m4, tinta) {
+      const v = new T.Vector3(), n = new T.Vector3(), m = new T.Matrix4(), nm = new T.Matrix3(), q = new T.Quaternion(), e = new T.Euler();
+      [[0, 0, 0, 1, 0, 0], [0.42, -0.35, 0.1, 0.52, 0.5, 0.3], [-0.36, -0.42, -0.16, 0.42, -0.55, -0.4]].forEach(c => {
+        m.compose(v.set(c[0], c[1], c[2]), q.setFromEuler(e.set(c[5], 0, -c[4])), n.set(c[3], c[3], c[3])).premultiply(m4); nm.getNormalMatrix(m);
+        gemma.forEach(g => {
+          v.copy(g[0]).applyMatrix4(m); n.copy(g[1]).applyMatrix3(nm).normalize(); pos.push(v.x, v.y, v.z);
+          const k = 0.5 + 0.5 * Math.abs(n.dot(LUCE_GEMMA)) + (g[0].y > 0.9 ? 0.25 : 0), b = Math.max(0, k - 0.95) * 1.2;   // facce chiare e scure, punta quasi bianca
+          col.push(Math.min(1, tinta.r * k + b), Math.min(1, tinta.g * k + b), Math.min(1, tinta.b * k + b));
+        });
+      });
     }
+    const matCristalli = new T.MeshBasicMaterial({ vertexColors: true });
+    const geoDaElenchi = (pos, col) => { const ge = new T.BufferGeometry(); ge.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); ge.setAttribute('color', new T.Float32BufferAttribute(col, 3)); ge.computeVertexNormals(); ge.computeBoundingSphere(); return ge; };
+    const aloniCri = [];   // [x, y, z, r, g, b, grandezza, fase]
+    {
+      const pos = [], col = [], m4 = new T.Matrix4(), p = new T.Vector3(), q = new T.Quaternion(), e = new T.Euler(), sc = new T.Vector3();
+      for (let i = 0; i < 26; i++) {
+        const s = rnd(0.8, 2.2), t = CRI[i % 3];
+        p.set(rnd(PZ.x0 + 6, PZ.x1 - 6), rnd(-24, -5), rnd(PZ.z0 + 6, PZ.z1 - 6)); q.setFromEuler(e.set(rnd(-0.4, 0.4) + PI, rnd(0, PI), rnd(-0.4, 0.4))); sc.set(s * 1.1, s * 1.1, s * 1.1);
+        ciuffoCristalli(pos, col, m4.compose(p, q, sc), t); aloniCri.push([p.x, p.y, p.z, t.r, t.g, t.b, s * 5.5, i * 1.7]);
+      }
+      const c = new T.Mesh(geoDaElenchi(pos, col), matCristalli); c.castShadow = c.receiveShadow = false; c.userData.vivo = true; scene.add(c);
+    }
+    /* rocce sospese: quattro isolette che galleggiano accanto al borgo, con l'erba in cima e un ciuffo di cristalli sotto */
+    {
+      const geoIsoletta = f => {
+        const ge = new T.IcosahedronGeometry(1, 2), p = ge.attributes.position, v = new T.Vector3(), col = new Float32Array(p.count * 3), nor = new Float32Array(p.count * 3);
+        for (let i = 0; i < p.count; i++) {
+          v.fromBufferAttribute(p, i).normalize(); nor.set([v.x, v.y, v.z], i * 3);
+          const k = 1 + Math.sin(v.x * 3.1 + f) * Math.cos(v.z * 2.7 + f * 2) * 0.16 + Math.sin(v.y * 5 + v.x * 4 + f) * 0.06;
+          // sopra piatta (il prato), sotto allungata a punta
+          const y = v.y > 0.22 ? 0.22 + (v.y - 0.22) * 0.12 : v.y * (1.5 + Math.sin(f + v.x * 2) * 0.2);
+          p.setXYZ(i, v.x * k * (v.y < 0 ? 1 + v.y * 0.45 : 1), y, v.z * k * (v.y < 0 ? 1 + v.y * 0.45 : 1));
+        }
+        for (let i = 0; i < p.count; i += 3) {
+          const yc = (p.getY(i) + p.getY(i + 1) + p.getY(i + 2)) / 3, om = 0.9 + Math.sin(i * 7.31 + f) * 0.1;
+          const c = yc > 0.24 ? [0.4 * om, 0.62 * om, 0.3 * om] : yc > 0.12 ? [0.42 * om, 0.33 * om, 0.26 * om] : [(0.55 + yc * 0.12) * om, (0.47 + yc * 0.1) * om, (0.5 + yc * 0.04) * om];
+          for (let k = 0; k < 3; k++) col.set(c, (i + k) * 3);
+        }
+        ge.setAttribute('color', new T.BufferAttribute(col, 3)); ge.computeVertexNormals(); ge.computeBoundingSphere();
+        const linea = new T.BufferGeometry(); linea.setAttribute('position', p); linea.setAttribute('normal', new T.BufferAttribute(nor, 3)); linea.boundingSphere = ge.boundingSphere;
+        return { geo: ge, linea };
+      };
+      const cp = [], cc = []; ciuffoCristalli(cp, cc, new T.Matrix4().makeRotationX(PI), new T.Color('#ffffff'));
+      const geoCiuffoBianco = geoDaElenchi(cp, cc), matBordoI = B.PM.matLinea(0.03), isolette = [];
+      [[-70, -5, 14, 3.4, 0], [72, -8, 58, 2.6, 1], [-34, -9, 86, 2.2, 2], [44, -6, -27, 3.0, 0]].forEach((d, i) => {
+        const fo = geoIsoletta(i * 2.3 + 0.7), m = new T.Mesh(fo.geo, matSpuntoni); m.position.set(CX + d[0], d[1], CZ - 30 + d[2]); m.scale.set(d[3], d[3] * 0.9, d[3]);
+        m.add(new T.Mesh(fo.linea, matBordoI));
+        const c = new T.Mesh(geoCiuffoBianco, new T.MeshBasicMaterial({ vertexColors: true, color: CRI[d[4]] })); c.position.y = -1.75; c.scale.setScalar(0.55); m.add(c);
+        m.traverse(q => { q.castShadow = q.receiveShadow = false; }); m.userData.vivo = true; nomina(m, 'Una roccia sospesa'); scene.add(m);
+        isolette.push({ m, y: d[1], f: i * 1.9 });
+        aloniCri.push([m.position.x, d[1] - 2 * d[3], m.position.z, CRI[d[4]].r, CRI[d[4]].g, CRI[d[4]].b, d[3] * 2.4, 40 + i * 2.1, isolette.length - 1]);
+      });
+      // gli aloni di tutti i cristalli: una nuvola di punti grandi e morbidi, ognuno col suo respiro
+      const n = aloniCri.length, pp = new Float32Array(n * 3), pc = new Float32Array(n * 3), pd = new Float32Array(n * 2);
+      aloniCri.forEach((a, i) => { pp.set([a[0], a[1], a[2]], i * 3); pc.set([a[3], a[4], a[5]], i * 3); pd.set([a[6], a[7]], i * 2); });
+      const ge = new T.BufferGeometry(); ge.setAttribute('position', new T.BufferAttribute(pp, 3)); ge.setAttribute('color', new T.BufferAttribute(pc, 3)); ge.setAttribute('dati', new T.BufferAttribute(pd, 2));
+      const mt = new T.ShaderMaterial({
+        uniforms: { t: { value: 0 }, alto: { value: 800 } },
+        // la grandezza e' in metri: si calcola quanto e' grande sullo schermo (vale sia per la camera del gioco sia per il telescopio)
+        vertexShader: 'attribute vec2 dati; attribute vec3 color; uniform float t; uniform float alto; varying vec3 vC; varying float vL;\n' +
+          'void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); vec4 a = projectionMatrix * mv; vec4 b = projectionMatrix * (mv + vec4(0.0, dati.x, 0.0, 0.0));\n' +
+          ' vL = 0.7 + 0.3 * sin(t * 1.3 + dati.y); vC = color; gl_PointSize = abs(b.y / b.w - a.y / a.w) * alto * 0.5 * (0.9 + 0.1 * vL); gl_Position = a; }',
+        fragmentShader: 'varying vec3 vC; varying float vL;\n' +
+          'void main(){ float r = length(gl_PointCoord - 0.5) * 2.0; if (r > 1.0) discard; float k = 1.0 - r; gl_FragColor = vec4(vC * k * k * 0.55 * vL, 1.0); }',
+        transparent: true, blending: T.AdditiveBlending, depthWrite: false
+      });
+      const punti = new T.Points(ge, mt), dim = new T.Vector2(); punti.frustumCulled = false; punti.userData.vivo = true; scene.add(punti);
+      punti.onBeforeRender = r => { r.getDrawingBufferSize(dim); mt.uniforms.alto.value = dim.y; };
+      anim.push(t => {
+        mt.uniforms.t.value = t;
+        isolette.forEach(q => { q.m.position.y = q.y + Math.sin(t * 0.45 + q.f) * 0.7; q.m.rotation.y = t * 0.03 + q.f; });
+        // gli aloni delle isolette le seguono
+        aloniCri.forEach((a, i) => { if (a[8] !== undefined) { const q = isolette[a[8]]; pp[i * 3 + 1] = q.m.position.y - 2 * q.m.scale.x; } }); ge.attributes.position.needsUpdate = true;
+      });
+    }
+    seme = 335506901;   // (il seme che c'era qui prima delle rocce nuove: il resto del cosmo resta dov'era)
 
     /* =================================================================
        IL COSMO
        ================================================================= */
-    /* ---------- la volta: nebulose e stelle disegnate su una grande sfera ---------- */
+    /* ---------- la volta: nebulose, Via Lattea e stelle disegnate su una grande sfera ---------- */
     (function volta() {
+      // numeri casuali suoi: cambiare il disegno del cielo non sposta il resto del cosmo
+      let sv = 60221; const rv = (a, b) => { sv = (sv * 16807) % 2147483647; return a + (sv / 2147483647) * (b - a); };
       const W = 2048, H = 1024, [cv, x] = B.tela(W, H);
       const g = x.createLinearGradient(0, 0, 0, H);
-      g.addColorStop(0, '#120c2e'); g.addColorStop(0.45, '#1c1240'); g.addColorStop(0.75, '#140d33'); g.addColorStop(1, '#07051a');
+      g.addColorStop(0, '#100b2c'); g.addColorStop(0.4, '#1b1240'); g.addColorStop(0.7, '#130d34'); g.addColorStop(1, '#060417');
       x.fillStyle = g; x.fillRect(0, 0, W, H);
+      // vicino ai poli la sfera stringe il disegno: li' le forme si disegnano piu' larghe, cosi' restano tonde
+      const largo = py => 1 / Math.max(0.3, Math.sin(PI * Math.min(0.98, Math.max(0.02, py / H))));
+      // una macchia morbida; se tocca il bordo destro o sinistro si ripete dall'altra parte (niente riga di giunzione nel cielo)
+      const macchia = (px, py, rx, ry, rot, c0, c1) => {
+        [0, -W, W].forEach(dx => {
+          if (px + dx + rx * 1.1 < 0 || px + dx - rx * 1.1 > W) return;
+          const rg = x.createRadialGradient(0, 0, 0, 0, 0, 1); rg.addColorStop(0, c0); rg.addColorStop(1, c1);
+          x.save(); x.translate(px + dx, py); x.rotate(rot); x.scale(rx, ry); x.fillStyle = rg; x.beginPath(); x.arc(0, 0, 1, 0, 7); x.fill(); x.restore();
+        });
+      };
       // nebulose: macchie morbide colorate
-      const neb = [['rgba(170,90,220,', 0.45], ['rgba(80,170,230,', 0.35], ['rgba(240,110,170,', 0.32], ['rgba(110,90,240,', 0.4], ['rgba(60,200,190,', 0.26]];
+      const neb = [['rgba(170,90,220,', 0.4], ['rgba(80,170,230,', 0.32], ['rgba(240,110,170,', 0.3], ['rgba(110,90,240,', 0.36], ['rgba(60,200,190,', 0.24]];
       for (let i = 0; i < 52; i++) {
-        const n = neb[i % neb.length], px = rnd(0, W), py = rnd(H * 0.05, H * 0.95), r = rnd(80, 300), rg = x.createRadialGradient(px, py, 0, px, py, r);
-        rg.addColorStop(0, n[0] + n[1] + ')'); rg.addColorStop(1, n[0] + '0)');
-        x.fillStyle = rg; x.beginPath(); x.ellipse(px, py, r * rnd(1.2, 2.2), r, rnd(-0.4, 0.4), 0, 7); x.fill();
-        if (px < r * 2.2) { x.beginPath(); x.ellipse(px + W, py, r * 2, r, 0, 0, 7); x.fill(); }   // si chiude bene sul giro
+        const n = neb[i % neb.length], py = rv(H * 0.08, H * 0.92), r = rv(80, 290);
+        macchia(rv(0, W), py, r * rv(1.2, 2.2) * largo(py), r, rv(-0.4, 0.4), n[0] + n[1] + ')', n[0] + '0)');
       }
-      // stelle piccole
-      for (let i = 0; i < 2600; i++) { const a = rnd(0.25, 1); x.fillStyle = 'rgba(255,' + Math.round(rnd(225, 255)) + ',' + Math.round(rnd(215, 255)) + ',' + a + ')'; const s = rnd(0, 1) > 0.97 ? 2.4 : rnd(0.8, 1.6); x.fillRect(rnd(0, W), rnd(0, H), s, s); }
+      // la Via Lattea: una fascia chiara che attraversa tutto il cielo, con le sue strisce di polvere scura
+      const viaY = u => H * (0.5 + 0.27 * Math.sin(u * PI * 2 + 0.9));
+      for (let i = 0; i < 150; i++) { const u = rv(0, 1), py = viaY(u) + rv(-34, 34), r = rv(30, 95); macchia(u * W, py, r * 1.9 * largo(py), r, rv(-0.5, 0.5), 'rgba(200,205,255,' + rv(0.05, 0.11).toFixed(3) + ')', 'rgba(170,180,255,0)'); }
+      for (let i = 0; i < 46; i++) { const u = rv(0, 1), py = viaY(u) + rv(-13, 13), r = rv(10, 30); macchia(u * W, py, r * 3.2 * largo(py), r, rv(-0.3, 0.3), 'rgba(8,5,26,' + rv(0.3, 0.55).toFixed(2) + ')', 'rgba(8,5,26,0)'); }
+      // stelle: bianche, azzurre, dorate, qualcuna arancio. Quelle piu' grosse sono tonde con un piccolo alone
+      const COL = ['255,255,255', '255,255,255', '255,255,255', '214,228,255', '190,212,255', '200,220,255', '255,244,214', '255,226,170', '255,200,160'];
+      const stella = (px, py, s, a) => {
+        const c = COL[Math.floor(rv(0, COL.length))], lw = largo(py);
+        if (s < 1.5) { x.fillStyle = 'rgba(' + c + ',' + a.toFixed(2) + ')'; x.fillRect(px, py, s * lw, s); return; }
+        x.fillStyle = 'rgba(' + c + ',' + (a * 0.22).toFixed(2) + ')'; x.beginPath(); x.ellipse(px, py, s * 1.7 * lw, s * 1.7, 0, 0, 7); x.fill();
+        x.fillStyle = 'rgba(' + c + ',' + a.toFixed(2) + ')'; x.beginPath(); x.ellipse(px, py, s * 0.62 * lw, s * 0.62, 0, 0, 7); x.fill();
+      };
+      for (let i = 0; i < 4200; i++) stella(rv(0, W), rv(0, H), rv(0, 1) > 0.94 ? rv(1.6, 2.6) : rv(0.7, 1.5), rv(0.25, 1));
+      for (let i = 0; i < 2600; i++) { const u = rv(0, 1), d = (rv(-1, 1) + rv(-1, 1) + rv(-1, 1)) * 30; stella(u * W, viaY(u) + d, rv(0.5, 1.3), rv(0.2, 0.85)); }   // polvere di stelle lungo la Via Lattea
+      for (let k = 0; k < 7; k++) { const cx = rv(0, W), cy = rv(H * 0.2, H * 0.8); for (let i = 0; i < 26; i++) { const a = rv(0, 7), d = rv(0, 1) * rv(0, 1) * 26; stella(cx + Math.cos(a) * d * largo(cy), cy + Math.sin(a) * d, rv(0.7, 1.9), rv(0.5, 1)); } }   // ammassi
       // qualche stella grande con la croce di luce
-      for (let i = 0; i < 40; i++) {
-        const px = rnd(0, W), py = rnd(H * 0.05, H), r = rnd(8, 18), rg = x.createRadialGradient(px, py, 0, px, py, r);
-        rg.addColorStop(0, 'rgba(255,255,240,1)'); rg.addColorStop(0.25, 'rgba(255,240,220,.6)'); rg.addColorStop(1, 'rgba(255,240,220,0)');
-        x.fillStyle = rg; x.beginPath(); x.arc(px, py, r, 0, 7); x.fill();
-        x.fillStyle = 'rgba(255,250,235,.55)'; x.fillRect(px - r * 1.6, py - 0.7, r * 3.2, 1.4); x.fillRect(px - 0.7, py - r * 1.6, 1.4, r * 3.2);
+      for (let i = 0; i < 44; i++) {
+        const px = rv(20, W - 20), py = rv(H * 0.14, H * 0.9), r = rv(7, 17), lw = largo(py), c = COL[3 + i % 5];
+        macchia(px, py, r * lw, r, 0, 'rgba(' + c + ',1)', 'rgba(' + c + ',0)'); macchia(px, py, r * 0.3 * lw, r * 0.3, 0, 'rgba(255,255,255,1)', 'rgba(255,255,255,0.2)');
+        x.fillStyle = 'rgba(' + c + ',.5)'; x.fillRect(px - r * 1.7 * lw, py - 0.6, r * 3.4 * lw, 1.2); x.fillRect(px - 0.6 * lw, py - r * 1.7, 1.2 * lw, r * 3.4);
+        x.fillStyle = 'rgba(' + c + ',.22)'; x.save(); x.translate(px, py); x.scale(lw, 1); x.rotate(PI / 4); x.fillRect(-r * 0.8, -0.5, r * 1.6, 1); x.fillRect(-0.5, -r * 0.8, 1, r * 1.6); x.restore();
       }
       const t = B.tex(cv); t.encoding = T.sRGBEncoding;
       const sfera = new T.Mesh(new T.SphereGeometry(165, 48, 32), new T.MeshBasicMaterial({ map: t, side: T.BackSide, depthWrite: false, fog: false }));
       sfera.position.set(CX, -10, CZ); sfera.renderOrder = -10; sfera.userData.vivo = true; sfera.castShadow = sfera.receiveShadow = false;
       scene.add(sfera);
     })();
+    seme = 978559054;   // (il seme che c'era qui prima del cielo nuovo: tutto il resto del cosmo resta dov'era)
 
-    /* ---------- stelle vicine che brillano (due gruppi che si accendono a turno) ---------- */
-    const brillii = [];
-    [0, 1].forEach(k => {
-      const n = 260, pos = new Float32Array(n * 3);
+    /* ---------- stelle vicine che brillano: ognuna col suo colore, la sua grandezza e il suo ritmo (una sola chiamata di disegno) ---------- */
+    {
+      const n = 560, pos = new Float32Array(n * 3), col = new Float32Array(n * 3), dati = new Float32Array(n * 2);
+      const TINTE = [[1, 1, 1], [0.82, 0.9, 1], [0.7, 0.82, 1], [1, 0.95, 0.8], [1, 0.86, 0.62], [1, 0.76, 0.66]];
       for (let i = 0; i < n; i++) {
         let x, y, z; do { const an = rnd(0, PI * 2), r = rnd(75, 150); x = CX + Math.cos(an) * r; z = CZ + Math.sin(an) * r; y = rnd(-110, 130); } while (Math.abs(x - CX) < 62 && Math.abs(z - CZ) < 50 && y > -40);
-        pos.set([x, y, z], i * 3);
+        pos.set([x, y, z], i * 3); col.set(TINTE[Math.floor(rnd(0, TINTE.length))], i * 3);
+        const q = rnd(0, 1); dati.set([q > 0.97 ? rnd(15, 20) : q > 0.84 ? rnd(8, 12) : rnd(3.2, 6), rnd(0, 100)], i * 2);   // grandezza in pixel, fase del luccichio
       }
-      const ge = new T.BufferGeometry(); ge.setAttribute('position', new T.BufferAttribute(pos, 3));
-      const mt = new T.PointsMaterial({ color: k ? 0xfff0c8 : 0xd8e6ff, size: k ? 3.2 : 2.4, sizeAttenuation: false, transparent: true, opacity: 0.9, depthWrite: false });
-      const p = new T.Points(ge, mt); p.userData.vivo = true; scene.add(p); brillii.push(mt);
-    });
-    anim.push(t => { brillii[0].opacity = 0.55 + Math.sin(t * 1.7) * 0.35; brillii[1].opacity = 0.55 + Math.sin(t * 1.3 + 2) * 0.35; });
+      const ge = new T.BufferGeometry(); ge.setAttribute('position', new T.BufferAttribute(pos, 3)); ge.setAttribute('color', new T.BufferAttribute(col, 3)); ge.setAttribute('dati', new T.BufferAttribute(dati, 2));
+      const mt = new T.ShaderMaterial({
+        uniforms: { t: { value: 0 }, pr: { value: Math.min(2, (typeof window !== 'undefined' && window.devicePixelRatio) || 1) } },
+        vertexShader: 'attribute vec2 dati; attribute vec3 color; uniform float t; uniform float pr; varying vec3 vC; varying float vL; varying float vG;\n' +
+          'void main(){ float f = dati.y; float l = 0.62 + 0.38 * sin(t * (0.9 + fract(f * 0.37) * 2.6) + f * 6.2832); vC = color; vL = l; vG = smoothstep(7.0, 11.0, dati.x);\n' +
+          ' gl_PointSize = dati.x * pr * (0.8 + 0.2 * l); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+        fragmentShader: 'varying vec3 vC; varying float vL; varying float vG;\n' +
+          'void main(){ vec2 d = gl_PointCoord - 0.5; float r = length(d) * 2.0; if (r > 1.0) discard; float k = 1.0 - r;\n' +
+          ' float nucleo = k * k * k * mix(1.9, 3.2, vG); float raggi = vG * k * max(0.0, 1.0 - 16.0 * min(abs(d.x), abs(d.y)));\n' +
+          ' gl_FragColor = vec4(vC * (nucleo + raggi * 0.9) * vL, 1.0); }',
+        transparent: true, blending: T.AdditiveBlending, depthWrite: false
+      });
+      const p = new T.Points(ge, mt); p.userData.vivo = true; scene.add(p);
+      anim.push(t => { mt.uniforms.t.value = t; });
+    }
+    seme = 182301878;   // (come sopra)
 
-    /* ---------- pianeti ---------- */
-    function texStrisce(cols, n) {
-      const [cv, x] = B.tela(64, 256);
-      for (let i = 0; i < n; i++) { x.fillStyle = cols[i % cols.length]; const y = i * 256 / n; x.fillRect(0, y, 64, 256 / n + 1); }
-      for (let i = 0; i < 40; i++) { x.fillStyle = 'rgba(255,255,255,' + rnd(0.03, 0.12) + ')'; x.fillRect(0, rnd(0, 256), 64, rnd(1, 4)); }
+    /* ---------- pianeti: fasce di nubi mosse, alone d'atmosfera sul bordo, anelli a piu' fasce, lune che girano ---------- */
+    // pianeta gassoso: fasce ondulate (le onde fanno giri interi: il disegno si chiude bene), venature e una tempesta ovale
+    function texGas(cols, n, tempesta) {
+      const S = 256, [cv, x] = B.tela(S, S); x.fillStyle = cols[0]; x.fillRect(0, 0, S, S);
+      for (let i = 1; i < n; i++) {
+        const y0 = i * S / n, k = 1 + Math.floor(rnd(0, 3)), amp = rnd(1.5, 5), ph = rnd(0, 6.28);
+        x.fillStyle = cols[i % cols.length]; x.beginPath(); x.moveTo(0, y0 + Math.sin(ph) * amp);
+        for (let px = 8; px <= S; px += 8) x.lineTo(px, y0 + Math.sin(px / S * PI * 2 * k + ph) * amp);
+        x.lineTo(S, S); x.lineTo(0, S); x.fill();
+      }
+      for (let i = 0; i < 70; i++) { x.fillStyle = (i % 3 ? 'rgba(255,255,255,' : 'rgba(60,30,40,') + rnd(0.03, 0.11).toFixed(3) + ')'; x.fillRect(0, rnd(0, S), S, rnd(1, 3.5)); }
+      if (tempesta) {
+        x.fillStyle = tempesta[0]; x.beginPath(); x.ellipse(S * 0.3, S * 0.6, 22, 10, 0, 0, 7); x.fill();
+        x.fillStyle = tempesta[1]; x.beginPath(); x.ellipse(S * 0.3, S * 0.6, 14, 5.5, 0, 0, 7); x.fill();
+        x.strokeStyle = 'rgba(255,255,255,.22)'; x.lineWidth = 1.5; x.beginPath(); x.ellipse(S * 0.3, S * 0.6, 27, 13, 0, 0, 7); x.stroke();
+      }
+      // calotte ai poli appena piu' scure
+      const g = x.createLinearGradient(0, 0, 0, S); g.addColorStop(0, 'rgba(40,20,50,.35)'); g.addColorStop(0.16, 'rgba(40,20,50,0)'); g.addColorStop(0.84, 'rgba(40,20,50,0)'); g.addColorStop(1, 'rgba(40,20,50,.35)');
+      x.fillStyle = g; x.fillRect(0, 0, S, S);
       return B.tex(cv);
     }
-    const pianeti = [];
-    function pianeta(x, y, z, r, mat, vel) { const p = new T.Mesh(new T.SphereGeometry(r, 32, 24), mat); p.position.set(x, y, z); p.castShadow = p.receiveShadow = false; p.userData.vivo = true; scene.add(p); pianeti.push([p, vel]); return p; }
+    // alone d'atmosfera: un anello di luce morbida attorno al disco (uno sprite dietro al pianeta, niente luci vere)
+    const texAtmo = (() => {
+      const [cv, x] = B.tela(128, 128), rg = x.createRadialGradient(64, 64, 0, 64, 64, 64);
+      rg.addColorStop(0, 'rgba(255,255,255,0)'); rg.addColorStop(0.6, 'rgba(255,255,255,0)'); rg.addColorStop(0.7, 'rgba(255,255,255,.75)'); rg.addColorStop(0.8, 'rgba(255,255,255,.26)'); rg.addColorStop(1, 'rgba(255,255,255,0)');
+      x.fillStyle = rg; x.fillRect(0, 0, 128, 128); return B.tex(cv);
+    })();
+    const pianeti = [], lune = [];
+    function pianeta(x, y, z, r, mat, vel, atmo) {
+      const p = new T.Mesh(new T.SphereGeometry(r, 32, 24), mat); p.position.set(x, y, z); p.castShadow = p.receiveShadow = false; p.userData.vivo = true; scene.add(p); pianeti.push([p, vel]);
+      if (atmo) { const a = new T.Sprite(new T.SpriteMaterial({ map: texAtmo, color: atmo, transparent: true, blending: T.AdditiveBlending, depthWrite: false, opacity: 0.8 })); const k = r * 2 / 0.69; a.scale.set(k, k, 1); p.add(a); }
+      return p;
+    }
+    // una luna che gira attorno al suo pianeta (non e' figlia del pianeta: non ruota con lui)
+    function luna(p, r, dist, vel, col, incl, nome) {
+      const m = new T.Mesh(new T.IcosahedronGeometry(r, 2), M(col)); m.castShadow = m.receiveShadow = false; m.userData.vivo = true; nomina(m, nome); scene.add(m);
+      lune.push({ m, p, dist, vel, incl, f: lune.length * 2.1 });
+    }
     const toon = map => new T.MeshToonMaterial({ map, gradientMap: gm });
     // il gigante a strisce, a nord-ovest
-    const giga = pianeta(CX - 80, -14, CZ - 120, 24, toon(texStrisce(['#e7b67a', '#d58e5c', '#f2d3a0', '#c97a52', '#e9c08c'], 14)), 0.05);
+    const giga = pianeta(CX - 80, -14, CZ - 120, 24, toon(texGas(['#e7b67a', '#d58e5c', '#f2d3a0', '#c97a52', '#e9c08c', '#b9683f'], 13, ['#b4472f', '#e08a5a'])), 0.05, 0xffc890);
     giga.rotation.z = 0.25; nomina(giga, 'Il Gigante a strisce');
+    luna(giga, 2.1, 34, 0.11, '#cfc4b4', 0.3, 'Una luna del Gigante'); luna(giga, 1.3, 42, -0.07, '#9fb4c8', -0.5, 'Una luna del Gigante');
     // quello con gli anelli, a est
-    const anello = nomina(pianeta(CX + 112, -12, CZ - 40, 13, toon(texStrisce(['#9ec7e8', '#b9d8ef', '#88b2dc', '#cfe4f5'], 9)), 0.08), 'Il pianeta con gli anelli');
+    const anello = nomina(pianeta(CX + 112, -12, CZ - 40, 13, toon(texGas(['#9ec7e8', '#b9d8ef', '#88b2dc', '#cfe4f5', '#7aa6d4'], 9)), 0.08, 0xa8d4ff), 'Il pianeta con gli anelli');
     {
+      // anelli: piu' fasce di polvere con i vuoti in mezzo
       const [cv, x] = B.tela(256, 4);
-      const g = x.createLinearGradient(0, 0, 256, 0); g.addColorStop(0, 'rgba(240,220,190,0)'); g.addColorStop(0.15, 'rgba(240,220,190,.75)'); g.addColorStop(0.45, 'rgba(210,180,150,.45)'); g.addColorStop(0.55, 'rgba(240,220,190,.85)'); g.addColorStop(1, 'rgba(240,220,190,0)');
-      x.fillStyle = g; x.fillRect(0, 0, 256, 4);
-      const ge = new T.RingGeometry(16, 28, 64, 1), uv = ge.attributes.uv, p = ge.attributes.position;
-      for (let i = 0; i < uv.count; i++) { const rr = Math.hypot(p.getX(i), p.getY(i)); uv.setXY(i, (rr - 16) / 12, 0.5); }
+      [[0.02, 0.16, '216,196,170', 0.3], [0.18, 0.42, '244,226,196', 0.8], [0.43, 0.5, '214,184,150', 0.5], [0.56, 0.8, '240,220,190', 0.9], [0.82, 0.9, '220,200,180', 0.45], [0.94, 0.99, '200,190,200', 0.3]].forEach(f => {
+        const x0 = f[0] * 256, x1 = f[1] * 256, g = x.createLinearGradient(x0, 0, x1, 0);
+        g.addColorStop(0, 'rgba(' + f[2] + ',0)'); g.addColorStop(0.12, 'rgba(' + f[2] + ',' + f[3] + ')'); g.addColorStop(0.5, 'rgba(' + f[2] + ',' + (f[3] * 0.78).toFixed(2) + ')'); g.addColorStop(0.88, 'rgba(' + f[2] + ',' + f[3] + ')'); g.addColorStop(1, 'rgba(' + f[2] + ',0)');
+        x.fillStyle = g; x.fillRect(x0, 0, x1 - x0, 4);
+      });
+      const ge = new T.RingGeometry(16, 30, 64, 1), uv = ge.attributes.uv, p = ge.attributes.position;
+      for (let i = 0; i < uv.count; i++) { const rr = Math.hypot(p.getX(i), p.getY(i)); uv.setXY(i, (rr - 16) / 14, 0.5); }
       const ri = new T.Mesh(ge, new T.MeshBasicMaterial({ map: B.tex(cv), transparent: true, side: T.DoubleSide, depthWrite: false }));
       ri.rotation.x = -PI / 2 + 0.45; ri.rotation.y = 0.3; ri.userData.vivo = true; anello.add(ri);
     }
     // la luna piena di crateri, a sud-ovest
     {
-      const [cv, x] = B.tela(256, 128); x.fillStyle = '#d9d4e6'; x.fillRect(0, 0, 256, 128);
-      for (let i = 0; i < 45; i++) { const px = rnd(0, 256), py = rnd(0, 128), r = rnd(3, 12); x.fillStyle = 'rgba(120,110,150,.35)'; x.beginPath(); x.arc(px, py, r, 0, 7); x.fill(); x.fillStyle = 'rgba(255,255,255,.25)'; x.beginPath(); x.arc(px - r * 0.25, py - r * 0.25, r * 0.6, 0, 7); x.fill(); }
-      nomina(pianeta(CX - 108, -20, CZ + 70, 8, toon(B.tex(cv)), 0.03), 'La Luna del Borgo');
+      const [cv, x] = B.tela(512, 256); x.fillStyle = '#d9d4e6'; x.fillRect(0, 0, 512, 256);
+      for (let i = 0; i < 9; i++) { x.fillStyle = 'rgba(150,145,185,.42)'; x.beginPath(); x.ellipse(rnd(0, 512), rnd(50, 206), rnd(30, 70), rnd(18, 40), rnd(0, 3), 0, 7); x.fill(); }   // i "mari"
+      for (let i = 0; i < 70; i++) {
+        const px = rnd(0, 512), py = rnd(14, 242), r = i < 8 ? rnd(12, 20) : rnd(2.5, 9), lw = 1 / Math.max(0.35, Math.sin(PI * py / 256));
+        x.fillStyle = 'rgba(96,88,132,.5)'; x.beginPath(); x.ellipse(px, py, r * lw, r, 0, 0, 7); x.fill();                                   // ombra del bordo
+        x.fillStyle = 'rgba(190,184,214,.9)'; x.beginPath(); x.ellipse(px + r * 0.14 * lw, py + r * 0.16, r * 0.84 * lw, r * 0.84, 0, 0, 7); x.fill();   // fondo
+        x.strokeStyle = 'rgba(255,255,255,.55)'; x.lineWidth = Math.max(1, r * 0.14); x.beginPath(); x.ellipse(px, py, r * lw, r, 0, 2.2, 5.2); x.stroke();   // orlo in luce
+        if (i < 8) { x.fillStyle = 'rgba(235,232,246,.8)'; x.beginPath(); x.ellipse(px + r * 0.1 * lw, py + r * 0.1, r * 0.16 * lw, r * 0.16, 0, 0, 7); x.fill(); }   // picco al centro
+      }
+      nomina(pianeta(CX - 108, -20, CZ + 70, 8, toon(B.tex(cv)), 0.03, 0xd8dcff), 'La Luna del Borgo');
     }
-    // un piccolo pianeta rosa, lontano a sud-est
-    nomina(pianeta(CX + 95, -40, CZ + 105, 10, toon(texStrisce(['#f2a5c8', '#e58ab4', '#f7c4da'], 8)), 0.06), 'Il pianetino rosa');
-    anim.push((t, dt) => pianeti.forEach(q => { q[0].rotation.y = t * q[1]; }));
+    // un piccolo pianeta rosa, lontano a sud-est, con la sua lunetta
+    const rosa = nomina(pianeta(CX + 95, -40, CZ + 105, 10, toon(texGas(['#f2a5c8', '#e58ab4', '#f7c4da', '#d977a6'], 8, ['#c9578f', '#f3b3d2'])), 0.06, 0xffb0d8), 'Il pianetino rosa');
+    luna(rosa, 1.5, 17, 0.16, '#e9d9f2', 0.45, 'La lunetta del pianetino rosa');
+    anim.push((t, dt) => {
+      pianeti.forEach(q => { q[0].rotation.y = t * q[1]; });
+      lune.forEach(q => { const a = q.f + t * q.vel, c = q.p.position; q.m.position.set(c.x + Math.cos(a) * q.dist, c.y + Math.sin(a) * q.dist * Math.sin(q.incl), c.z + Math.sin(a) * q.dist * Math.cos(q.incl)); q.m.rotation.y = a; });
+    });
+    seme = 1098751512;   // (il seme che c'era qui prima dei pianeti nuovi: asteroidi e galassia restano dov'erano)
 
-    /* ---------- la cometa: testa luminosa e lunga coda, attraversa il cielo sotto l'isola ---------- */
+    /* ---------- la cometa: nucleo di ghiaccio, chioma luminosa, coda di polvere larga e curva, coda azzurra dritta, scintille ---------- */
     (function cometa() {
       const g = new T.Group(); g.userData.vivo = true; nomina(g, 'La Cometa'); scene.add(g);
-      const testa = new T.Mesh(new T.SphereGeometry(2.2, 16, 12), new T.MeshBasicMaterial({ color: 0xfff6d0 })); g.add(testa);
-      const [cv, x] = B.tela(64, 64), rg = x.createRadialGradient(32, 32, 0, 32, 32, 32);
-      rg.addColorStop(0, 'rgba(255,240,190,1)'); rg.addColorStop(0.4, 'rgba(255,210,140,.45)'); rg.addColorStop(1, 'rgba(255,200,120,0)'); x.fillStyle = rg; x.fillRect(0, 0, 64, 64);
-      const alone = new T.Sprite(new T.SpriteMaterial({ map: B.tex(cv), blending: T.AdditiveBlending, depthWrite: false })); alone.scale.set(16, 16, 1); g.add(alone);
-      // coda: cono con sfumatura (piu' chiaro vicino alla testa)
-      const [c2, x2] = B.tela(4, 128), lg = x2.createLinearGradient(0, 0, 0, 128);
-      lg.addColorStop(0, 'rgba(160,200,255,0)'); lg.addColorStop(0.6, 'rgba(200,220,255,.35)'); lg.addColorStop(1, 'rgba(255,245,210,.9)'); x2.fillStyle = lg; x2.fillRect(0, 0, 4, 128);
-      const coda = new T.Mesh(new T.ConeGeometry(4.5, 60, 20, 1, true), new T.MeshBasicMaterial({ map: B.tex(c2), transparent: true, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide }));
-      coda.rotation.z = -PI / 2; coda.position.x = -30; g.add(coda);   // la coda resta dietro alla testa (asse -x del gruppo)
-      const v = new T.Vector3(), d = new T.Vector3();
+      const nucleo = new T.Mesh(new T.IcosahedronGeometry(1.5, 1), new T.MeshBasicMaterial({ color: 0xf4fbff })); g.add(nucleo);
+      // chioma: cuore bianco e alone azzurro-dorato, in un solo sprite
+      const [cv, x] = B.tela(128, 128), rg = x.createRadialGradient(64, 64, 0, 64, 64, 64);
+      rg.addColorStop(0, 'rgba(255,255,255,1)'); rg.addColorStop(0.1, 'rgba(240,250,255,.95)'); rg.addColorStop(0.24, 'rgba(180,225,255,.5)'); rg.addColorStop(0.55, 'rgba(255,220,160,.16)'); rg.addColorStop(1, 'rgba(255,200,120,0)');
+      x.fillStyle = rg; x.fillRect(0, 0, 128, 128);
+      const alone = new T.Sprite(new T.SpriteMaterial({ map: B.tex(cv), blending: T.AdditiveBlending, depthWrite: false, transparent: true })); alone.scale.set(24, 24, 1); g.add(alone);
+      // sfumatura di una coda: chiara vicino alla testa (u = 1), bordi morbidi
+      const texCoda = (c0, c1, c2) => {
+        const [c, q] = B.tela(128, 32), lg = q.createLinearGradient(0, 0, 128, 0);
+        lg.addColorStop(0, c0); lg.addColorStop(0.55, c1); lg.addColorStop(1, c2); q.fillStyle = lg; q.fillRect(0, 0, 128, 32);
+        q.globalCompositeOperation = 'destination-in';
+        const vg = q.createLinearGradient(0, 0, 0, 32); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(0.5, 'rgba(0,0,0,1)'); vg.addColorStop(1, 'rgba(0,0,0,0)');
+        q.fillStyle = vg; q.fillRect(0, 0, 128, 32); q.globalCompositeOperation = 'source-over'; return B.tex(c);
+      };
+      // un nastro lungo L che parte dalla testa e va all'indietro (-x): due nastri incrociati, cosi' si vede da ogni lato.
+      // l0/l1 = mezza larghezza a testa e in fondo, curva = di quanto piega di lato (z) in fondo
+      const nastro = (L, l0, l1, curva, N) => {
+        const ps = [], uv = [], ix = [];
+        for (let k = 0; k < 2; k++) for (let i = 0; i <= N; i++) {
+          const u = i / N, w = l0 + (l1 - l0) * Math.sqrt(u), cz = curva * u * u, b = ps.length / 3;
+          if (k === 0) ps.push(-L * u, w, cz, -L * u, -w, cz); else ps.push(-L * u, 0, cz + w, -L * u, 0, cz - w);
+          uv.push(1 - u, 1, 1 - u, 0);
+          if (i < N) ix.push(b, b + 1, b + 2, b + 1, b + 3, b + 2);
+        }
+        const ge = new T.BufferGeometry(); ge.setAttribute('position', new T.Float32BufferAttribute(ps, 3)); ge.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); ge.setIndex(ix); ge.computeBoundingSphere(); return ge;
+      };
+      const matCoda = map => new T.MeshBasicMaterial({ map, transparent: true, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide, fog: false });
+      const polvere = new T.Mesh(nastro(62, 1.4, 9, 13, 12), matCoda(texCoda('rgba(255,170,110,0)', 'rgba(255,214,150,.2)', 'rgba(255,244,214,.8)'))); g.add(polvere);
+      const ioni = new T.Mesh(nastro(84, 0.9, 2.6, 0, 2), matCoda(texCoda('rgba(90,150,255,0)', 'rgba(130,190,255,.3)', 'rgba(215,240,255,.9)'))); g.add(ioni);
+      // scintille di ghiaccio che restano indietro nella coda
+      let ss = 911; const rs = () => { ss = (ss * 16807) % 2147483647; return ss / 2147483647; };
+      const ns = 46, pp = new Float32Array(ns * 3);
+      for (let i = 0; i < ns; i++) { const u = 0.04 + rs() * 0.8, w = 0.6 + 6 * Math.sqrt(u); pp.set([-62 * u, (rs() - 0.5) * 2 * w, 13 * u * u + (rs() - 0.5) * 2 * w], i * 3); }
+      const geS = new T.BufferGeometry(); geS.setAttribute('position', new T.BufferAttribute(pp, 3));
+      const scintille = new T.Points(geS, new T.PointsMaterial({ color: 0xeaf6ff, size: 2.2, sizeAttenuation: false, transparent: true, opacity: 0.8, blending: T.AdditiveBlending, depthWrite: false })); g.add(scintille);
+      g.traverse(q => { q.castShadow = q.receiveShadow = false; });
+      const v = new T.Vector3(), d = new T.Vector3(), asse = new T.Vector3(1, 0, 0);
       anim.push(t => {
         // giro lento su un'ellisse inclinata attorno all'isola (un giro ogni 3 minuti)
         const a = t * 0.035, pos = an => v.set(CX + Math.cos(an) * 128, -40 + Math.sin(an * 2) * 18, CZ + Math.sin(an) * 115);
         pos(a); g.position.copy(v); pos(a + 0.01); d.copy(v).sub(g.position).normalize();
-        g.quaternion.setFromUnitVectors(new T.Vector3(1, 0, 0), d);
+        g.quaternion.setFromUnitVectors(asse, d);
+        const p = 1 + Math.sin(t * 3.1) * 0.06; alone.scale.set(24 * p, 24 * p, 1); nucleo.rotation.set(t * 0.4, t * 0.6, 0);
+        scintille.material.opacity = 0.55 + Math.sin(t * 5.3) * 0.25; ioni.scale.y = ioni.scale.z = 1 + Math.sin(t * 2.2) * 0.12;
       });
     })();
 
-    /* ---------- asteroidi che girano attorno all'isola ---------- */
-    const asteroidi = [];
+    /* ---------- asteroidi e meteoriti attorno all'isola ----------
+       Sassi veri (bozzi, crateri, contorno), una nuvola di detriti e tre meteoriti infuocati con la scia.
+       Gli asteroidi condividono 4 forme; i detriti sono 8 mesh in tutto. Niente luci vere. */
+    const TINTE = ['#8b7d8a', '#75687a', '#988a8c', '#8c7767', '#a08672', '#6f6672'];
+    const matBordoA = B.PM.matLinea(0.02);
+    const asteroidi = [], forme = [0, 1, 2, 3].map(k => geoAsteroide(11 + k * 5, 3)), formeGrandi = [0, 1, 2].map(k => geoAsteroide(11 + k * 5, 5));   // i piu' grossi hanno piu' facce
+    // qualche asteroide porta un ciuffo di cristalli, come quelli sotto l'isola
+    const geoCiuffo = (() => {
+      const parti = [[0, 0.5, 0, 0.16, 0.55, 0], [0.16, 0.36, 0.05, 0.11, 0.36, 0.5], [-0.13, 0.33, -0.08, 0.1, 0.3, -0.45], [0.02, 0.3, 0.17, 0.08, 0.24, 0.3]], ar = [];
+      parti.forEach(q => { const ge = new T.OctahedronGeometry(1, 0); ge.scale(q[3], q[4], q[3]); ge.rotateZ(-q[5]); ge.scale(1.5, 1.5, 1.5); ge.translate(q[0] * 1.5, q[1] * 1.5 + 0.55, q[2] * 1.5); ar.push(...ge.attributes.position.array); });
+      const ge = new T.BufferGeometry(); ge.setAttribute('position', new T.Float32BufferAttribute(ar, 3)); ge.computeVertexNormals(); ge.computeBoundingSphere(); return ge;
+    })();
+    const matCiuffi = ['#7fe3ff', '#c39bff', '#ff9bd8'].map(c => new T.MeshBasicMaterial({ color: c }));
     for (let i = 0; i < 22; i++) {
-      const ge = new T.DodecahedronGeometry(rnd(1.2, 3.4), 0), p = ge.attributes.position;
-      for (let k = 0; k < p.count; k++) p.setXYZ(k, p.getX(k) * rnd(0.8, 1.2), p.getY(k) * rnd(0.7, 1.1), p.getZ(k) * rnd(0.8, 1.2));
-      ge.computeVertexNormals();
-      const a = mesh(ge, M(roccia[i % 3]), { l: 0.05, cast: false }); a.userData.vivo = true; nomina(a, 'Un asteroide'); scene.add(a);
+      const R = rnd(1.2, 3.4); for (let k = 0; k < 324; k++) rnd(0, 1);   // (numeri "bruciati": il resto del cosmo resta uguale a prima per tutti)
+      const fo = R > 2.1 ? formeGrandi[i % formeGrandi.length] : forme[i % forme.length], a = new T.Mesh(fo.geo, M(TINTE[i % TINTE.length], { vertexColors: true }));
+      a.scale.set(R * (0.85 + (i * 7 % 5) * 0.07), R * (0.8 + (i * 3 % 4) * 0.08), R * (0.9 + (i * 5 % 3) * 0.08));
+      a.add(new T.Mesh(fo.linea, matBordoA));
+      if (i % 4 === 1) { const c = new T.Mesh(geoCiuffo, matCiuffi[(i >> 2) % 3]); c.rotation.set(i * 1.3, i * 0.7, i * 2.1); a.add(c); }
+      a.traverse(q => { q.castShadow = q.receiveShadow = false; });
+      a.userData.vivo = true; nomina(a, 'Un asteroide'); scene.add(a);
       asteroidi.push({ m: a, r: rnd(78, 100), an: rnd(0, PI * 2), v: rnd(0.01, 0.03) * (i % 2 ? 1 : -1), y: rnd(-28, -6), f: rnd(0, 6), rot: rnd(0.2, 0.6) });
     }
     anim.push(t => asteroidi.forEach(q => {
       const an = q.an + t * q.v; q.m.position.set(CX + Math.cos(an) * q.r, q.y + Math.sin(t * 0.5 + q.f) * 1.2, CZ + Math.sin(an) * q.r * 0.9);
-      q.m.rotation.set(t * q.rot * 0.7, t * q.rot, 0);
+      q.m.rotation.set(t * q.rot * 0.7, t * q.rot, q.f);
     }));
+    // detriti: due anelli di sassolini che girano piano in versi opposti. Ogni anello e' fatto di 4 spicchi gia' uniti
+    // (una mesh per spicchio: quelli fuori dallo schermo non si disegnano, e a ogni fotogramma gira solo il gruppo)
+    {
+      let sd = 4711; const rd = (a, b) => { sd = (sd * 16807) % 2147483647; return a + (sd / 2147483647) * (b - a); };
+      const sasso = geoAsteroide(3, 1).geo, np = sasso.attributes.position.count, matDetriti = M('#ffffff', { vertexColors: true });
+      const m4 = new T.Matrix4(), pos = new T.Vector3(), qu = new T.Quaternion(), eu = new T.Euler(), sc = new T.Vector3(), tinta = new T.Color();
+      [1, -1].forEach(verso => {
+        const g = new T.Group(); g.position.set(CX, 0, CZ); g.userData.vivo = true; nomina(g, 'Una scia di detriti'); scene.add(g);
+        const N = 44, spicchi = [[], [], [], []];
+        for (let i = 0; i < N; i++) {
+          // a grappoli: i sassolini si raccolgono in piccoli sciami
+          const an = (Math.floor(rd(0, 9)) / 9 * PI * 2 + rd(-0.3, 0.3) + (verso > 0 ? 0.35 : 0) + PI * 4) % (PI * 2), r = rd(76, 112), k = rd(0.22, 0.75) * (rd(0, 1) > 0.9 ? 1.6 : 1);
+          pos.set(Math.cos(an) * r, rd(-34, 2), Math.sin(an) * r); qu.setFromEuler(eu.set(rd(0, 6), rd(0, 6), rd(0, 6))); sc.set(k * rd(0.8, 1.3), k * rd(0.7, 1.1), k);
+          const ge = sasso.clone().applyMatrix4(m4.compose(pos, qu, sc)), c = ge.attributes.color; tinta.set(TINTE[i % TINTE.length]);
+          for (let j = 0; j < np; j++) c.setXYZ(j, c.getX(j) * tinta.r, c.getY(j) * tinta.g, c.getZ(j) * tinta.b);
+          spicchi[Math.min(3, Math.floor(an / (PI / 2)))].push(ge);
+        }
+        spicchi.forEach(lista => {
+          if (!lista.length) return;
+          const ge = new T.BufferGeometry();
+          ['position', 'normal', 'color'].forEach(n => { const ar = new Float32Array(lista.length * np * 3); lista.forEach((q, i) => ar.set(q.attributes[n].array, i * np * 3)); ge.setAttribute(n, new T.BufferAttribute(ar, 3)); });
+          ge.computeBoundingSphere(); lista.forEach(q => q.dispose());
+          const m = new T.Mesh(ge, matDetriti); m.castShadow = m.receiveShadow = false; g.add(m);
+        });
+        anim.push(t => { g.rotation.y = t * 0.012 * verso; });
+      });
+    }
+    // meteoriti infuocati: un sasso incandescente, l'alone e la scia di fuoco (niente luci vere)
+    {
+      const [cv, x] = B.tela(128, 32), lg = x.createLinearGradient(0, 0, 128, 0);
+      lg.addColorStop(0, 'rgba(255,60,20,0)'); lg.addColorStop(0.4, 'rgba(255,80,25,.22)'); lg.addColorStop(0.8, 'rgba(255,130,40,.55)'); lg.addColorStop(1, 'rgba(255,200,110,.9)');
+      x.fillStyle = lg; x.fillRect(0, 0, 128, 32);
+      // la scia si assottiglia verso la coda e sfuma ai bordi
+      x.globalCompositeOperation = 'destination-in';
+      const vg = x.createLinearGradient(0, 0, 0, 32); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(0.5, 'rgba(0,0,0,1)'); vg.addColorStop(1, 'rgba(0,0,0,0)');
+      x.fillStyle = vg; x.fillRect(0, 0, 128, 32); x.globalCompositeOperation = 'source-over';
+      const matScia = new T.MeshBasicMaterial({ map: B.tex(cv), transparent: true, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide, fog: false });
+      const matAlone = new T.SpriteMaterial({ map: B.texAlone('rgba(255,170,90,0.95)'), blending: T.AdditiveBlending, depthWrite: false, transparent: true });
+      const matBrace = new T.MeshBasicMaterial({ vertexColors: true });
+      // la scia: due piani incrociati, stretti in coda (un triangolo allungato per piano)
+      const L = 20, geoScia = new T.BufferGeometry(), ps = [], uv = [];
+      for (let k = 0; k < 2; k++) { const a = k * PI / 2, sy = Math.cos(a), sz = Math.sin(a); [[-L, 0.2, 0], [-0.1, 1.0, 1], [-0.1, -1.0, 1], [-L, -0.2, 0]].forEach(q => { ps.push(q[0], q[1] * sy, q[1] * sz); uv.push(q[2], q[1] > 0 ? 1 : 0); }); }
+      geoScia.setAttribute('position', new T.Float32BufferAttribute(ps, 3)); geoScia.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); geoScia.setIndex([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7]); geoScia.computeBoundingSphere();
+      const infuocati = [], asse = new T.Vector3(1, 0, 0), v = new T.Vector3(), d = new T.Vector3();
+      [[96, -16, 0.5, 0.085, 0.38, 1.9], [108, -30, 2.7, -0.06, -0.3, 2.4], [88, -8, 4.6, 0.07, 0.22, 1.5]].forEach((c, i) => {
+        const g = new T.Group(); g.userData.vivo = true; nomina(g, 'Un meteorite infuocato'); scene.add(g);
+        const sasso = new T.Mesh(geoAsteroide(40 + i, 2, true).geo, matBrace); sasso.scale.setScalar(c[5]); g.add(sasso);
+        const alone = new T.Sprite(matAlone); alone.scale.set(c[5] * 6.5, c[5] * 6.5, 1); g.add(alone);
+        const scia = new T.Mesh(geoScia, matScia); scia.scale.set(c[5] * 0.8, c[5] * 0.8, c[5] * 0.8); g.add(scia);
+        g.traverse(q => { q.castShadow = q.receiveShadow = false; });
+        infuocati.push({ g, sasso, alone, scia, r: c[0], y: c[1], f: c[2], v: c[3], inc: c[4], s: c[5] });
+      });
+      anim.push(t => infuocati.forEach(q => {
+        // orbita inclinata e un po' schiacciata; la scia guarda sempre indietro
+        const pos = an => v.set(CX + Math.cos(an) * q.r, q.y + Math.sin(an + q.f) * q.r * q.inc * 0.5, CZ + Math.sin(an) * q.r * 0.92);
+        const an = q.f + t * q.v; pos(an); q.g.position.copy(v); pos(an + 0.01 * Math.sign(q.v)); d.copy(v).sub(q.g.position).normalize();
+        q.g.quaternion.setFromUnitVectors(asse, d);
+        q.sasso.rotation.set(t * 1.3, t * 0.9, 0);
+        const tr = 1 + Math.sin(t * 9 + q.f) * 0.08 + Math.sin(t * 23 + q.f * 3) * 0.05;   // il fuoco tremola
+        q.alone.scale.set(q.s * 6.5 * tr, q.s * 6.5 * tr, 1); q.scia.scale.x = q.s * 0.8 * (1 + Math.sin(t * 6 + q.f) * 0.1);
+      }));
+    }
 
     /* ---------- in alto: la galassia a spirale (si vede bene dal telescopio della torre) ---------- */
     (function galassia() {
@@ -299,23 +635,59 @@
       sp.scale.set(70, 70, 1); sp.position.set(CX + 30, 110, CZ - 70); sp.userData.vivo = true; nomina(sp, 'La Galassia del Borgo'); scene.add(sp);
     })();
 
-    /* ---------- stelle cadenti: una ogni tanto, veloce ---------- */
+    /* ---------- stelle cadenti: una striscia di luce con la testa che brilla e la coda che svanisce; ogni tanto ne passano due o tre insieme ---------- */
     (function cadenti() {
-      const [cv, x] = B.tela(128, 4), lg = x.createLinearGradient(0, 0, 128, 0);
-      lg.addColorStop(0, 'rgba(255,255,255,0)'); lg.addColorStop(1, 'rgba(255,250,220,1)'); x.fillStyle = lg; x.fillRect(0, 0, 128, 4);
-      const s = new T.Mesh(new T.PlaneGeometry(18, 0.45), new T.MeshBasicMaterial({ map: B.tex(cv), transparent: true, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide }));
-      s.userData.vivo = true; s.visible = false; scene.add(s);
-      let fine = 0, da = new T.Vector3(), dir = new T.Vector3();
-      anim.push((t) => {
-        if (t > fine + 5) {   // ne parte una nuova
-          fine = t + 1.1; const an = Math.random() * PI * 2, r = 105 + Math.random() * 30;
-          da.set(CX + Math.cos(an) * r, -15 - Math.random() * 40, CZ + Math.sin(an) * r);
-          dir.set(-Math.sin(an) + (Math.random() - 0.5), -0.35, Math.cos(an) + (Math.random() - 0.5)).normalize();
-          s.rotation.set(0, -Math.atan2(dir.z, dir.x), Math.asin(dir.y));
+      const [cv, x] = B.tela(128, 16), lg = x.createLinearGradient(0, 0, 128, 0);
+      lg.addColorStop(0, 'rgba(150,190,255,0)'); lg.addColorStop(0.55, 'rgba(190,215,255,.3)'); lg.addColorStop(0.9, 'rgba(240,245,255,.85)'); lg.addColorStop(1, 'rgba(255,255,255,1)');
+      x.fillStyle = lg; x.fillRect(0, 0, 128, 16);
+      x.globalCompositeOperation = 'destination-in';   // bordi morbidi
+      const vg = x.createLinearGradient(0, 0, 0, 16); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(0.5, 'rgba(0,0,0,1)'); vg.addColorStop(1, 'rgba(0,0,0,0)');
+      x.fillStyle = vg; x.fillRect(0, 0, 128, 16); x.globalCompositeOperation = 'source-over';
+      const texScia = B.tex(cv);
+      const [c2, x2] = B.tela(64, 64), rg = x2.createRadialGradient(32, 32, 0, 32, 32, 32);
+      rg.addColorStop(0, 'rgba(255,255,255,1)'); rg.addColorStop(0.2, 'rgba(225,238,255,.8)'); rg.addColorStop(0.5, 'rgba(160,200,255,.22)'); rg.addColorStop(1, 'rgba(140,180,255,0)');
+      x2.fillStyle = rg; x2.fillRect(0, 0, 64, 64);
+      const texTesta = B.tex(c2);
+      // la scia: due triangoli incrociati lunghi 1 (testa in x = 0, punta della coda in x = -1); la lunghezza si da' con la scala
+      const geo = new T.BufferGeometry();
+      geo.setAttribute('position', new T.Float32BufferAttribute([-1, 0, 0, 0, 0.5, 0, 0, -0.5, 0, -1, 0, 0, 0, 0, 0.5, 0, 0, -0.5], 3));
+      geo.setAttribute('uv', new T.Float32BufferAttribute([0, 0.5, 1, 1, 1, 0, 0, 0.5, 1, 1, 1, 0], 2)); geo.computeBoundingSphere();
+      const asse = new T.Vector3(1, 0, 0), stelle = [];
+      for (let i = 0; i < 3; i++) {
+        const g = new T.Group(); g.userData.vivo = true; g.userData.cadente = true; g.visible = false; scene.add(g);
+        const scia = new T.Mesh(geo, new T.MeshBasicMaterial({ map: texScia, transparent: true, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide, fog: false })); scia.frustumCulled = false; g.add(scia);
+        const testa = new T.Sprite(new T.SpriteMaterial({ map: texTesta, transparent: true, blending: T.AdditiveBlending, depthWrite: false })); g.add(testa);
+        stelle.push({ g, scia, testa, t0: -99, dur: 1, da: new T.Vector3(), dir: new T.Vector3(), lun: 20, vel: 60, gr: 1 });
+      }
+      function parte(q, t, vicino) {
+        q.t0 = t; q.dur = 1.0 + Math.random() * 0.7; q.vel = 50 + Math.random() * 35; q.lun = 16 + Math.random() * 16; q.gr = 0.75 + Math.random() * 0.7;
+        if (vicino) { q.da.copy(vicino.da).add(asse.clone().set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(26)); q.dir.copy(vicino.dir); asse.set(1, 0, 0); }   // sciame: stessa direzione, poco lontano
+        else {
+          const an = Math.random() * PI * 2, r = 105 + Math.random() * 30;
+          q.da.set(CX + Math.cos(an) * r, 28 - Math.random() * 80, CZ + Math.sin(an) * r);
+          q.dir.set(-Math.sin(an) + (Math.random() - 0.5), -0.25 - Math.random() * 0.3, Math.cos(an) + (Math.random() - 0.5)).normalize();
         }
-        const k = 1.1 - (fine - t);
-        s.visible = k >= 0 && k <= 1.1;
-        if (s.visible) { s.position.copy(da).addScaledVector(dir, k * 60); s.material.opacity = Math.sin(Math.min(1, k / 1.1) * PI); }
+        q.g.quaternion.setFromUnitVectors(asse, q.dir);
+      }
+      let prossima = 3, ultimoT = 0, sciame = 0, guida = null;
+      anim.push(t => {
+        if (t < ultimoT - 1) prossima = t + 2;   // il tempo e' ripartito (la piazza e' appena stata costruita)
+        ultimoT = t;
+        if (t > prossima) {
+          const q = stelle.find(s => t > s.t0 + s.dur);
+          if (q) {
+            parte(q, t, sciame > 0 ? guida : null);
+            if (sciame > 0) sciame--; else { guida = q; sciame = Math.random() < 0.28 ? 1 + Math.floor(Math.random() * 2) : 0; }
+            prossima = t + (sciame > 0 ? 0.2 + Math.random() * 0.3 : 3 + Math.random() * 4);
+          }
+        }
+        for (const q of stelle) {
+          const k = (t - q.t0) / q.dur, on = k >= 0 && k <= 1; q.g.visible = on; if (!on) continue;
+          q.g.position.copy(q.da).addScaledVector(q.dir, (t - q.t0) * q.vel);
+          const luce = Math.pow(Math.sin(k * PI), 0.6), coda = Math.min(1, k * 5) * (k > 0.7 ? 0.4 + (1 - k) * 2 : 1);   // la coda si allunga all'inizio e si accorcia mentre si spegne
+          q.scia.scale.set(q.lun * coda, 0.7 * q.gr, 0.7 * q.gr); q.scia.material.opacity = luce;
+          const s = (2.6 + Math.sin(t * 40) * 0.3) * q.gr; q.testa.scale.set(s, s, 1); q.testa.material.opacity = luce;
+        }
       });
     })();
   };

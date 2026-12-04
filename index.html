@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="utf-8">
-  <meta name="versione" content="5a0046a37248">
+  <meta name="versione" content="f8db0d6896fe">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
@@ -7440,24 +7440,34 @@ window.CONFIG = {
   }
 
   /* ---------------------------------------------------------------
-     ALBERI: tronco curvo con radici, chioma fatta di tanti ciuffi con sfumatura (scura sotto, chiara sopra).
-     Le chiome si costruiscono una volta sola per tipo e si riusano: stessi triangoli per tutti gli alberi.
+     ALBERI: tronco curvo che si allarga alle radici e si divide in rami veri, chioma a tre grandi masse
+     fatta di ciuffi con sfumatura (scura sotto, chiara sopra) e ciuffetti di fiori o foglie nuove in cima.
+     Vicino al portale della Cripta: alberi morti, storti e spogli.
+     Chiome e tronchi si costruiscono una volta sola per tipo e si riusano: stessi triangoli per tutti gli alberi.
      --------------------------------------------------------------- */
   const PALETTE = {
-    ciliegio: { basso: [0.83, 0.42, 0.58], alto: [1.0, 0.86, 0.92], tinte: [[1, 0.62, 0.77], [0.97, 0.72, 0.84], [0.93, 0.55, 0.7]] },
-    verde: { basso: [0.2, 0.42, 0.24], alto: [0.62, 0.84, 0.42], tinte: [[0.36, 0.62, 0.3], [0.44, 0.7, 0.34], [0.3, 0.55, 0.28]] }
+    ciliegio: { basso: [0.76, 0.34, 0.52], alto: [1.0, 0.86, 0.92], tinte: [[1, 0.6, 0.76], [0.97, 0.72, 0.84], [0.92, 0.52, 0.69]], fiore: [[1, 0.9, 0.94], [1, 0.8, 0.89], [1, 0.9, 0.84]], corteccia: [0.56, 0.36, 0.3] },
+    verde: { basso: [0.16, 0.37, 0.22], alto: [0.62, 0.84, 0.42], tinte: [[0.36, 0.62, 0.3], [0.44, 0.7, 0.34], [0.28, 0.53, 0.28]], fiore: [[0.74, 0.9, 0.44], [0.6, 0.84, 0.4], [0.86, 0.92, 0.5]], corteccia: [0.58, 0.42, 0.3] }
   };
+  // ogni variante ha una sfumatura sua (ciliegi: rosa, rosa chiaro, rosa carico; verdi: verde, verde giallo, verde bosco)
+  const NUANCE = { ciliegio: [[1, 1, 1], [1.02, 1.1, 1.06], [1, 0.9, 0.97]], verde: [[1, 1, 1], [1.12, 1.04, 0.82], [0.86, 0.96, 1.02]] };
+  const semeLocale = s0 => () => { s0 = (s0 * 16807) % 2147483647; return s0 / 2147483647; };
+  // la linea del tronco: dove passa il centro a ogni altezza (la usano tronco, rami e chioma: cosi' combaciano)
+  const lineaTronco = (variante, y) => { const f = variante * 1.7; return [Math.sin(y * 0.9 + f) * 0.17 - Math.sin(f) * 0.17, Math.cos(y * 0.7 + f) * 0.11 - Math.cos(f) * 0.11]; };
+  // le tre masse della chioma (e la cima): centro e grandezza. I rami del tronco puntano qui
+  function masseChioma(tipo, variante) {
+    const r = semeLocale(variante * 131 + (tipo === 'verde' ? 71 : 29)), c = lineaTronco(variante, 3.5), a0 = r() * PI * 2, R = tipo === 'verde' ? 1.12 : 1.02, m = [];
+    for (let i = 0; i < 3; i++) { const a = a0 + i * PI * 2 / 3 + (r() - 0.5) * 0.5, d = R * (0.85 + r() * 0.3); m.push({ x: c[0] + Math.cos(a) * d, y: 3.85 + i * 0.28 + r() * 0.25, z: c[1] + Math.sin(a) * d, s: 1.02 + r() * 0.2, a }); }
+    m.push({ x: c[0] + (r() - 0.5) * 0.3, y: 5.05 + r() * 0.2, z: c[1] + (r() - 0.5) * 0.3, s: 1.08, a: 0 });   // la cima
+    return m;
+  }
   const cacheChiome = {};
   function geoChioma(tipo, variante) {
     const k = tipo + variante; if (cacheChiome[k]) return cacheChiome[k];
-    const P = PALETTE[tipo], parti = [];
-    const cesp = variante >= 10, nc = cesp ? 6 : tipo === 'verde' ? 17 : 15, R = cesp ? 1.1 : tipo === 'verde' ? 1.75 : 1.6;   // variante >= 10: cespuglio (pochi ciuffi)
-    let s0 = variante * 97 + 13; const r = () => { s0 = (s0 * 16807) % 2147483647; return s0 / 2147483647; };
-    for (let i = 0; i < nc; i++) {
-      // ciuffi distribuiti su una cupola, piu' grandi in alto, qualcuno che "pende" in basso
-      const a = cesp ? i / nc * PI * 2 + r() * 0.5 : r() * PI * 2, u = cesp ? (i ? 0.7 : 0) : r(), rr = R * Math.sqrt(u) * (i < 3 && !cesp ? 0.3 : 1), y = 3.6 + (1 - u) * (cesp ? 0.6 : 1.4) + (i < 3 && !cesp ? 0.9 : 0) + (r() - 0.5) * 0.4;
-      const rad = (tipo === 'verde' ? 0.85 : 0.8) + r() * 0.45 - (u > 0.8 ? 0.15 : 0);
-      const ge = new T.IcosahedronGeometry(rad, 1), cx = Math.cos(a) * rr, cz = Math.sin(a) * rr;
+    const P = PALETTE[tipo], parti = [], cesp = variante >= 10;   // variante >= 10: cespuglio (pochi ciuffi)
+    const r = semeLocale(variante * 97 + 13), nu = cesp ? [1, 1, 1] : NUANCE[tipo][variante % 3];
+    const ciuffo = (cx, y, cz, rad, i) => {
+      const ge = new T.IcosahedronGeometry(rad, 1);
       // rigonfiamenti morbidi: lo spostamento dipende dalla direzione, cosi' i vertici doppi restano attaccati (niente crepe)
       const p = ge.attributes.position, s1 = r() * 6, s2 = r() * 6;
       for (let j = 0; j < p.count; j++) {
@@ -7466,42 +7476,135 @@ window.CONFIG = {
         p.setXYZ(j, X * rad * f, Y * rad * f * 0.86, Z * rad * f);
       }
       ge.translate(cx, y, cz);
-      parti.push({ ge, tinta: P.tinte[i % P.tinte.length], c: new T.Vector3(cx, y, cz) });
+      parti.push({ ge, tinta: P.tinte[i % P.tinte.length], c: new T.Vector3(cx, y, cz), rad });
+    };
+    if (cesp) {
+      for (let i = 0; i < 6; i++) {
+        const a = i / 6 * PI * 2 + r() * 0.5, u = i ? 0.7 : 0, rr = 1.1 * Math.sqrt(u), y = 3.6 + (1 - u) * 0.6 + (r() - 0.5) * 0.4;
+        ciuffo(Math.cos(a) * rr, y, Math.sin(a) * rr, 0.85 + r() * 0.45, i);
+      }
+    } else {
+      // ogni massa: un ciuffo grande e tre piu' piccoli attorno, un po' piu' in basso e in fuori (la chioma "pende" ai bordi)
+      masseChioma(tipo, variante).forEach((m, q) => {
+        ciuffo(m.x, m.y, m.z, m.s, q);
+        for (let i = 0, n = q === 3 ? 2 : 3; i < n; i++) {
+          const a = (q === 3 ? r() * PI * 2 : m.a + (i - 1) * 1.05 + (r() - 0.5) * 0.4), d = m.s * (0.62 + r() * 0.22);
+          ciuffo(m.x + Math.cos(a) * d, m.y - 0.28 - r() * 0.3 + (q === 3 ? 0.2 : 0), m.z + Math.sin(a) * d, m.s * (0.56 + r() * 0.2), q + i + 1);
+        }
+      });
+    }
+    const nCiuffi = parti.length;
+    // ciuffetti in cima: fiori chiari sui ciliegi, foglie nuove sugli alberi verdi (pochi triangoli, niente contorno)
+    if (!cesp) for (let i = 0; i < 22; i++) {
+      const q = parti[Math.floor(r() * nCiuffi)], u = r() * 0.95 - 0.1, a = r() * PI * 2, h = Math.sqrt(1 - u * u), rad = 0.15 + r() * 0.13;
+      const ge = new T.IcosahedronGeometry(rad, 0), c = new T.Vector3(q.c.x + Math.cos(a) * h * q.rad * 0.98, q.c.y + u * q.rad * 0.84, q.c.z + Math.sin(a) * h * q.rad * 0.98);
+      ge.scale(1, 0.7, 1); ge.rotateY(r() * 3); ge.translate(c.x, c.y, c.z);
+      parti.push({ ge, fiore: P.fiore[i % P.fiore.length], c: q.c, rad });
     }
     // unisco i ciuffi in una geometria sola, con il colore per vertice.
     // Normali "a nuvola" (dal centro di ogni ciuffo): luce morbida a bande, come nei disegni animati
     let nv = 0; parti.forEach(q => { nv += q.ge.attributes.position.count; });
     const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), col = new Float32Array(nv * 3); let o = 0;
     let yMin = 1e9, yMax = -1e9; parti.forEach(q => { const p = q.ge.attributes.position; for (let j = 0; j < p.count; j++) { yMin = Math.min(yMin, p.getY(j)); yMax = Math.max(yMax, p.getY(j)); } });
-    const v = new T.Vector3(), cc = new T.Vector3((0), (yMin + yMax) / 2, 0);
-    parti.forEach(q => {
-      const p = q.ge.attributes.position;
+    const v = new T.Vector3(), w = new T.Vector3(), cc = new T.Vector3((0), (yMin + yMax) / 2, 0);
+    let nvCiuffi = 0;
+    parti.forEach((q, qi) => {
+      const p = q.ge.attributes.position; if (qi < nCiuffi) nvCiuffi += p.count;
       for (let j = 0; j < p.count; j++) {
         pos.set([p.getX(j), p.getY(j), p.getZ(j)], (o + j) * 3);
         // meta' normale del ciuffo, meta' normale della chioma intera: i ciuffi si fondono in una massa unica
         v.set(p.getX(j), p.getY(j), p.getZ(j)).sub(q.c).normalize();
-        const w = new T.Vector3(p.getX(j), p.getY(j), p.getZ(j)).sub(cc).normalize();
-        v.multiplyScalar(0.55).addScaledVector(w, 0.45).normalize();
+        w.set(p.getX(j), p.getY(j), p.getZ(j)).sub(cc).normalize();
+        v.multiplyScalar(0.55).addScaledVector(w, 0.45); if (q.fiore) v.y += 0.7;   // i ciuffetti guardano in su: restano chiari
+        v.normalize();
         nor.set([v.x, v.y, v.z], (o + j) * 3);
         const h = (p.getY(j) - yMin) / (yMax - yMin), luce = Math.max(0, v.y) * 0.25;
-        for (let c = 0; c < 3; c++) col[(o + j) * 3 + c] = Math.min(1, (P.basso[c] * (1 - h) + P.alto[c] * h) * 0.55 + q.tinta[c] * 0.45 + luce * 0.3);
+        for (let c = 0; c < 3; c++) col[(o + j) * 3 + c] = q.fiore ? Math.min(1, q.fiore[c] * nu[c] * (0.86 + h * 0.14)) : Math.min(1, ((P.basso[c] * (1 - h) + P.alto[c] * h) * 0.55 + q.tinta[c] * 0.45 + luce * 0.3) * nu[c]);
       }
       o += p.count;
     });
     const out = new T.BufferGeometry();
     out.setAttribute('position', new T.BufferAttribute(pos, 3)); out.setAttribute('normal', new T.BufferAttribute(nor, 3)); out.setAttribute('color', new T.BufferAttribute(col, 3));
     out.computeBoundingSphere();
-    // contorno: normali dal centro di ogni ciuffo (cosi' il bordo nero resta pulito)
-    const linea = out.clone(); { const pp = linea.attributes.position, nn = linea.attributes.normal; let k = 0; parti.forEach(q => { const n = q.ge.attributes.position.count; for (let j = 0; j < n; j++, k++) { v.set(pp.getX(k), pp.getY(k), pp.getZ(k)).sub(q.c).normalize(); nn.setXYZ(k, v.x, v.y, v.z); } }); }
+    // contorno: solo i ciuffi grandi, con le normali dal centro di ogni ciuffo (cosi' il bordo nero resta pulito)
+    const linea = new T.BufferGeometry(); linea.setAttribute('position', new T.BufferAttribute(pos.slice(0, nvCiuffi * 3), 3)); linea.setAttribute('normal', new T.BufferAttribute(new Float32Array(nvCiuffi * 3), 3)); linea.boundingSphere = out.boundingSphere;
+    { const pp = linea.attributes.position, nn = linea.attributes.normal; let k = 0; parti.slice(0, nCiuffi).forEach(q => { const n = q.ge.attributes.position.count; for (let j = 0; j < n; j++, k++) { v.set(pp.getX(k), pp.getY(k), pp.getZ(k)).sub(q.c).normalize(); nn.setXYZ(k, v.x, v.y, v.z); } }); }
+    parti.forEach(q => q.ge.dispose());
     return (cacheChiome[k] = { geo: out, linea });
   }
+  /* Un ramo: tubo che segue una linea di punti [x, y, z] con un raggio per punto (si assottiglia), chiuso in punta.
+     Aggiunge i suoi triangoli a "racc" { pos, nor, col, idx }; colore(u, a) -> [r, g, b] (u = 0 alla base, 1 in punta). */
+  function ramo(racc, punti, raggi, lati, colore) {
+    const n = punti.length, P = punti.map(q => new T.Vector3(q[0], q[1], q[2])), t = new T.Vector3(), nn = new T.Vector3(), bb = new T.Vector3(), base = racc.pos.length / 3;
+    t.copy(P[1]).sub(P[0]).normalize(); nn.set(Math.abs(t.y) > 0.9 ? 1 : 0, Math.abs(t.y) > 0.9 ? 0 : 1, 0); nn.addScaledVector(t, -nn.dot(t)).normalize();
+    for (let i = 0; i < n; i++) {
+      t.copy(P[Math.min(n - 1, i + 1)]).sub(P[Math.max(0, i - 1)]).normalize();
+      nn.addScaledVector(t, -nn.dot(t)).normalize(); bb.crossVectors(t, nn);   // la sezione segue la curva senza attorcigliarsi
+      for (let k = 0; k < lati; k++) {
+        const a = k / lati * PI * 2, cx = Math.cos(a), sx = Math.sin(a), nx = nn.x * cx + bb.x * sx, ny = nn.y * cx + bb.y * sx, nz = nn.z * cx + bb.z * sx;
+        racc.pos.push(P[i].x + nx * raggi[i], P[i].y + ny * raggi[i], P[i].z + nz * raggi[i]); racc.nor.push(nx, ny, nz);
+        const c = colore(i / (n - 1), a); racc.col.push(c[0], c[1], c[2]);
+        if (i < n - 1) { const k2 = (k + 1) % lati, q = base + i * lati; racc.idx.push(q + k, q + k2, q + lati + k, q + k2, q + lati + k2, q + lati + k); }
+      }
+    }
+    // tappo in punta
+    const c = colore(1, 0), ult = base + (n - 1) * lati, cima = racc.pos.length / 3;
+    racc.pos.push(P[n - 1].x + t.x * raggi[n - 1] * 0.6, P[n - 1].y + t.y * raggi[n - 1] * 0.6, P[n - 1].z + t.z * raggi[n - 1] * 0.6); racc.nor.push(t.x, t.y, t.z); racc.col.push(c[0], c[1], c[2]);
+    for (let k = 0; k < lati; k++) racc.idx.push(ult + k, ult + (k + 1) % lati, cima);
+  }
+  const raccolta = () => ({ pos: [], nor: [], col: [], idx: [] });
+  function geoRaccolta(racc) {
+    const ge = new T.BufferGeometry();
+    ge.setAttribute('position', new T.Float32BufferAttribute(racc.pos, 3)); ge.setAttribute('normal', new T.Float32BufferAttribute(racc.nor, 3)); ge.setAttribute('color', new T.Float32BufferAttribute(racc.col, 3));
+    ge.setIndex(racc.idx); ge.computeBoundingSphere(); return ge;
+  }
+  // tronco, radici e rami in una geometria sola (una per tipo e variante)
   const cacheTronchi = {};
-  function geoTronco(variante) {
-    if (cacheTronchi[variante]) return cacheTronchi[variante];
-    const ge = new T.CylinderGeometry(0.2, 0.4, 3.3, 9, 8), p = ge.attributes.position, f = variante * 1.7;
-    for (let i = 0; i < p.count; i++) { const y = p.getY(i) + 1.65; p.setX(i, p.getX(i) + Math.sin(y * 0.9 + f) * 0.16); p.setZ(i, p.getZ(i) + Math.cos(y * 0.7 + f) * 0.1); }
-    ge.translate(0, 1.65, 0); ge.computeVertexNormals();
-    return (cacheTronchi[variante] = ge);
+  function geoTronco(tipo, variante) {
+    const k = tipo + variante; if (cacheTronchi[k]) return cacheTronchi[k];
+    const r = semeLocale(variante * 53 + 7), racc = raccolta(), B0 = PALETTE[tipo].corteccia;
+    // corteccia: piu' scura al piede e nelle venature, piu' chiara in alto
+    const cort = lum => (u, a) => { const v = lum * (0.82 + u * 0.3) * (1 + Math.sin(a * 3 + u * 9) * 0.1); return [B0[0] * v, B0[1] * v, B0[2] * v]; };
+    // (il primo tratto e' dritto e parte appena sotto terra: il piede non resta mai sollevato da un lato)
+    const ys = [-0.14, 0.02, 0.16, 0.42, 0.95, 1.6, 2.3, 2.9, 3.5, 4.1], rs = [0.6, 0.56, 0.42, 0.32, 0.275, 0.25, 0.23, 0.21, 0.17, 0.09];
+    ramo(racc, ys.map(y => { const c = lineaTronco(variante, Math.max(0, y)); return [c[0], y, c[1]]; }), rs, 9, cort(1));
+    // radici che escono dal piede e spariscono nel selciato
+    for (let i = 0; i < 5; i++) { const a = i / 5 * PI * 2 + variante + r() * 0.5, d = 0.62 + r() * 0.25, ca = Math.cos(a), sa = Math.sin(a); ramo(racc, [[ca * 0.2, 0.36, sa * 0.2], [ca * d * 0.62, 0.13, sa * d * 0.62], [ca * d, -0.05, sa * d]], [0.17, 0.12, 0.05], 5, cort(0.9)); }
+    // un ramo per ogni massa della chioma: parte dal tronco, piega e sale dentro le foglie
+    masseChioma(tipo, variante).slice(0, 3).forEach((m, i) => {
+      const y0 = 2.45 + i * 0.3, c = lineaTronco(variante, y0), ex = m.x * 0.82, ez = m.z * 0.82, ey = m.y - 0.15;
+      ramo(racc, [[c[0], y0, c[1]], [c[0] + (ex - c[0]) * 0.45, y0 + (ey - y0) * 0.3, c[1] + (ez - c[1]) * 0.45], [c[0] + (ex - c[0]) * 0.8, y0 + (ey - y0) * 0.72, c[1] + (ez - c[1]) * 0.8], [ex, ey, ez]], [0.15, 0.115, 0.08, 0.04], 6, cort(1.05));
+    });
+    // petali caduti attorno ai ciliegi: piccoli rombi piatti sul selciato, dentro la stessa geometria (nessun disegno in piu')
+    if (tipo === 'ciliegio') for (let i = 0; i < 26; i++) {
+      const a = r() * PI * 2, d = 0.5 + Math.sqrt(r()) * 2.1, x = Math.cos(a) * d, z = Math.sin(a) * d, s = 0.07 + r() * 0.06, b = r() * 3, c = Math.cos(b) * s, q = Math.sin(b) * s, o = racc.pos.length / 3, t = i % 3 ? [0.98, 0.68, 0.8] : [1, 0.85, 0.9];
+      racc.pos.push(x - c * 1.5, 0.03, z - q * 1.5, x - q, 0.03, z + c, x + c * 1.5, 0.03, z + q * 1.5, x + q, 0.03, z - c); racc.idx.push(o, o + 1, o + 2, o, o + 2, o + 3);
+      for (let k = 0; k < 4; k++) { racc.nor.push(0, 1, 0); racc.col.push(t[0], t[1], t[2]); }
+    }
+    return (cacheTronchi[k] = geoRaccolta(racc));
+  }
+  // albero morto: tronco storto e spezzato, rami a zig-zag con i loro rametti, tutto in una geometria
+  const cacheMorti = {};
+  function geoAlberoMorto(variante) {
+    if (cacheMorti[variante]) return cacheMorti[variante];
+    const r = semeLocale(variante * 211 + 5), racc = raccolta();
+    // legno bruciato: quasi nero in basso, grigio-viola dove prende luce
+    const legno = (u, a) => { const v = 0.82 + u * 0.5 + Math.sin(a * 2 + u * 7) * 0.14; return [0.2 * v, 0.155 * v, 0.19 * v]; };
+    const pieg = r() * 6, tr = y => [Math.sin(y * 1.3 + pieg) * 0.3 - Math.sin(pieg) * 0.3 + y * 0.07, y, Math.cos(y * 1.1 + pieg) * 0.22 - Math.cos(pieg) * 0.22];
+    ramo(racc, [[0, -0.14, 0], [0, 0.02, 0]].concat([0.18, 0.5, 1.1, 1.8, 2.5, 3.1, 3.5].map(tr)), [0.64, 0.6, 0.44, 0.34, 0.3, 0.27, 0.22, 0.17, 0.11], 8, legno);   // piede dritto, appena sotto terra
+    for (let i = 0; i < 5; i++) { const a = i / 5 * PI * 2 + r(), d = 0.7 + r() * 0.35, ca = Math.cos(a), sa = Math.sin(a); ramo(racc, [[ca * 0.22, 0.4, sa * 0.22], [ca * d * 0.6, 0.16, sa * d * 0.6], [ca * d, -0.05, sa * d]], [0.2, 0.13, 0.05], 5, legno); }
+    const nr = 5;
+    for (let i = 0; i < nr; i++) {
+      const y0 = 1.7 + i * 0.42 + r() * 0.15, p0 = tr(Math.min(3.45, y0)), a = i * 2.4 + r() * 0.8, L = 1.5 + r() * 0.9 - i * 0.12, ca = Math.cos(a), sa = Math.sin(a), su = 0.5 + r() * 0.5;
+      // tre tratti: esce, piega (di lato e in su), finisce a uncino
+      const p1 = [p0[0] + ca * L * 0.4, p0[1] + L * 0.22 * su, p0[2] + sa * L * 0.4];
+      const a2 = a + (r() - 0.5) * 1.3, p2 = [p1[0] + Math.cos(a2) * L * 0.38, p1[1] + L * 0.3 * su + 0.1, p1[2] + Math.sin(a2) * L * 0.38];
+      const a3 = a2 + (r() - 0.5) * 1.5, p3 = [p2[0] + Math.cos(a3) * L * 0.3, p2[1] + L * (r() > 0.4 ? 0.34 : -0.12), p2[2] + Math.sin(a3) * L * 0.3];
+      ramo(racc, [p0, p1, p2, p3], [0.14, 0.1, 0.065, 0.02], 5, legno);
+      // rametti secchi
+      [p1, p2].forEach((q, j) => { const b = a + (j ? -1 : 1) * (0.9 + r() * 0.6), l = 0.45 + r() * 0.4; ramo(racc, [q, [q[0] + Math.cos(b) * l * 0.55, q[1] + l * 0.4, q[2] + Math.sin(b) * l * 0.55], [q[0] + Math.cos(b + 0.5) * l, q[1] + l * 0.95, q[2] + Math.sin(b + 0.5) * l]], [0.05, 0.035, 0.012], 4, legno); });
+    }
+    return (cacheMorti[variante] = geoRaccolta(racc));
   }
   // cespuglio per le aiuole: 7 ciuffi verdi, stessa tecnica delle chiome (geometria condivisa)
   const cacheCesp = {};
@@ -7517,17 +7620,18 @@ window.CONFIG = {
     m.castShadow = false; m.receiveShadow = true; m.add(new T.Mesh(c.linea, matLinea(0.022)));
     return m;
   }
+  // tipo: 'ciliegio', 'verde' oppure 'morto' (gli alberi spogli vicino al portale della Cripta)
   function albero(tipo, variante) {
-    const g = new T.Group(), corteccia = M(tipo === 'verde' ? '#6a4a34' : '#6b4630');
-    const tr = new T.Mesh(geoTronco(variante % 3), corteccia); tr.castShadow = true; tr.receiveShadow = true; tr.add(new T.Mesh(tr.geometry, matLinea(0.03))); g.add(tr);
-    // radici
-    for (let i = 0; i < 4; i++) { const a = i / 4 * PI * 2 + variante, rd = mesh(new T.ConeGeometry(0.16, 0.9, 5), corteccia, { l: 0.02, cast: false }); rd.position.set(Math.cos(a) * 0.36, 0.12, Math.sin(a) * 0.36); rd.rotation.set(Math.sin(a) * 1.25, 0, -Math.cos(a) * 1.25); g.add(rd); }
-    // rami principali
-    [[-1, 0.5], [1, -0.4], [0.2, 1]].forEach(b => { const r = mesh(new T.CylinderGeometry(0.07, 0.15, 1.6, 7), corteccia, { x: b[0] * 0.45, y: 3.2, z: b[1] * 0.25, l: 0.02 }); r.rotation.z = -b[0] * 0.7; r.rotation.x = b[1] * 0.5; g.add(r); });
-    const ch = geoChioma(tipo, variante % 3), mat = M('#ffffff', { vertexColors: true });
+    const g = new T.Group(), v3 = ((variante % 3) + 3) % 3, mat = M('#ffffff', { vertexColors: true });
+    if (tipo === 'morto') {
+      const tr = new T.Mesh(geoAlberoMorto(v3), mat); tr.castShadow = true; tr.receiveShadow = true; tr.add(new T.Mesh(tr.geometry, matLinea(0.028))); g.add(tr);
+      return g;
+    }
+    const tr = new T.Mesh(geoTronco(tipo, v3), mat); tr.castShadow = true; tr.receiveShadow = true; tr.add(new T.Mesh(tr.geometry, matLinea(0.03))); g.add(tr);
+    const ch = geoChioma(tipo, v3);
     const c = new T.Mesh(ch.geo, mat); c.castShadow = true; c.receiveShadow = true; c.add(new T.Mesh(ch.linea, matLinea(0.035))); g.add(c);
-    // ciuffo d'erba e fiorellini alla base
-    for (let i = 0; i < 5; i++) { const a = rnd(0, PI * 2), d = rnd(0.45, 0.8), e = mesh(new T.IcosahedronGeometry(rnd(0.12, 0.2), 0), M(i % 2 ? '#5fa045' : '#4f8a3a'), { cast: false }); e.position.set(Math.cos(a) * d, 0.05, Math.sin(a) * d); e.scale.y = 0.6; g.add(e); }
+    // ciuffi d'erba alla base
+    for (let i = 0; i < 5; i++) { const a = rnd(0, PI * 2), d = rnd(0.5, 0.85), e = mesh(new T.IcosahedronGeometry(rnd(0.12, 0.2), 0), M(i % 2 ? '#5fa045' : '#4f8a3a'), { cast: false }); e.position.set(Math.cos(a) * d, 0.05, Math.sin(a) * d); e.scale.y = 0.6; g.add(e); }
     return g;
   }
 
@@ -7842,10 +7946,19 @@ window.CONFIG = {
     g.add(mesh(new T.ConeGeometry(0.17, 0.14, 4), fer, { x, y: y + 0.22, z: z + 0.3, cast: false }));
     g.add(mesh(new T.BoxGeometry(0.24, 0.04, 0.24), fer, { x, y: y - 0.16, z: z + 0.3, cast: false }));
   }
-  // vasi con piante davanti alle porte
+  // vasi con piante davanti alle porte: coccio tornito con l'orlo e la fascia, un cespuglietto e tre fiori
+  let pezziVaso = null;
   function vaso(g, x, z, col) {
-    g.add(mesh(new T.CylinderGeometry(0.24, 0.18, 0.4, 10), M(col || '#c8704f'), { x, y: 0.2, z, l: 0.015 }));
-    for (let k = 0; k < 2; k++) { const b = mesh(new T.IcosahedronGeometry(rnd(0.2, 0.26), 1), M(['#4f8a3a', '#5fa045', '#3f7a35'][k]), { l: 0.012, cast: false }); b.position.set(x + rnd(-0.1, 0.1), 0.55 + k * 0.08, z + rnd(-0.1, 0.1)); g.add(b); }
+    if (!pezziVaso) pezziVaso = {
+      coccio: new T.LatheGeometry([[0, 0], [0.15, 0], [0.165, 0.04], [0.19, 0.12], [0.245, 0.27], [0.235, 0.36], [0.2, 0.42], [0.255, 0.44], [0.255, 0.5], [0.2, 0.5], [0.19, 0.46], [0, 0.46]].map(q => new T.Vector2(q[0], q[1])), 10),
+      fascia: new T.CylinderGeometry(0.252, 0.246, 0.05, 10, 1, true), fiore: new T.IcosahedronGeometry(0.06, 0)
+    };
+    const P = pezziVaso, v = Math.abs(Math.round(x * 7 + z * 3));
+    g.add(mesh(P.coccio, M(col || '#c8704f'), { x, z, l: 0.015 }));
+    g.add(mesh(P.fascia, M('#e9d9b8'), { x, y: 0.3, z, cast: false }));
+    const c = cespuglio(v); c.position.set(x, 0.44, z); c.scale.setScalar(0.44); c.rotation.y = v * 1.3; g.add(c);
+    const tinte = ['#f4c14e', '#e8647c', '#f6efe6'];
+    for (let k = 0; k < 3; k++) { const a = v + k * 2.1; g.add(mesh(P.fiore, M(tinte[(v + k) % 3]), { x: x + Math.cos(a) * 0.17, y: 0.66 + (k % 2) * 0.06, z: z + Math.sin(a) * 0.17, cast: false })); }
   }
 
   /* ---------------------------------------------------------------
@@ -8584,6 +8697,45 @@ window.CONFIG = {
     return 0;
   }
 
+  /* ---------- panchina del borgo: fianchi di ferro battuto con bracciolo a ricciolo, doghe di legno, schienale inclinato con la cimasa ad arco ----------
+     Solo il modello (un gruppo con il centro a terra, schienale verso -z). Misure che contano per chi si siede:
+     piano della seduta a 0,585 (come prima), larga 2 m, schienale dietro z = -0,3. Posti e collisioni li mette panchina() piu' sotto. */
+  let pezziPanchina = null;
+  function modelloPanchina() {
+    if (!pezziPanchina) {
+      const arco = new T.Shape(); arco.moveTo(-0.9, 0); arco.lineTo(0.9, 0); arco.lineTo(0.9, 0.1); arco.quadraticCurveTo(0, 0.3, -0.9, 0.1); arco.lineTo(-0.9, 0);
+      const cimasa = new T.ExtrudeGeometry(arco, { depth: 0.055, bevelEnabled: false, curveSegments: 8 }); cimasa.translate(0, 0, -0.0275);
+      pezziPanchina = {
+        doga: new T.BoxGeometry(1.92, 0.055, 0.145), asse: new T.BoxGeometry(1.8, 0.19, 0.05), cimasa,
+        gambaDavanti: new T.BoxGeometry(0.07, 0.84, 0.07), montante: new T.BoxGeometry(0.07, 1.34, 0.07), longherone: new T.BoxGeometry(0.06, 0.07, 0.6),
+        bracciolo: new T.BoxGeometry(0.1, 0.055, 0.7), ricciolo: new T.TorusGeometry(0.07, 0.026, 5, 9), piede: new T.BoxGeometry(0.13, 0.05, 0.13),
+        traversa: new T.BoxGeometry(1.86, 0.05, 0.05), borchia: new T.CylinderGeometry(0.06, 0.06, 0.03, 8), pomo: new T.SphereGeometry(0.055, 6, 4)
+      };
+    }
+    const P = pezziPanchina, g = new T.Group(), fer = M('#2c2431'), leg = M('#8a5a35'), leg2 = leg, oro = M('#e3a63a');   // (un solo legno: un materiale in piu' vorrebbe dire un disegno in piu' per ogni zona della piazza)
+    const INCL = -0.105;   // lo schienale pende un po' all'indietro
+    const zSch = y => -0.3 + y * Math.tan(INCL);
+    // seduta: quattro doghe, quella davanti arrotondata in giu'
+    [-0.24, -0.08, 0.08, 0.24].forEach((z, i) => { const d = mesh(P.doga, i % 2 ? leg2 : leg, { y: i === 3 ? 0.55 : 0.5575, z, lb: 0.012 }); if (i === 3) d.rotation.x = 0.16; g.add(d); });
+    // schienale: due assi e la cimasa ad arco con la borchia d'oro
+    [0.86, 1.08].forEach((y, i) => { const a = mesh(P.asse, i ? leg : leg2, { y, z: zSch(y) + 0.005, lb: 0.012 }); a.rotation.x = INCL; g.add(a); });
+    { const c = mesh(P.cimasa, leg, { y: 1.2, z: zSch(1.26) + 0.005, l: 0.012 }); c.rotation.x = INCL; g.add(c); const b = mesh(P.borchia, oro, { y: 1.29, z: zSch(1.29) + 0.04 }); b.rotation.x = PI / 2 + INCL; g.add(b); }
+    // fianchi di ferro
+    [-1, 1].forEach(s => {
+      const x = s * 0.94;
+      g.add(mesh(P.gambaDavanti, fer, { x, y: 0.42, z: 0.27, lb: 0.012 }));
+      const m = mesh(P.montante, fer, { x, y: 0.67, z: zSch(0.67) - 0.045, lb: 0.012 }); m.rotation.x = INCL; g.add(m);
+      g.add(mesh(P.pomo, fer, { x, y: 1.37, z: zSch(1.37) - 0.045 }));
+      g.add(mesh(P.longherone, fer, { x: s * 0.92, y: 0.495, z: -0.03 }));
+      g.add(mesh(P.bracciolo, leg2, { x, y: 0.865, z: -0.04, lb: 0.012 }));
+      const r = mesh(P.ricciolo, fer, { x, y: 0.745, z: 0.375 }); r.rotation.y = PI / 2; g.add(r);
+      g.add(mesh(P.piede, fer, { x, y: 0.025, z: 0.27, lb: 0.01 })); g.add(mesh(P.piede, fer, { x, y: 0.025, z: -0.345, lb: 0.01 }));
+    });
+    g.add(mesh(P.traversa, fer, { y: 0.3, z: -0.03 }));
+    return g;
+  }
+  B.modelloPanchina = modelloPanchina;
+
   function costruisci(scene, radice) {
     const sedili = [], luci = [], anim = [], fadeVoci = [], fiori = [], porte = [], toccabili = [], aloni = [], mats = { acqua: [] };
     const blob = (r, col, o) => mesh(new T.IcosahedronGeometry(r, 2), M(col), Object.assign({ l: 0.03 }, o || {}));
@@ -8790,11 +8942,7 @@ window.CONFIG = {
       // vicino al portale della Cripta gli alberi sono morti: rami neri e storti, niente fiori
       const PC = B.PORTALE_CRIPTA;
       if (PC && Math.hypot(x - PC.x, z - PC.z) < 13) {
-        const legno = M('#2b2126'); g.add(mesh(new T.CylinderGeometry(0.2, 0.42, 2.9, 7), legno, { y: 1.45, l: 0.03 })).rotation.z = 0.08;
-        [[-1, 0.4, 0.9], [1, -0.3, 1.0], [0.3, 1, 0.8], [-0.4, -1, 0.7], [0.9, 0.6, 0.6]].forEach((b, i) => {
-          const r = mesh(new T.CylinderGeometry(0.03, 0.12, 1.7 * b[2], 6), legno, { x: b[0] * 0.5, y: 2.9 + i * 0.12, z: b[1] * 0.4, l: 0.02 }); r.rotation.z = -b[0] * 0.9; r.rotation.x = b[1] * 0.7; g.add(r);
-          const p = mesh(new T.CylinderGeometry(0.01, 0.05, 0.7, 5), legno, { x: b[0] * 1.1, y: 3.7 + i * 0.1, z: b[1] * 0.85, l: 0.015 }); p.rotation.z = b[0] * 0.6; g.add(p);
-        });
+        const al = B.PM.albero('morto', nAlberi++); al.rotation.y = rnd(0, PI * 2); g.add(al);
         ostCer(x, z, 0.5 * s); return;
       }
       // tronco curvo con radici e chioma piena (B3.PM.albero): ciliegi al centro, alberi verdi lungo i bordi
@@ -8811,16 +8959,7 @@ window.CONFIG = {
     function lampione(x, z, conLuce, y0) {
       y0 = y0 || 0;
       const g = new T.Group(); g.position.set(x, y0, z); scene.add(g);
-      const fer = M('#2c2431');
-      g.add(mesh(new T.CylinderGeometry(0.2, 0.28, 0.35, 10), fer, { y: 0.175, l: 0.025 }));
-      g.add(mesh(new T.CylinderGeometry(0.07, 0.11, 2.3, 10), fer, { y: 1.4, l: 0.025 }));
-      const arc = mesh(new T.TorusGeometry(0.16, 0.035, 6, 14, 5), fer, { y: 1.1, x: 0.15, l: 0.012 }); g.add(arc);
-      g.add(mesh(new T.BoxGeometry(0.46, 0.07, 0.46), fer, { y: 2.58, l: 0.02 }));
-      const lan = new T.Mesh(new T.BoxGeometry(0.34, 0.5, 0.34), B.Mluce('#ffc062', 1.0)); lan.position.y = 2.86; g.add(lan);
-      [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(c => g.add(mesh(new T.BoxGeometry(0.045, 0.52, 0.045), fer, { x: c[0] * 0.18, y: 2.86, z: c[1] * 0.18 })));
-      const tetto = mesh(new T.ConeGeometry(0.34, 0.3, 4), fer, { y: 3.26, l: 0.02 }); tetto.rotation.y = PI / 4; g.add(tetto);
-      g.add(mesh(new T.SphereGeometry(0.06, 8, 6), M('#e3a63a'), { y: 3.45 }));
-      const mz = new T.Mesh(new T.TorusGeometry(0.09, 0.022, 6, 14, 4.4), M('#e3a63a', { emissive: new T.Color('#e3a63a'), emissiveIntensity: 0.4 })); mz.position.set(0.17, 2.3, 0); mz.rotation.y = PI / 2; g.add(mz);
+      g.add(modelloLampione());
       const alone = new T.Sprite(new T.SpriteMaterial({ map: B.texAlone(), transparent: true, blending: T.AdditiveBlending, depthWrite: false, opacity: 0 }));
       alone.scale.set(3.4, 3.4, 1); alone.position.y = 2.86; alone.renderOrder = 5; g.add(alone); aloni.push(alone);
       if (conLuce) { lampade.push({ x, y: y0 + 2.9, z }); }
@@ -8837,15 +8976,21 @@ window.CONFIG = {
     luci.forEach((L, i) => { const q = lampade[i]; if (q) L.position.set(q.x, q.y, q.z); });
     luci.posizioni = lampade.slice(0, NLUCI).map(q => ({ x: q.x, y: q.y, z: q.z }));
     // ghirlande di lanterne tra i lampioni
-    const bulbA = B.Mluce('#ffd27a', 1), bulbB = B.Mluce('#ffb0c8', 1);
+    // ghirlande di lanternine di carta tra i lampioni: tre colori, ognuna appesa alla corda col suo cappuccio e la nappina
+    const carta = [B.Mluce('#ffb347', 1), B.Mluce('#ff7fa8', 1), B.Mluce('#58d6bd', 1)], matCorda = M('#2c2431');
+    const geoCarta = new T.SphereGeometry(0.105, 8, 5); geoCarta.scale(1, 1.18, 1);
+    const geoTappo = new T.CylinderGeometry(0.04, 0.055, 0.035, 6), geoFilo = new T.CylinderGeometry(0.008, 0.008, 0.1, 4), geoNappa = new T.ConeGeometry(0.022, 0.09, 5);
     function ghirlanda(a, b) {
       const pa = lamps[a], pb = lamps[b]; if (!pa || !pb) return;
       const n = 10, pts = [];
       for (let i = 0; i <= 24; i++) { const u = i / 24; pts.push(new T.Vector3(pa.x + (pb.x - pa.x) * u, pa.y - 0.1 + (pb.y - pa.y) * u - Math.sin(u * PI) * 0.7, pa.z + (pb.z - pa.z) * u)); }
-      const corda = new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(pts), 24, 0.018, 4), M('#2c2431')); scene.add(corda);
+      const corda = new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(pts), 24, 0.018, 4), matCorda); scene.add(corda);
       for (let i = 1; i < n; i++) {
-        const u = i / n, bu = new T.Mesh(new T.SphereGeometry(0.1, 8, 6), i % 2 ? bulbA : bulbB);
-        bu.position.set(pa.x + (pb.x - pa.x) * u, pa.y - 0.2 + (pb.y - pa.y) * u - Math.sin(u * PI) * 0.7, pa.z + (pb.z - pa.z) * u); scene.add(bu);
+        const u = i / n, x = pa.x + (pb.x - pa.x) * u, y = pa.y - 0.1 + (pb.y - pa.y) * u - Math.sin(u * PI) * 0.7, z = pa.z + (pb.z - pa.z) * u;
+        const bu = new T.Mesh(geoCarta, carta[i % 3]); bu.position.set(x, y - 0.24, z); scene.add(bu);
+        scene.add(mesh(geoFilo, matCorda, { x, y: y - 0.05, z }));
+        scene.add(mesh(geoTappo, matCorda, { x, y: y - 0.115, z }));
+        const np = mesh(geoNappa, M('#e3a63a'), { x, y: y - 0.41, z }); np.rotation.x = PI; scene.add(np);
       }
     }
     ghirlanda('-12,-5.6', '-4.8,-5.6'); ghirlanda('-4.8,-5.6', '2.6,-5.6'); ghirlanda('2.6,-5.6', '9.4,-5.6'); ghirlanda('9.4,-5.6', '15.6,-5.6');
@@ -8855,10 +9000,7 @@ window.CONFIG = {
     // (le pozze di luce si creano dopo il belvedere, che aggiunge altri due lampioni)
     function panchina(x, z, rot, y0) {
       const g = new T.Group(); g.position.set(x, y0 || 0, z); g.rotation.y = rot; scene.add(g);
-      const fer = M('#2c2431'), leg = M('#8a5a35');
-      for (let i = 0; i < 3; i++) g.add(mesh(new T.BoxGeometry(2.0, 0.07, 0.17), leg, { y: 0.55, z: -0.22 + i * 0.22, lb: 0.012 }));
-      for (let i = 0; i < 3; i++) g.add(mesh(new T.BoxGeometry(2.0, 0.17, 0.06), leg, { y: 0.85 + i * 0.2, z: -0.38 - i * 0.04, lb: 0.012 }));
-      [-1, 1].forEach(s => { g.add(mesh(new T.BoxGeometry(0.08, 0.55, 0.62), fer, { x: s * 0.95, y: 0.28 })); g.add(mesh(new T.BoxGeometry(0.08, 0.7, 0.07), fer, { x: s * 0.95, y: 0.9, z: -0.4 })); });
+      g.add(modelloPanchina());
       const q = Math.abs(Math.sin(rot)) > 0.5; ostBox(x, z, q ? 0.9 : 2.1, q ? 2.1 : 0.9);
       // due posti a sedere per panchina (x locale -0.5 e +0.5)
       [-0.5, 0.5].forEach(lx => { const lz = 0.12, sx = x + lx * Math.cos(rot) + lz * Math.sin(rot), sz = z - lx * Math.sin(rot) + lz * Math.cos(rot); const st = { x: sx, z: sz, y: (y0 || 0) + 0.45, yt: y0 || 0, yaw: rot }; st.azione = { sedile: st, nome: 'Siediti' }; sedili.push(st); });
@@ -8893,8 +9035,11 @@ window.CONFIG = {
 
     function aiuola(x, z, w, d) {
       const g = new T.Group(); g.position.set(x, 0, z); scene.add(g);
-      g.add(mesh(new T.BoxGeometry(w, 0.3, d), M('#6aa043'), { y: 0.15, lb: 0.02 }));
-      [[0, -d / 2, w + 0.3, 0.3], [0, d / 2, w + 0.3, 0.3], [-w / 2, 0, 0.3, d], [w / 2, 0, 0.3, d]].forEach(b => g.add(mesh(new T.BoxGeometry(b[2], 0.42, b[3]), M(pietra), { x: b[0], y: 0.21, z: b[1], lb: 0.02 })));
+      // terra scura con il prato sopra, e un bordo di conci di pietra uno diverso dall'altro (prima erano quattro travi lisce)
+      g.add(mesh(new T.BoxGeometry(w, 0.26, d), M('#5b4032'), { y: 0.13, cast: false }));
+      g.add(mesh(new T.BoxGeometry(w - 0.06, 0.06, d - 0.06), M('#6aa043'), { y: 0.28, cast: false }));
+      const conci = (L, fx) => { const n = Math.max(2, Math.round(L / 0.52)), l = L / n; for (let i = 0; i < n; i++) { const h = 0.38 + ((i * 7 + n) % 3) * 0.035, q = fx((i + 0.5) * l - L / 2); g.add(mesh(new T.BoxGeometry(q[2] ? 0.3 : l - 0.03, h, q[2] ? l - 0.03 : 0.3), M((i + (q[2] ? 1 : 0)) % 2 ? pietra : '#a3948e'), { x: q[0], y: h / 2, z: q[1], lb: 0.02 })); } };
+      conci(w + 0.3, u => [u, -d / 2, 0]); conci(w + 0.3, u => [u, d / 2, 0]); conci(d - 0.3, u => [-w / 2, u, 1]); conci(d - 0.3, u => [w / 2, u, 1]);
       // cespugli pieni (chioma condivisa, B3.PM.cespuglio) invece di 3 palline
       const nb = Math.max(2, Math.round(w * d * 0.85));
       for (let i = 0; i < nb; i++) { const b = B.PM.cespuglio(i + Math.round(x * 3)); b.position.set(-w / 2 + 0.35 + (i + 0.5) / nb * (w - 0.7) + rnd(-0.1, 0.1), 0.28, rnd(-d / 2 + 0.35, d / 2 - 0.35)); b.rotation.y = rnd(0, 6.28); const k = rnd(0.8, 1.1); b.scale.set(k, k, k); g.add(b); }
@@ -9143,6 +9288,45 @@ window.CONFIG = {
     return { sedili, luci, anim, ostacoli, dissolvi, edifici, porte, toccabili, aloni, luciTerra, altezza, bel: BEL };
   }
 
+  /* ---------- lampione del borgo: zoccolo di pietra, palo tornito con gli anelli, lanterna a sei facce col tetto a pagoda,
+     riccioli di ferro e la mezzaluna d'oro appesa. Solo il modello (gruppo con il piede a terra): il centro della lanterna
+     e' a 2,86 come prima, cosi' alone, luce e ghirlande restano al loro posto. Tutti i lampioni condividono forme e vetro acceso. */
+  let pezziLampione = null;
+  function modelloLampione() {
+    if (!pezziLampione) {
+      // piu' scatole unite in una geometria sola (le sbarre della lanterna)
+      const unisci = lista => {
+        const pos = [], nor = [], idx = [];
+        lista.forEach(ge => { const o = pos.length / 3; pos.push(...ge.attributes.position.array); nor.push(...ge.attributes.normal.array); idx.push(...Array.from(ge.index.array, i => i + o)); ge.dispose(); });
+        const out = new T.BufferGeometry(); out.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); out.setAttribute('normal', new T.Float32BufferAttribute(nor, 3)); out.setIndex(idx); out.computeBoundingSphere(); return out;
+      };
+      const sbarre = [];
+      for (let k = 0; k < 6; k++) { const ge = new T.BoxGeometry(0.032, 0.5, 0.032); ge.rotateX(0.13); ge.translate(0, 0, 0.183); ge.rotateY(k * PI / 3); sbarre.push(ge); }
+      const palo = new T.LatheGeometry([[0, 0.14], [0.27, 0.14], [0.27, 0.2], [0.21, 0.25], [0.17, 0.42], [0.105, 0.52], [0.08, 0.6], [0.072, 1.2], [0.1, 1.22], [0.1, 1.28], [0.068, 1.31], [0.058, 2.28], [0.09, 2.31], [0.09, 2.37], [0.05, 2.4], [0.05, 2.52], [0.2, 2.56], [0.2, 2.61], [0, 2.61]].map(q => new T.Vector2(q[0], q[1])), 8);
+      pezziLampione = {
+        zoccolo: new T.BoxGeometry(0.66, 0.14, 0.66), palo, vetro: new T.CylinderGeometry(0.21, 0.15, 0.46, 6), gabbia: unisci(sbarre),
+        orlo: new T.CylinderGeometry(0.255, 0.225, 0.05, 6), tetto: new T.ConeGeometry(0.36, 0.2, 6), tettino: new T.ConeGeometry(0.17, 0.2, 6), punta: new T.ConeGeometry(0.028, 0.16, 6),
+        pomo: new T.SphereGeometry(0.055, 6, 4), ricciolo: new T.TorusGeometry(0.1, 0.02, 5, 8, PI * 1.35), braccio: new T.BoxGeometry(0.3, 0.035, 0.035), filo: new T.BoxGeometry(0.014, 0.12, 0.014),
+        luna: new T.TorusGeometry(0.085, 0.024, 5, 10, 4.4), matVetro: B.Mluce('#ffc062', 1.0), matOro: M('#e3a63a', { emissive: new T.Color('#e3a63a'), emissiveIntensity: 0.4 })
+      };
+    }
+    const P = pezziLampione, g = new T.Group(), fer = M('#2c2431'), oro = M('#e3a63a');
+    g.add(mesh(P.zoccolo, M('#b3a29b'), { y: 0.07, lb: 0.02 }));
+    g.add(mesh(P.palo, fer, { l: 0.022 }));
+    // riccioli sotto la lanterna e braccio con la mezzaluna
+    [-1, 1].forEach(s => { const r = mesh(P.ricciolo, fer, { x: s * 0.13, y: 2.36 }); r.rotation.z = s > 0 ? -PI * 0.85 : PI * 0.5; g.add(r); });
+    g.add(mesh(P.braccio, fer, { x: 0.19, y: 2.05 })); g.add(mesh(P.filo, fer, { x: 0.31, y: 1.98 }));
+    const mz = new T.Mesh(P.luna, P.matOro); mz.position.set(0.31, 1.84, 0); mz.rotation.z = 0.9; g.add(mz);
+    // lanterna
+    const lan = new T.Mesh(P.vetro, P.matVetro); lan.position.y = 2.86; g.add(lan);
+    g.add(mesh(P.gabbia, fer, { y: 2.86 }));
+    g.add(mesh(P.orlo, fer, { y: 3.11, l: 0.014 }));
+    g.add(mesh(P.tetto, fer, { y: 3.235, l: 0.018 })); g.add(mesh(P.tettino, fer, { y: 3.38, l: 0.014 }));
+    g.add(mesh(P.pomo, oro, { y: 3.5 })); g.add(mesh(P.punta, oro, { y: 3.62 }));
+    return g;
+  }
+  B.modelloLampione = modelloLampione;
+
   B.costruisciMondo = costruisci; B.ostacoli = ostacoli; B.altezzaPiazza = altezza; B.BEL = BEL;
 })();
 </script>
@@ -9175,6 +9359,52 @@ window.CONFIG = {
   // oggetti del cosmo con un nome: il telescopio della torre dice cosa si sta guardando
   B.Cosmo = { oggetti: [] };
   const nomina = (obj, nome) => { obj.userData.nome = nome; B.Cosmo.oggetti.push({ obj, nome }); return obj; };
+
+  /* ---------- la forma di un asteroide: un sasso irregolare a facce piatte, con bozzi e crateri ----------
+     Lo spostamento dipende solo dalla direzione del vertice: i vertici doppi restano attaccati (niente crepe).
+     Restituisce { geo, linea }: geo ha il colore per vertice (crateri scuri, bordi chiari; con lava = braci accese),
+     linea ha le normali "a palla" per il contorno scuro. det = dettaglio dell'icosaedro (1 = 80 triangoli, 3 = 320, 5 = 720). */
+  function geoAsteroide(seed, det, lava) {
+    let s = (seed * 7919 + 17) % 2147483647; const r = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
+    for (let i = 0; i < 4; i++) r();
+    const ge = new T.IcosahedronGeometry(1, det === undefined ? 3 : det), p = ge.attributes.position, n = p.count;
+    const f = [0, 0, 0, 0, 0, 0].map(() => r() * 6.283), al = [0.82 + r() * 0.34, 0.68 + r() * 0.26, 0.8 + r() * 0.34];
+    const crateri = [];
+    for (let i = 0, nc = det === 0 ? 0 : 3 + Math.floor(r() * 3); i < nc; i++) {
+      const u = r() * 2 - 1, a = r() * 6.283, q = Math.sqrt(1 - u * u);
+      crateri.push({ x: q * Math.cos(a), y: u, z: q * Math.sin(a), amp: 0.34 + r() * 0.3, prof: 0.15 + r() * 0.12 });
+    }
+    const col = new Float32Array(n * 3), nor = new Float32Array(n * 3), v = new T.Vector3();
+    let faccia = 0;
+    for (let j = 0; j < n; j++) {
+      if (j % 3 === 0) faccia = (r() - 0.5) * 0.2;   // ogni faccia ha una sfumatura sua: il sasso resta leggibile anche in ombra
+      v.fromBufferAttribute(p, j).normalize();
+      let h = 1 + 0.2 * Math.sin(v.x * 2.1 + f[0]) * Math.cos(v.y * 1.7 + f[1]) + 0.14 * Math.sin(v.z * 2.6 + f[2] + v.x * 1.3)
+        + 0.07 * Math.sin(v.x * 5.3 + f[3]) * Math.sin(v.y * 4.7 + f[4]) * Math.sin(v.z * 5.9 + f[5]);
+      const grana = Math.sin(v.x * 9.1 + f[1]) * Math.sin(v.y * 8.3 + f[2]) * Math.sin(v.z * 7.7 + f[0]);
+      let ombra = 0, bordo = 0;
+      for (const c of crateri) {
+        const q = Math.acos(Math.max(-1, Math.min(1, v.x * c.x + v.y * c.y + v.z * c.z))) / c.amp;
+        if (q < 1) { h -= c.prof * (1 - q * q); ombra = Math.max(ombra, (1 - q * q) * 0.34 + 0.12); }
+        else if (q < 1.4) { const k = 1 - (q - 1) / 0.4; h += c.prof * 0.4 * k; bordo = Math.max(bordo, k); }
+      }
+      nor.set([v.x, v.y, v.z], j * 3);
+      p.setXYZ(j, v.x * h * al[0], v.y * h * al[1], v.z * h * al[2]);
+      if (lava) {   // sasso infuocato: creste scure, solchi e crateri incandescenti
+        const k = Math.max(0, Math.min(1, (0.93 - h) * 3 + grana * 0.7 + ombra * 2.2 + faccia));
+        col.set(k < 0.5 ? [0.2 + k * 1.6, 0.1 + k * 0.6, 0.09 + k * 0.06] : [1, 0.4 + (k - 0.5) * 1.1, 0.12 + (k - 0.5) * 0.9], j * 3);
+      } else {
+        const chiazza = Math.sin(v.x * 1.9 + f[4]) * Math.sin(v.y * 2.3 + f[5]) + Math.sin(v.z * 3.1 + f[3]) * 0.5 > 0.25 ? 0.14 : 0;   // chiazze piu' scure, come i "mari" della luna
+        const k = Math.max(0.28, Math.min(1, 0.8 + faccia + (h - 1) * 0.8 + grana * 0.1 - chiazza - ombra * 1.25 + bordo * 0.3));
+        col.set([k, k * (0.96 + bordo * 0.04), k * (1.06 - bordo * 0.14 + ombra * 0.2)], j * 3);   // crateri freddi e scuri, bordi chiari e caldi
+      }
+    }
+    ge.setAttribute('color', new T.BufferAttribute(col, 3));
+    ge.computeVertexNormals(); ge.computeBoundingSphere();
+    const linea = new T.BufferGeometry(); linea.setAttribute('position', p); linea.setAttribute('normal', new T.BufferAttribute(nor, 3)); linea.boundingSphere = ge.boundingSphere;
+    return { geo: ge, linea };
+  }
+  B.Cosmo.geoAsteroide = geoAsteroide;
 
   B.costruisciMuraCosmo = function (o) {
     const { scene, ostacoli, anim, fadeVoci, edifici } = o;
@@ -9306,134 +9536,424 @@ window.CONFIG = {
     // la lastra dell'isola, larga abbastanza da reggere le mura
     scene.add(mesh(new T.BoxGeometry(PZ.w + 4.8, 2.2, PZ.d + 4.8), M('#8a7a82'), { x: CX, y: -1.12, z: CZ, lb: 0.05, cast: false }));
     const roccia = ['#6f6270', '#5f5463', '#7a6c78'];
+    // uno spuntone di roccia che pende sotto l'isola: facce piatte e irregolari, strati di colore (terra chiara in alto, roccia viola in fondo)
+    const matSpuntoni = M('#ffffff', { vertexColors: true }), matBordoS = B.PM.matLinea(0.05);
+    function spuntone(x, yCima, z, rr, h, lati, f) {
+      const ge = new T.ConeGeometry(rr, h, lati, 4, true); ge.rotateX(PI);   // punta in giu'
+      const p = ge.attributes.position;
+      for (let i = 0; i < p.count; i++) {
+        const X = p.getX(i), Y = p.getY(i), Z = p.getZ(i), a = Math.atan2(Z, X), u = 0.5 - Y / h;   // u: 0 in alto, 1 in punta
+        const k = 1 + Math.sin(a * 3 + f + u * 4) * 0.16 + Math.sin(a * 5 - f * 2 + u * 9) * 0.08 + (u > 0.05 && u < 0.95 ? Math.sin(u * 14 + f) * 0.07 : 0);
+        p.setXYZ(i, X * k + Math.sin(f + u * 2.5) * rr * 0.22 * u, Y, Z * k + Math.cos(f * 1.7 + u * 2) * rr * 0.22 * u);
+      }
+      ge.computeVertexNormals();
+      const piatta = ge.toNonIndexed(), q = piatta.attributes.position, col = new Float32Array(q.count * 3);
+      for (let i = 0; i < q.count; i += 3) {
+        const u = 0.5 - (q.getY(i) + q.getY(i + 1) + q.getY(i + 2)) / 3 / h, strato = Math.floor(u * 6 + Math.sin(f) * 0.5) % 2 ? 0.07 : 0, ombra = 0.92 + Math.sin(i * 12.9898 + f) * 0.08;
+        const c = [(0.6 - u * 0.24 - strato) * ombra, (0.5 - u * 0.2 - strato) * ombra, (0.49 - u * 0.1 - strato * 0.6) * ombra];
+        for (let k = 0; k < 3; k++) col.set(c, (i + k) * 3);
+      }
+      piatta.setAttribute('color', new T.BufferAttribute(col, 3)); piatta.computeVertexNormals();
+      const m = new T.Mesh(piatta, matSpuntoni); m.position.set(x, yCima - h / 2, z); m.castShadow = false; m.receiveShadow = true; m.add(new T.Mesh(ge, matBordoS)); m.children[0].castShadow = false;
+      return m;
+    }
     // la radice: un grande cono di roccia rovesciato sotto il centro
-    { const r = mesh(new T.ConeGeometry(40, 34, 9), M('#5f5463'), { x: CX, y: -2.2 - 17, z: CZ, cast: false, l: 0.06 }); r.rotation.x = PI; r.scale.set(1.35, 1, 1.05); scene.add(r); }
+    { const r = spuntone(CX, -2.2, CZ, 40, 34, 11, 1.3); r.scale.set(1.35, 1, 1.05); scene.add(r); }
     for (let i = 0; i < 34; i++) {
       const x = rnd(PZ.x0 + 3, PZ.x1 - 3), z = rnd(PZ.z0 + 3, PZ.z1 - 3), rr = rnd(3, 8), h = rnd(6, 18);
-      const c = mesh(new T.ConeGeometry(rr, h, 7), M(roccia[i % 3]), { x, y: -2.2 - h / 2 + rnd(0, 1.5), z, cast: false, l: 0.04 }); c.rotation.x = PI; c.rotation.y = rnd(0, PI); scene.add(c);
+      const c = spuntone(x, -2.2 + rnd(0, 1.5), z, rr, h, 8, i * 1.37); c.rotation.y = rnd(0, PI); scene.add(c);
     }
-    // cristalli che brillano sotto l'isola (non si accendono e spengono con la sera: sono magici)
-    const geoCri = new T.OctahedronGeometry(1, 0);
-    const CRI = ['#7fe3ff', '#c39bff', '#ff9bd8'];
-    for (let i = 0; i < 26; i++) {
-      const c = new T.Mesh(geoCri, new T.MeshBasicMaterial({ color: CRI[i % 3] })), s = rnd(0.8, 2.2);
-      c.scale.set(s * 0.6, s * 1.6, s * 0.6); c.position.set(rnd(PZ.x0 + 6, PZ.x1 - 6), rnd(-24, -5), rnd(PZ.z0 + 6, PZ.z1 - 6)); c.rotation.set(rnd(-0.4, 0.4) + PI, rnd(0, PI), rnd(-0.4, 0.4)); scene.add(c);
+    /* cristalli che brillano sotto l'isola (non si accendono e spengono con la sera: sono magici).
+       Ogni cristallo e' un prisma a sei facce con la punta; le facce hanno luminosita' diverse, come una gemma.
+       Tutti i ciuffi sono UNA mesh, e tutti gli aloni sono UNA nuvola di punti che pulsa: due disegni in tutto. */
+    const CRI = ['#7fe3ff', '#c39bff', '#ff9bd8'].map(c => new T.Color(c));
+    const gemma = (() => {   // la forma di base: alta 2, larga 1, punta in alto
+      const corpo = new T.CylinderGeometry(0.42, 0.5, 1.2, 6, 1, true).toNonIndexed(), punta = new T.ConeGeometry(0.42, 0.7, 6, 1, true).toNonIndexed(), fondo = new T.ConeGeometry(0.5, 0.3, 6, 1, true).toNonIndexed();
+      punta.translate(0, 0.95, 0); fondo.rotateX(PI); fondo.translate(0, -0.75, 0);
+      const ar = []; [corpo, punta, fondo].forEach(q => { q.computeVertexNormals(); const a = q.attributes.position, n = q.attributes.normal; for (let i = 0; i < a.count; i++) ar.push([new T.Vector3().fromBufferAttribute(a, i), new T.Vector3().fromBufferAttribute(n, i)]); q.dispose(); });
+      return ar;
+    })();
+    const LUCE_GEMMA = new T.Vector3(0.5, 0.6, 0.62).normalize();
+    // aggiunge un ciuffo (un cristallo grande e due piccoli storti) agli elenchi pos/col; m4 = dove e come e' girato
+    function ciuffoCristalli(pos, col, m4, tinta) {
+      const v = new T.Vector3(), n = new T.Vector3(), m = new T.Matrix4(), nm = new T.Matrix3(), q = new T.Quaternion(), e = new T.Euler();
+      [[0, 0, 0, 1, 0, 0], [0.42, -0.35, 0.1, 0.52, 0.5, 0.3], [-0.36, -0.42, -0.16, 0.42, -0.55, -0.4]].forEach(c => {
+        m.compose(v.set(c[0], c[1], c[2]), q.setFromEuler(e.set(c[5], 0, -c[4])), n.set(c[3], c[3], c[3])).premultiply(m4); nm.getNormalMatrix(m);
+        gemma.forEach(g => {
+          v.copy(g[0]).applyMatrix4(m); n.copy(g[1]).applyMatrix3(nm).normalize(); pos.push(v.x, v.y, v.z);
+          const k = 0.5 + 0.5 * Math.abs(n.dot(LUCE_GEMMA)) + (g[0].y > 0.9 ? 0.25 : 0), b = Math.max(0, k - 0.95) * 1.2;   // facce chiare e scure, punta quasi bianca
+          col.push(Math.min(1, tinta.r * k + b), Math.min(1, tinta.g * k + b), Math.min(1, tinta.b * k + b));
+        });
+      });
     }
+    const matCristalli = new T.MeshBasicMaterial({ vertexColors: true });
+    const geoDaElenchi = (pos, col) => { const ge = new T.BufferGeometry(); ge.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); ge.setAttribute('color', new T.Float32BufferAttribute(col, 3)); ge.computeVertexNormals(); ge.computeBoundingSphere(); return ge; };
+    const aloniCri = [];   // [x, y, z, r, g, b, grandezza, fase]
+    {
+      const pos = [], col = [], m4 = new T.Matrix4(), p = new T.Vector3(), q = new T.Quaternion(), e = new T.Euler(), sc = new T.Vector3();
+      for (let i = 0; i < 26; i++) {
+        const s = rnd(0.8, 2.2), t = CRI[i % 3];
+        p.set(rnd(PZ.x0 + 6, PZ.x1 - 6), rnd(-24, -5), rnd(PZ.z0 + 6, PZ.z1 - 6)); q.setFromEuler(e.set(rnd(-0.4, 0.4) + PI, rnd(0, PI), rnd(-0.4, 0.4))); sc.set(s * 1.1, s * 1.1, s * 1.1);
+        ciuffoCristalli(pos, col, m4.compose(p, q, sc), t); aloniCri.push([p.x, p.y, p.z, t.r, t.g, t.b, s * 5.5, i * 1.7]);
+      }
+      const c = new T.Mesh(geoDaElenchi(pos, col), matCristalli); c.castShadow = c.receiveShadow = false; c.userData.vivo = true; scene.add(c);
+    }
+    /* rocce sospese: quattro isolette che galleggiano accanto al borgo, con l'erba in cima e un ciuffo di cristalli sotto */
+    {
+      const geoIsoletta = f => {
+        const ge = new T.IcosahedronGeometry(1, 2), p = ge.attributes.position, v = new T.Vector3(), col = new Float32Array(p.count * 3), nor = new Float32Array(p.count * 3);
+        for (let i = 0; i < p.count; i++) {
+          v.fromBufferAttribute(p, i).normalize(); nor.set([v.x, v.y, v.z], i * 3);
+          const k = 1 + Math.sin(v.x * 3.1 + f) * Math.cos(v.z * 2.7 + f * 2) * 0.16 + Math.sin(v.y * 5 + v.x * 4 + f) * 0.06;
+          // sopra piatta (il prato), sotto allungata a punta
+          const y = v.y > 0.22 ? 0.22 + (v.y - 0.22) * 0.12 : v.y * (1.5 + Math.sin(f + v.x * 2) * 0.2);
+          p.setXYZ(i, v.x * k * (v.y < 0 ? 1 + v.y * 0.45 : 1), y, v.z * k * (v.y < 0 ? 1 + v.y * 0.45 : 1));
+        }
+        for (let i = 0; i < p.count; i += 3) {
+          const yc = (p.getY(i) + p.getY(i + 1) + p.getY(i + 2)) / 3, om = 0.9 + Math.sin(i * 7.31 + f) * 0.1;
+          const c = yc > 0.24 ? [0.4 * om, 0.62 * om, 0.3 * om] : yc > 0.12 ? [0.42 * om, 0.33 * om, 0.26 * om] : [(0.55 + yc * 0.12) * om, (0.47 + yc * 0.1) * om, (0.5 + yc * 0.04) * om];
+          for (let k = 0; k < 3; k++) col.set(c, (i + k) * 3);
+        }
+        ge.setAttribute('color', new T.BufferAttribute(col, 3)); ge.computeVertexNormals(); ge.computeBoundingSphere();
+        const linea = new T.BufferGeometry(); linea.setAttribute('position', p); linea.setAttribute('normal', new T.BufferAttribute(nor, 3)); linea.boundingSphere = ge.boundingSphere;
+        return { geo: ge, linea };
+      };
+      const cp = [], cc = []; ciuffoCristalli(cp, cc, new T.Matrix4().makeRotationX(PI), new T.Color('#ffffff'));
+      const geoCiuffoBianco = geoDaElenchi(cp, cc), matBordoI = B.PM.matLinea(0.03), isolette = [];
+      [[-70, -5, 14, 3.4, 0], [72, -8, 58, 2.6, 1], [-34, -9, 86, 2.2, 2], [44, -6, -27, 3.0, 0]].forEach((d, i) => {
+        const fo = geoIsoletta(i * 2.3 + 0.7), m = new T.Mesh(fo.geo, matSpuntoni); m.position.set(CX + d[0], d[1], CZ - 30 + d[2]); m.scale.set(d[3], d[3] * 0.9, d[3]);
+        m.add(new T.Mesh(fo.linea, matBordoI));
+        const c = new T.Mesh(geoCiuffoBianco, new T.MeshBasicMaterial({ vertexColors: true, color: CRI[d[4]] })); c.position.y = -1.75; c.scale.setScalar(0.55); m.add(c);
+        m.traverse(q => { q.castShadow = q.receiveShadow = false; }); m.userData.vivo = true; nomina(m, 'Una roccia sospesa'); scene.add(m);
+        isolette.push({ m, y: d[1], f: i * 1.9 });
+        aloniCri.push([m.position.x, d[1] - 2 * d[3], m.position.z, CRI[d[4]].r, CRI[d[4]].g, CRI[d[4]].b, d[3] * 2.4, 40 + i * 2.1, isolette.length - 1]);
+      });
+      // gli aloni di tutti i cristalli: una nuvola di punti grandi e morbidi, ognuno col suo respiro
+      const n = aloniCri.length, pp = new Float32Array(n * 3), pc = new Float32Array(n * 3), pd = new Float32Array(n * 2);
+      aloniCri.forEach((a, i) => { pp.set([a[0], a[1], a[2]], i * 3); pc.set([a[3], a[4], a[5]], i * 3); pd.set([a[6], a[7]], i * 2); });
+      const ge = new T.BufferGeometry(); ge.setAttribute('position', new T.BufferAttribute(pp, 3)); ge.setAttribute('color', new T.BufferAttribute(pc, 3)); ge.setAttribute('dati', new T.BufferAttribute(pd, 2));
+      const mt = new T.ShaderMaterial({
+        uniforms: { t: { value: 0 }, alto: { value: 800 } },
+        // la grandezza e' in metri: si calcola quanto e' grande sullo schermo (vale sia per la camera del gioco sia per il telescopio)
+        vertexShader: 'attribute vec2 dati; attribute vec3 color; uniform float t; uniform float alto; varying vec3 vC; varying float vL;\n' +
+          'void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); vec4 a = projectionMatrix * mv; vec4 b = projectionMatrix * (mv + vec4(0.0, dati.x, 0.0, 0.0));\n' +
+          ' vL = 0.7 + 0.3 * sin(t * 1.3 + dati.y); vC = color; gl_PointSize = abs(b.y / b.w - a.y / a.w) * alto * 0.5 * (0.9 + 0.1 * vL); gl_Position = a; }',
+        fragmentShader: 'varying vec3 vC; varying float vL;\n' +
+          'void main(){ float r = length(gl_PointCoord - 0.5) * 2.0; if (r > 1.0) discard; float k = 1.0 - r; gl_FragColor = vec4(vC * k * k * 0.55 * vL, 1.0); }',
+        transparent: true, blending: T.AdditiveBlending, depthWrite: false
+      });
+      const punti = new T.Points(ge, mt), dim = new T.Vector2(); punti.frustumCulled = false; punti.userData.vivo = true; scene.add(punti);
+      punti.onBeforeRender = r => { r.getDrawingBufferSize(dim); mt.uniforms.alto.value = dim.y; };
+      anim.push(t => {
+        mt.uniforms.t.value = t;
+        isolette.forEach(q => { q.m.position.y = q.y + Math.sin(t * 0.45 + q.f) * 0.7; q.m.rotation.y = t * 0.03 + q.f; });
+        // gli aloni delle isolette le seguono
+        aloniCri.forEach((a, i) => { if (a[8] !== undefined) { const q = isolette[a[8]]; pp[i * 3 + 1] = q.m.position.y - 2 * q.m.scale.x; } }); ge.attributes.position.needsUpdate = true;
+      });
+    }
+    seme = 335506901;   // (il seme che c'era qui prima delle rocce nuove: il resto del cosmo resta dov'era)
 
     /* =================================================================
        IL COSMO
        ================================================================= */
-    /* ---------- la volta: nebulose e stelle disegnate su una grande sfera ---------- */
+    /* ---------- la volta: nebulose, Via Lattea e stelle disegnate su una grande sfera ---------- */
     (function volta() {
+      // numeri casuali suoi: cambiare il disegno del cielo non sposta il resto del cosmo
+      let sv = 60221; const rv = (a, b) => { sv = (sv * 16807) % 2147483647; return a + (sv / 2147483647) * (b - a); };
       const W = 2048, H = 1024, [cv, x] = B.tela(W, H);
       const g = x.createLinearGradient(0, 0, 0, H);
-      g.addColorStop(0, '#120c2e'); g.addColorStop(0.45, '#1c1240'); g.addColorStop(0.75, '#140d33'); g.addColorStop(1, '#07051a');
+      g.addColorStop(0, '#100b2c'); g.addColorStop(0.4, '#1b1240'); g.addColorStop(0.7, '#130d34'); g.addColorStop(1, '#060417');
       x.fillStyle = g; x.fillRect(0, 0, W, H);
+      // vicino ai poli la sfera stringe il disegno: li' le forme si disegnano piu' larghe, cosi' restano tonde
+      const largo = py => 1 / Math.max(0.3, Math.sin(PI * Math.min(0.98, Math.max(0.02, py / H))));
+      // una macchia morbida; se tocca il bordo destro o sinistro si ripete dall'altra parte (niente riga di giunzione nel cielo)
+      const macchia = (px, py, rx, ry, rot, c0, c1) => {
+        [0, -W, W].forEach(dx => {
+          if (px + dx + rx * 1.1 < 0 || px + dx - rx * 1.1 > W) return;
+          const rg = x.createRadialGradient(0, 0, 0, 0, 0, 1); rg.addColorStop(0, c0); rg.addColorStop(1, c1);
+          x.save(); x.translate(px + dx, py); x.rotate(rot); x.scale(rx, ry); x.fillStyle = rg; x.beginPath(); x.arc(0, 0, 1, 0, 7); x.fill(); x.restore();
+        });
+      };
       // nebulose: macchie morbide colorate
-      const neb = [['rgba(170,90,220,', 0.45], ['rgba(80,170,230,', 0.35], ['rgba(240,110,170,', 0.32], ['rgba(110,90,240,', 0.4], ['rgba(60,200,190,', 0.26]];
+      const neb = [['rgba(170,90,220,', 0.4], ['rgba(80,170,230,', 0.32], ['rgba(240,110,170,', 0.3], ['rgba(110,90,240,', 0.36], ['rgba(60,200,190,', 0.24]];
       for (let i = 0; i < 52; i++) {
-        const n = neb[i % neb.length], px = rnd(0, W), py = rnd(H * 0.05, H * 0.95), r = rnd(80, 300), rg = x.createRadialGradient(px, py, 0, px, py, r);
-        rg.addColorStop(0, n[0] + n[1] + ')'); rg.addColorStop(1, n[0] + '0)');
-        x.fillStyle = rg; x.beginPath(); x.ellipse(px, py, r * rnd(1.2, 2.2), r, rnd(-0.4, 0.4), 0, 7); x.fill();
-        if (px < r * 2.2) { x.beginPath(); x.ellipse(px + W, py, r * 2, r, 0, 0, 7); x.fill(); }   // si chiude bene sul giro
+        const n = neb[i % neb.length], py = rv(H * 0.08, H * 0.92), r = rv(80, 290);
+        macchia(rv(0, W), py, r * rv(1.2, 2.2) * largo(py), r, rv(-0.4, 0.4), n[0] + n[1] + ')', n[0] + '0)');
       }
-      // stelle piccole
-      for (let i = 0; i < 2600; i++) { const a = rnd(0.25, 1); x.fillStyle = 'rgba(255,' + Math.round(rnd(225, 255)) + ',' + Math.round(rnd(215, 255)) + ',' + a + ')'; const s = rnd(0, 1) > 0.97 ? 2.4 : rnd(0.8, 1.6); x.fillRect(rnd(0, W), rnd(0, H), s, s); }
+      // la Via Lattea: una fascia chiara che attraversa tutto il cielo, con le sue strisce di polvere scura
+      const viaY = u => H * (0.5 + 0.27 * Math.sin(u * PI * 2 + 0.9));
+      for (let i = 0; i < 150; i++) { const u = rv(0, 1), py = viaY(u) + rv(-34, 34), r = rv(30, 95); macchia(u * W, py, r * 1.9 * largo(py), r, rv(-0.5, 0.5), 'rgba(200,205,255,' + rv(0.05, 0.11).toFixed(3) + ')', 'rgba(170,180,255,0)'); }
+      for (let i = 0; i < 46; i++) { const u = rv(0, 1), py = viaY(u) + rv(-13, 13), r = rv(10, 30); macchia(u * W, py, r * 3.2 * largo(py), r, rv(-0.3, 0.3), 'rgba(8,5,26,' + rv(0.3, 0.55).toFixed(2) + ')', 'rgba(8,5,26,0)'); }
+      // stelle: bianche, azzurre, dorate, qualcuna arancio. Quelle piu' grosse sono tonde con un piccolo alone
+      const COL = ['255,255,255', '255,255,255', '255,255,255', '214,228,255', '190,212,255', '200,220,255', '255,244,214', '255,226,170', '255,200,160'];
+      const stella = (px, py, s, a) => {
+        const c = COL[Math.floor(rv(0, COL.length))], lw = largo(py);
+        if (s < 1.5) { x.fillStyle = 'rgba(' + c + ',' + a.toFixed(2) + ')'; x.fillRect(px, py, s * lw, s); return; }
+        x.fillStyle = 'rgba(' + c + ',' + (a * 0.22).toFixed(2) + ')'; x.beginPath(); x.ellipse(px, py, s * 1.7 * lw, s * 1.7, 0, 0, 7); x.fill();
+        x.fillStyle = 'rgba(' + c + ',' + a.toFixed(2) + ')'; x.beginPath(); x.ellipse(px, py, s * 0.62 * lw, s * 0.62, 0, 0, 7); x.fill();
+      };
+      for (let i = 0; i < 4200; i++) stella(rv(0, W), rv(0, H), rv(0, 1) > 0.94 ? rv(1.6, 2.6) : rv(0.7, 1.5), rv(0.25, 1));
+      for (let i = 0; i < 2600; i++) { const u = rv(0, 1), d = (rv(-1, 1) + rv(-1, 1) + rv(-1, 1)) * 30; stella(u * W, viaY(u) + d, rv(0.5, 1.3), rv(0.2, 0.85)); }   // polvere di stelle lungo la Via Lattea
+      for (let k = 0; k < 7; k++) { const cx = rv(0, W), cy = rv(H * 0.2, H * 0.8); for (let i = 0; i < 26; i++) { const a = rv(0, 7), d = rv(0, 1) * rv(0, 1) * 26; stella(cx + Math.cos(a) * d * largo(cy), cy + Math.sin(a) * d, rv(0.7, 1.9), rv(0.5, 1)); } }   // ammassi
       // qualche stella grande con la croce di luce
-      for (let i = 0; i < 40; i++) {
-        const px = rnd(0, W), py = rnd(H * 0.05, H), r = rnd(8, 18), rg = x.createRadialGradient(px, py, 0, px, py, r);
-        rg.addColorStop(0, 'rgba(255,255,240,1)'); rg.addColorStop(0.25, 'rgba(255,240,220,.6)'); rg.addColorStop(1, 'rgba(255,240,220,0)');
-        x.fillStyle = rg; x.beginPath(); x.arc(px, py, r, 0, 7); x.fill();
-        x.fillStyle = 'rgba(255,250,235,.55)'; x.fillRect(px - r * 1.6, py - 0.7, r * 3.2, 1.4); x.fillRect(px - 0.7, py - r * 1.6, 1.4, r * 3.2);
+      for (let i = 0; i < 44; i++) {
+        const px = rv(20, W - 20), py = rv(H * 0.14, H * 0.9), r = rv(7, 17), lw = largo(py), c = COL[3 + i % 5];
+        macchia(px, py, r * lw, r, 0, 'rgba(' + c + ',1)', 'rgba(' + c + ',0)'); macchia(px, py, r * 0.3 * lw, r * 0.3, 0, 'rgba(255,255,255,1)', 'rgba(255,255,255,0.2)');
+        x.fillStyle = 'rgba(' + c + ',.5)'; x.fillRect(px - r * 1.7 * lw, py - 0.6, r * 3.4 * lw, 1.2); x.fillRect(px - 0.6 * lw, py - r * 1.7, 1.2 * lw, r * 3.4);
+        x.fillStyle = 'rgba(' + c + ',.22)'; x.save(); x.translate(px, py); x.scale(lw, 1); x.rotate(PI / 4); x.fillRect(-r * 0.8, -0.5, r * 1.6, 1); x.fillRect(-0.5, -r * 0.8, 1, r * 1.6); x.restore();
       }
       const t = B.tex(cv); t.encoding = T.sRGBEncoding;
       const sfera = new T.Mesh(new T.SphereGeometry(165, 48, 32), new T.MeshBasicMaterial({ map: t, side: T.BackSide, depthWrite: false, fog: false }));
       sfera.position.set(CX, -10, CZ); sfera.renderOrder = -10; sfera.userData.vivo = true; sfera.castShadow = sfera.receiveShadow = false;
       scene.add(sfera);
     })();
+    seme = 978559054;   // (il seme che c'era qui prima del cielo nuovo: tutto il resto del cosmo resta dov'era)
 
-    /* ---------- stelle vicine che brillano (due gruppi che si accendono a turno) ---------- */
-    const brillii = [];
-    [0, 1].forEach(k => {
-      const n = 260, pos = new Float32Array(n * 3);
+    /* ---------- stelle vicine che brillano: ognuna col suo colore, la sua grandezza e il suo ritmo (una sola chiamata di disegno) ---------- */
+    {
+      const n = 560, pos = new Float32Array(n * 3), col = new Float32Array(n * 3), dati = new Float32Array(n * 2);
+      const TINTE = [[1, 1, 1], [0.82, 0.9, 1], [0.7, 0.82, 1], [1, 0.95, 0.8], [1, 0.86, 0.62], [1, 0.76, 0.66]];
       for (let i = 0; i < n; i++) {
         let x, y, z; do { const an = rnd(0, PI * 2), r = rnd(75, 150); x = CX + Math.cos(an) * r; z = CZ + Math.sin(an) * r; y = rnd(-110, 130); } while (Math.abs(x - CX) < 62 && Math.abs(z - CZ) < 50 && y > -40);
-        pos.set([x, y, z], i * 3);
+        pos.set([x, y, z], i * 3); col.set(TINTE[Math.floor(rnd(0, TINTE.length))], i * 3);
+        const q = rnd(0, 1); dati.set([q > 0.97 ? rnd(15, 20) : q > 0.84 ? rnd(8, 12) : rnd(3.2, 6), rnd(0, 100)], i * 2);   // grandezza in pixel, fase del luccichio
       }
-      const ge = new T.BufferGeometry(); ge.setAttribute('position', new T.BufferAttribute(pos, 3));
-      const mt = new T.PointsMaterial({ color: k ? 0xfff0c8 : 0xd8e6ff, size: k ? 3.2 : 2.4, sizeAttenuation: false, transparent: true, opacity: 0.9, depthWrite: false });
-      const p = new T.Points(ge, mt); p.userData.vivo = true; scene.add(p); brillii.push(mt);
-    });
-    anim.push(t => { brillii[0].opacity = 0.55 + Math.sin(t * 1.7) * 0.35; brillii[1].opacity = 0.55 + Math.sin(t * 1.3 + 2) * 0.35; });
+      const ge = new T.BufferGeometry(); ge.setAttribute('position', new T.BufferAttribute(pos, 3)); ge.setAttribute('color', new T.BufferAttribute(col, 3)); ge.setAttribute('dati', new T.BufferAttribute(dati, 2));
+      const mt = new T.ShaderMaterial({
+        uniforms: { t: { value: 0 }, pr: { value: Math.min(2, (typeof window !== 'undefined' && window.devicePixelRatio) || 1) } },
+        vertexShader: 'attribute vec2 dati; attribute vec3 color; uniform float t; uniform float pr; varying vec3 vC; varying float vL; varying float vG;\n' +
+          'void main(){ float f = dati.y; float l = 0.62 + 0.38 * sin(t * (0.9 + fract(f * 0.37) * 2.6) + f * 6.2832); vC = color; vL = l; vG = smoothstep(7.0, 11.0, dati.x);\n' +
+          ' gl_PointSize = dati.x * pr * (0.8 + 0.2 * l); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+        fragmentShader: 'varying vec3 vC; varying float vL; varying float vG;\n' +
+          'void main(){ vec2 d = gl_PointCoord - 0.5; float r = length(d) * 2.0; if (r > 1.0) discard; float k = 1.0 - r;\n' +
+          ' float nucleo = k * k * k * mix(1.9, 3.2, vG); float raggi = vG * k * max(0.0, 1.0 - 16.0 * min(abs(d.x), abs(d.y)));\n' +
+          ' gl_FragColor = vec4(vC * (nucleo + raggi * 0.9) * vL, 1.0); }',
+        transparent: true, blending: T.AdditiveBlending, depthWrite: false
+      });
+      const p = new T.Points(ge, mt); p.userData.vivo = true; scene.add(p);
+      anim.push(t => { mt.uniforms.t.value = t; });
+    }
+    seme = 182301878;   // (come sopra)
 
-    /* ---------- pianeti ---------- */
-    function texStrisce(cols, n) {
-      const [cv, x] = B.tela(64, 256);
-      for (let i = 0; i < n; i++) { x.fillStyle = cols[i % cols.length]; const y = i * 256 / n; x.fillRect(0, y, 64, 256 / n + 1); }
-      for (let i = 0; i < 40; i++) { x.fillStyle = 'rgba(255,255,255,' + rnd(0.03, 0.12) + ')'; x.fillRect(0, rnd(0, 256), 64, rnd(1, 4)); }
+    /* ---------- pianeti: fasce di nubi mosse, alone d'atmosfera sul bordo, anelli a piu' fasce, lune che girano ---------- */
+    // pianeta gassoso: fasce ondulate (le onde fanno giri interi: il disegno si chiude bene), venature e una tempesta ovale
+    function texGas(cols, n, tempesta) {
+      const S = 256, [cv, x] = B.tela(S, S); x.fillStyle = cols[0]; x.fillRect(0, 0, S, S);
+      for (let i = 1; i < n; i++) {
+        const y0 = i * S / n, k = 1 + Math.floor(rnd(0, 3)), amp = rnd(1.5, 5), ph = rnd(0, 6.28);
+        x.fillStyle = cols[i % cols.length]; x.beginPath(); x.moveTo(0, y0 + Math.sin(ph) * amp);
+        for (let px = 8; px <= S; px += 8) x.lineTo(px, y0 + Math.sin(px / S * PI * 2 * k + ph) * amp);
+        x.lineTo(S, S); x.lineTo(0, S); x.fill();
+      }
+      for (let i = 0; i < 70; i++) { x.fillStyle = (i % 3 ? 'rgba(255,255,255,' : 'rgba(60,30,40,') + rnd(0.03, 0.11).toFixed(3) + ')'; x.fillRect(0, rnd(0, S), S, rnd(1, 3.5)); }
+      if (tempesta) {
+        x.fillStyle = tempesta[0]; x.beginPath(); x.ellipse(S * 0.3, S * 0.6, 22, 10, 0, 0, 7); x.fill();
+        x.fillStyle = tempesta[1]; x.beginPath(); x.ellipse(S * 0.3, S * 0.6, 14, 5.5, 0, 0, 7); x.fill();
+        x.strokeStyle = 'rgba(255,255,255,.22)'; x.lineWidth = 1.5; x.beginPath(); x.ellipse(S * 0.3, S * 0.6, 27, 13, 0, 0, 7); x.stroke();
+      }
+      // calotte ai poli appena piu' scure
+      const g = x.createLinearGradient(0, 0, 0, S); g.addColorStop(0, 'rgba(40,20,50,.35)'); g.addColorStop(0.16, 'rgba(40,20,50,0)'); g.addColorStop(0.84, 'rgba(40,20,50,0)'); g.addColorStop(1, 'rgba(40,20,50,.35)');
+      x.fillStyle = g; x.fillRect(0, 0, S, S);
       return B.tex(cv);
     }
-    const pianeti = [];
-    function pianeta(x, y, z, r, mat, vel) { const p = new T.Mesh(new T.SphereGeometry(r, 32, 24), mat); p.position.set(x, y, z); p.castShadow = p.receiveShadow = false; p.userData.vivo = true; scene.add(p); pianeti.push([p, vel]); return p; }
+    // alone d'atmosfera: un anello di luce morbida attorno al disco (uno sprite dietro al pianeta, niente luci vere)
+    const texAtmo = (() => {
+      const [cv, x] = B.tela(128, 128), rg = x.createRadialGradient(64, 64, 0, 64, 64, 64);
+      rg.addColorStop(0, 'rgba(255,255,255,0)'); rg.addColorStop(0.6, 'rgba(255,255,255,0)'); rg.addColorStop(0.7, 'rgba(255,255,255,.75)'); rg.addColorStop(0.8, 'rgba(255,255,255,.26)'); rg.addColorStop(1, 'rgba(255,255,255,0)');
+      x.fillStyle = rg; x.fillRect(0, 0, 128, 128); return B.tex(cv);
+    })();
+    const pianeti = [], lune = [];
+    function pianeta(x, y, z, r, mat, vel, atmo) {
+      const p = new T.Mesh(new T.SphereGeometry(r, 32, 24), mat); p.position.set(x, y, z); p.castShadow = p.receiveShadow = false; p.userData.vivo = true; scene.add(p); pianeti.push([p, vel]);
+      if (atmo) { const a = new T.Sprite(new T.SpriteMaterial({ map: texAtmo, color: atmo, transparent: true, blending: T.AdditiveBlending, depthWrite: false, opacity: 0.8 })); const k = r * 2 / 0.69; a.scale.set(k, k, 1); p.add(a); }
+      return p;
+    }
+    // una luna che gira attorno al suo pianeta (non e' figlia del pianeta: non ruota con lui)
+    function luna(p, r, dist, vel, col, incl, nome) {
+      const m = new T.Mesh(new T.IcosahedronGeometry(r, 2), M(col)); m.castShadow = m.receiveShadow = false; m.userData.vivo = true; nomina(m, nome); scene.add(m);
+      lune.push({ m, p, dist, vel, incl, f: lune.length * 2.1 });
+    }
     const toon = map => new T.MeshToonMaterial({ map, gradientMap: gm });
     // il gigante a strisce, a nord-ovest
-    const giga = pianeta(CX - 80, -14, CZ - 120, 24, toon(texStrisce(['#e7b67a', '#d58e5c', '#f2d3a0', '#c97a52', '#e9c08c'], 14)), 0.05);
+    const giga = pianeta(CX - 80, -14, CZ - 120, 24, toon(texGas(['#e7b67a', '#d58e5c', '#f2d3a0', '#c97a52', '#e9c08c', '#b9683f'], 13, ['#b4472f', '#e08a5a'])), 0.05, 0xffc890);
     giga.rotation.z = 0.25; nomina(giga, 'Il Gigante a strisce');
+    luna(giga, 2.1, 34, 0.11, '#cfc4b4', 0.3, 'Una luna del Gigante'); luna(giga, 1.3, 42, -0.07, '#9fb4c8', -0.5, 'Una luna del Gigante');
     // quello con gli anelli, a est
-    const anello = nomina(pianeta(CX + 112, -12, CZ - 40, 13, toon(texStrisce(['#9ec7e8', '#b9d8ef', '#88b2dc', '#cfe4f5'], 9)), 0.08), 'Il pianeta con gli anelli');
+    const anello = nomina(pianeta(CX + 112, -12, CZ - 40, 13, toon(texGas(['#9ec7e8', '#b9d8ef', '#88b2dc', '#cfe4f5', '#7aa6d4'], 9)), 0.08, 0xa8d4ff), 'Il pianeta con gli anelli');
     {
+      // anelli: piu' fasce di polvere con i vuoti in mezzo
       const [cv, x] = B.tela(256, 4);
-      const g = x.createLinearGradient(0, 0, 256, 0); g.addColorStop(0, 'rgba(240,220,190,0)'); g.addColorStop(0.15, 'rgba(240,220,190,.75)'); g.addColorStop(0.45, 'rgba(210,180,150,.45)'); g.addColorStop(0.55, 'rgba(240,220,190,.85)'); g.addColorStop(1, 'rgba(240,220,190,0)');
-      x.fillStyle = g; x.fillRect(0, 0, 256, 4);
-      const ge = new T.RingGeometry(16, 28, 64, 1), uv = ge.attributes.uv, p = ge.attributes.position;
-      for (let i = 0; i < uv.count; i++) { const rr = Math.hypot(p.getX(i), p.getY(i)); uv.setXY(i, (rr - 16) / 12, 0.5); }
+      [[0.02, 0.16, '216,196,170', 0.3], [0.18, 0.42, '244,226,196', 0.8], [0.43, 0.5, '214,184,150', 0.5], [0.56, 0.8, '240,220,190', 0.9], [0.82, 0.9, '220,200,180', 0.45], [0.94, 0.99, '200,190,200', 0.3]].forEach(f => {
+        const x0 = f[0] * 256, x1 = f[1] * 256, g = x.createLinearGradient(x0, 0, x1, 0);
+        g.addColorStop(0, 'rgba(' + f[2] + ',0)'); g.addColorStop(0.12, 'rgba(' + f[2] + ',' + f[3] + ')'); g.addColorStop(0.5, 'rgba(' + f[2] + ',' + (f[3] * 0.78).toFixed(2) + ')'); g.addColorStop(0.88, 'rgba(' + f[2] + ',' + f[3] + ')'); g.addColorStop(1, 'rgba(' + f[2] + ',0)');
+        x.fillStyle = g; x.fillRect(x0, 0, x1 - x0, 4);
+      });
+      const ge = new T.RingGeometry(16, 30, 64, 1), uv = ge.attributes.uv, p = ge.attributes.position;
+      for (let i = 0; i < uv.count; i++) { const rr = Math.hypot(p.getX(i), p.getY(i)); uv.setXY(i, (rr - 16) / 14, 0.5); }
       const ri = new T.Mesh(ge, new T.MeshBasicMaterial({ map: B.tex(cv), transparent: true, side: T.DoubleSide, depthWrite: false }));
       ri.rotation.x = -PI / 2 + 0.45; ri.rotation.y = 0.3; ri.userData.vivo = true; anello.add(ri);
     }
     // la luna piena di crateri, a sud-ovest
     {
-      const [cv, x] = B.tela(256, 128); x.fillStyle = '#d9d4e6'; x.fillRect(0, 0, 256, 128);
-      for (let i = 0; i < 45; i++) { const px = rnd(0, 256), py = rnd(0, 128), r = rnd(3, 12); x.fillStyle = 'rgba(120,110,150,.35)'; x.beginPath(); x.arc(px, py, r, 0, 7); x.fill(); x.fillStyle = 'rgba(255,255,255,.25)'; x.beginPath(); x.arc(px - r * 0.25, py - r * 0.25, r * 0.6, 0, 7); x.fill(); }
-      nomina(pianeta(CX - 108, -20, CZ + 70, 8, toon(B.tex(cv)), 0.03), 'La Luna del Borgo');
+      const [cv, x] = B.tela(512, 256); x.fillStyle = '#d9d4e6'; x.fillRect(0, 0, 512, 256);
+      for (let i = 0; i < 9; i++) { x.fillStyle = 'rgba(150,145,185,.42)'; x.beginPath(); x.ellipse(rnd(0, 512), rnd(50, 206), rnd(30, 70), rnd(18, 40), rnd(0, 3), 0, 7); x.fill(); }   // i "mari"
+      for (let i = 0; i < 70; i++) {
+        const px = rnd(0, 512), py = rnd(14, 242), r = i < 8 ? rnd(12, 20) : rnd(2.5, 9), lw = 1 / Math.max(0.35, Math.sin(PI * py / 256));
+        x.fillStyle = 'rgba(96,88,132,.5)'; x.beginPath(); x.ellipse(px, py, r * lw, r, 0, 0, 7); x.fill();                                   // ombra del bordo
+        x.fillStyle = 'rgba(190,184,214,.9)'; x.beginPath(); x.ellipse(px + r * 0.14 * lw, py + r * 0.16, r * 0.84 * lw, r * 0.84, 0, 0, 7); x.fill();   // fondo
+        x.strokeStyle = 'rgba(255,255,255,.55)'; x.lineWidth = Math.max(1, r * 0.14); x.beginPath(); x.ellipse(px, py, r * lw, r, 0, 2.2, 5.2); x.stroke();   // orlo in luce
+        if (i < 8) { x.fillStyle = 'rgba(235,232,246,.8)'; x.beginPath(); x.ellipse(px + r * 0.1 * lw, py + r * 0.1, r * 0.16 * lw, r * 0.16, 0, 0, 7); x.fill(); }   // picco al centro
+      }
+      nomina(pianeta(CX - 108, -20, CZ + 70, 8, toon(B.tex(cv)), 0.03, 0xd8dcff), 'La Luna del Borgo');
     }
-    // un piccolo pianeta rosa, lontano a sud-est
-    nomina(pianeta(CX + 95, -40, CZ + 105, 10, toon(texStrisce(['#f2a5c8', '#e58ab4', '#f7c4da'], 8)), 0.06), 'Il pianetino rosa');
-    anim.push((t, dt) => pianeti.forEach(q => { q[0].rotation.y = t * q[1]; }));
+    // un piccolo pianeta rosa, lontano a sud-est, con la sua lunetta
+    const rosa = nomina(pianeta(CX + 95, -40, CZ + 105, 10, toon(texGas(['#f2a5c8', '#e58ab4', '#f7c4da', '#d977a6'], 8, ['#c9578f', '#f3b3d2'])), 0.06, 0xffb0d8), 'Il pianetino rosa');
+    luna(rosa, 1.5, 17, 0.16, '#e9d9f2', 0.45, 'La lunetta del pianetino rosa');
+    anim.push((t, dt) => {
+      pianeti.forEach(q => { q[0].rotation.y = t * q[1]; });
+      lune.forEach(q => { const a = q.f + t * q.vel, c = q.p.position; q.m.position.set(c.x + Math.cos(a) * q.dist, c.y + Math.sin(a) * q.dist * Math.sin(q.incl), c.z + Math.sin(a) * q.dist * Math.cos(q.incl)); q.m.rotation.y = a; });
+    });
+    seme = 1098751512;   // (il seme che c'era qui prima dei pianeti nuovi: asteroidi e galassia restano dov'erano)
 
-    /* ---------- la cometa: testa luminosa e lunga coda, attraversa il cielo sotto l'isola ---------- */
+    /* ---------- la cometa: nucleo di ghiaccio, chioma luminosa, coda di polvere larga e curva, coda azzurra dritta, scintille ---------- */
     (function cometa() {
       const g = new T.Group(); g.userData.vivo = true; nomina(g, 'La Cometa'); scene.add(g);
-      const testa = new T.Mesh(new T.SphereGeometry(2.2, 16, 12), new T.MeshBasicMaterial({ color: 0xfff6d0 })); g.add(testa);
-      const [cv, x] = B.tela(64, 64), rg = x.createRadialGradient(32, 32, 0, 32, 32, 32);
-      rg.addColorStop(0, 'rgba(255,240,190,1)'); rg.addColorStop(0.4, 'rgba(255,210,140,.45)'); rg.addColorStop(1, 'rgba(255,200,120,0)'); x.fillStyle = rg; x.fillRect(0, 0, 64, 64);
-      const alone = new T.Sprite(new T.SpriteMaterial({ map: B.tex(cv), blending: T.AdditiveBlending, depthWrite: false })); alone.scale.set(16, 16, 1); g.add(alone);
-      // coda: cono con sfumatura (piu' chiaro vicino alla testa)
-      const [c2, x2] = B.tela(4, 128), lg = x2.createLinearGradient(0, 0, 0, 128);
-      lg.addColorStop(0, 'rgba(160,200,255,0)'); lg.addColorStop(0.6, 'rgba(200,220,255,.35)'); lg.addColorStop(1, 'rgba(255,245,210,.9)'); x2.fillStyle = lg; x2.fillRect(0, 0, 4, 128);
-      const coda = new T.Mesh(new T.ConeGeometry(4.5, 60, 20, 1, true), new T.MeshBasicMaterial({ map: B.tex(c2), transparent: true, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide }));
-      coda.rotation.z = -PI / 2; coda.position.x = -30; g.add(coda);   // la coda resta dietro alla testa (asse -x del gruppo)
-      const v = new T.Vector3(), d = new T.Vector3();
+      const nucleo = new T.Mesh(new T.IcosahedronGeometry(1.5, 1), new T.MeshBasicMaterial({ color: 0xf4fbff })); g.add(nucleo);
+      // chioma: cuore bianco e alone azzurro-dorato, in un solo sprite
+      const [cv, x] = B.tela(128, 128), rg = x.createRadialGradient(64, 64, 0, 64, 64, 64);
+      rg.addColorStop(0, 'rgba(255,255,255,1)'); rg.addColorStop(0.1, 'rgba(240,250,255,.95)'); rg.addColorStop(0.24, 'rgba(180,225,255,.5)'); rg.addColorStop(0.55, 'rgba(255,220,160,.16)'); rg.addColorStop(1, 'rgba(255,200,120,0)');
+      x.fillStyle = rg; x.fillRect(0, 0, 128, 128);
+      const alone = new T.Sprite(new T.SpriteMaterial({ map: B.tex(cv), blending: T.AdditiveBlending, depthWrite: false, transparent: true })); alone.scale.set(24, 24, 1); g.add(alone);
+      // sfumatura di una coda: chiara vicino alla testa (u = 1), bordi morbidi
+      const texCoda = (c0, c1, c2) => {
+        const [c, q] = B.tela(128, 32), lg = q.createLinearGradient(0, 0, 128, 0);
+        lg.addColorStop(0, c0); lg.addColorStop(0.55, c1); lg.addColorStop(1, c2); q.fillStyle = lg; q.fillRect(0, 0, 128, 32);
+        q.globalCompositeOperation = 'destination-in';
+        const vg = q.createLinearGradient(0, 0, 0, 32); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(0.5, 'rgba(0,0,0,1)'); vg.addColorStop(1, 'rgba(0,0,0,0)');
+        q.fillStyle = vg; q.fillRect(0, 0, 128, 32); q.globalCompositeOperation = 'source-over'; return B.tex(c);
+      };
+      // un nastro lungo L che parte dalla testa e va all'indietro (-x): due nastri incrociati, cosi' si vede da ogni lato.
+      // l0/l1 = mezza larghezza a testa e in fondo, curva = di quanto piega di lato (z) in fondo
+      const nastro = (L, l0, l1, curva, N) => {
+        const ps = [], uv = [], ix = [];
+        for (let k = 0; k < 2; k++) for (let i = 0; i <= N; i++) {
+          const u = i / N, w = l0 + (l1 - l0) * Math.sqrt(u), cz = curva * u * u, b = ps.length / 3;
+          if (k === 0) ps.push(-L * u, w, cz, -L * u, -w, cz); else ps.push(-L * u, 0, cz + w, -L * u, 0, cz - w);
+          uv.push(1 - u, 1, 1 - u, 0);
+          if (i < N) ix.push(b, b + 1, b + 2, b + 1, b + 3, b + 2);
+        }
+        const ge = new T.BufferGeometry(); ge.setAttribute('position', new T.Float32BufferAttribute(ps, 3)); ge.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); ge.setIndex(ix); ge.computeBoundingSphere(); return ge;
+      };
+      const matCoda = map => new T.MeshBasicMaterial({ map, transparent: true, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide, fog: false });
+      const polvere = new T.Mesh(nastro(62, 1.4, 9, 13, 12), matCoda(texCoda('rgba(255,170,110,0)', 'rgba(255,214,150,.2)', 'rgba(255,244,214,.8)'))); g.add(polvere);
+      const ioni = new T.Mesh(nastro(84, 0.9, 2.6, 0, 2), matCoda(texCoda('rgba(90,150,255,0)', 'rgba(130,190,255,.3)', 'rgba(215,240,255,.9)'))); g.add(ioni);
+      // scintille di ghiaccio che restano indietro nella coda
+      let ss = 911; const rs = () => { ss = (ss * 16807) % 2147483647; return ss / 2147483647; };
+      const ns = 46, pp = new Float32Array(ns * 3);
+      for (let i = 0; i < ns; i++) { const u = 0.04 + rs() * 0.8, w = 0.6 + 6 * Math.sqrt(u); pp.set([-62 * u, (rs() - 0.5) * 2 * w, 13 * u * u + (rs() - 0.5) * 2 * w], i * 3); }
+      const geS = new T.BufferGeometry(); geS.setAttribute('position', new T.BufferAttribute(pp, 3));
+      const scintille = new T.Points(geS, new T.PointsMaterial({ color: 0xeaf6ff, size: 2.2, sizeAttenuation: false, transparent: true, opacity: 0.8, blending: T.AdditiveBlending, depthWrite: false })); g.add(scintille);
+      g.traverse(q => { q.castShadow = q.receiveShadow = false; });
+      const v = new T.Vector3(), d = new T.Vector3(), asse = new T.Vector3(1, 0, 0);
       anim.push(t => {
         // giro lento su un'ellisse inclinata attorno all'isola (un giro ogni 3 minuti)
         const a = t * 0.035, pos = an => v.set(CX + Math.cos(an) * 128, -40 + Math.sin(an * 2) * 18, CZ + Math.sin(an) * 115);
         pos(a); g.position.copy(v); pos(a + 0.01); d.copy(v).sub(g.position).normalize();
-        g.quaternion.setFromUnitVectors(new T.Vector3(1, 0, 0), d);
+        g.quaternion.setFromUnitVectors(asse, d);
+        const p = 1 + Math.sin(t * 3.1) * 0.06; alone.scale.set(24 * p, 24 * p, 1); nucleo.rotation.set(t * 0.4, t * 0.6, 0);
+        scintille.material.opacity = 0.55 + Math.sin(t * 5.3) * 0.25; ioni.scale.y = ioni.scale.z = 1 + Math.sin(t * 2.2) * 0.12;
       });
     })();
 
-    /* ---------- asteroidi che girano attorno all'isola ---------- */
-    const asteroidi = [];
+    /* ---------- asteroidi e meteoriti attorno all'isola ----------
+       Sassi veri (bozzi, crateri, contorno), una nuvola di detriti e tre meteoriti infuocati con la scia.
+       Gli asteroidi condividono 4 forme; i detriti sono 8 mesh in tutto. Niente luci vere. */
+    const TINTE = ['#8b7d8a', '#75687a', '#988a8c', '#8c7767', '#a08672', '#6f6672'];
+    const matBordoA = B.PM.matLinea(0.02);
+    const asteroidi = [], forme = [0, 1, 2, 3].map(k => geoAsteroide(11 + k * 5, 3)), formeGrandi = [0, 1, 2].map(k => geoAsteroide(11 + k * 5, 5));   // i piu' grossi hanno piu' facce
+    // qualche asteroide porta un ciuffo di cristalli, come quelli sotto l'isola
+    const geoCiuffo = (() => {
+      const parti = [[0, 0.5, 0, 0.16, 0.55, 0], [0.16, 0.36, 0.05, 0.11, 0.36, 0.5], [-0.13, 0.33, -0.08, 0.1, 0.3, -0.45], [0.02, 0.3, 0.17, 0.08, 0.24, 0.3]], ar = [];
+      parti.forEach(q => { const ge = new T.OctahedronGeometry(1, 0); ge.scale(q[3], q[4], q[3]); ge.rotateZ(-q[5]); ge.scale(1.5, 1.5, 1.5); ge.translate(q[0] * 1.5, q[1] * 1.5 + 0.55, q[2] * 1.5); ar.push(...ge.attributes.position.array); });
+      const ge = new T.BufferGeometry(); ge.setAttribute('position', new T.Float32BufferAttribute(ar, 3)); ge.computeVertexNormals(); ge.computeBoundingSphere(); return ge;
+    })();
+    const matCiuffi = ['#7fe3ff', '#c39bff', '#ff9bd8'].map(c => new T.MeshBasicMaterial({ color: c }));
     for (let i = 0; i < 22; i++) {
-      const ge = new T.DodecahedronGeometry(rnd(1.2, 3.4), 0), p = ge.attributes.position;
-      for (let k = 0; k < p.count; k++) p.setXYZ(k, p.getX(k) * rnd(0.8, 1.2), p.getY(k) * rnd(0.7, 1.1), p.getZ(k) * rnd(0.8, 1.2));
-      ge.computeVertexNormals();
-      const a = mesh(ge, M(roccia[i % 3]), { l: 0.05, cast: false }); a.userData.vivo = true; nomina(a, 'Un asteroide'); scene.add(a);
+      const R = rnd(1.2, 3.4); for (let k = 0; k < 324; k++) rnd(0, 1);   // (numeri "bruciati": il resto del cosmo resta uguale a prima per tutti)
+      const fo = R > 2.1 ? formeGrandi[i % formeGrandi.length] : forme[i % forme.length], a = new T.Mesh(fo.geo, M(TINTE[i % TINTE.length], { vertexColors: true }));
+      a.scale.set(R * (0.85 + (i * 7 % 5) * 0.07), R * (0.8 + (i * 3 % 4) * 0.08), R * (0.9 + (i * 5 % 3) * 0.08));
+      a.add(new T.Mesh(fo.linea, matBordoA));
+      if (i % 4 === 1) { const c = new T.Mesh(geoCiuffo, matCiuffi[(i >> 2) % 3]); c.rotation.set(i * 1.3, i * 0.7, i * 2.1); a.add(c); }
+      a.traverse(q => { q.castShadow = q.receiveShadow = false; });
+      a.userData.vivo = true; nomina(a, 'Un asteroide'); scene.add(a);
       asteroidi.push({ m: a, r: rnd(78, 100), an: rnd(0, PI * 2), v: rnd(0.01, 0.03) * (i % 2 ? 1 : -1), y: rnd(-28, -6), f: rnd(0, 6), rot: rnd(0.2, 0.6) });
     }
     anim.push(t => asteroidi.forEach(q => {
       const an = q.an + t * q.v; q.m.position.set(CX + Math.cos(an) * q.r, q.y + Math.sin(t * 0.5 + q.f) * 1.2, CZ + Math.sin(an) * q.r * 0.9);
-      q.m.rotation.set(t * q.rot * 0.7, t * q.rot, 0);
+      q.m.rotation.set(t * q.rot * 0.7, t * q.rot, q.f);
     }));
+    // detriti: due anelli di sassolini che girano piano in versi opposti. Ogni anello e' fatto di 4 spicchi gia' uniti
+    // (una mesh per spicchio: quelli fuori dallo schermo non si disegnano, e a ogni fotogramma gira solo il gruppo)
+    {
+      let sd = 4711; const rd = (a, b) => { sd = (sd * 16807) % 2147483647; return a + (sd / 2147483647) * (b - a); };
+      const sasso = geoAsteroide(3, 1).geo, np = sasso.attributes.position.count, matDetriti = M('#ffffff', { vertexColors: true });
+      const m4 = new T.Matrix4(), pos = new T.Vector3(), qu = new T.Quaternion(), eu = new T.Euler(), sc = new T.Vector3(), tinta = new T.Color();
+      [1, -1].forEach(verso => {
+        const g = new T.Group(); g.position.set(CX, 0, CZ); g.userData.vivo = true; nomina(g, 'Una scia di detriti'); scene.add(g);
+        const N = 44, spicchi = [[], [], [], []];
+        for (let i = 0; i < N; i++) {
+          // a grappoli: i sassolini si raccolgono in piccoli sciami
+          const an = (Math.floor(rd(0, 9)) / 9 * PI * 2 + rd(-0.3, 0.3) + (verso > 0 ? 0.35 : 0) + PI * 4) % (PI * 2), r = rd(76, 112), k = rd(0.22, 0.75) * (rd(0, 1) > 0.9 ? 1.6 : 1);
+          pos.set(Math.cos(an) * r, rd(-34, 2), Math.sin(an) * r); qu.setFromEuler(eu.set(rd(0, 6), rd(0, 6), rd(0, 6))); sc.set(k * rd(0.8, 1.3), k * rd(0.7, 1.1), k);
+          const ge = sasso.clone().applyMatrix4(m4.compose(pos, qu, sc)), c = ge.attributes.color; tinta.set(TINTE[i % TINTE.length]);
+          for (let j = 0; j < np; j++) c.setXYZ(j, c.getX(j) * tinta.r, c.getY(j) * tinta.g, c.getZ(j) * tinta.b);
+          spicchi[Math.min(3, Math.floor(an / (PI / 2)))].push(ge);
+        }
+        spicchi.forEach(lista => {
+          if (!lista.length) return;
+          const ge = new T.BufferGeometry();
+          ['position', 'normal', 'color'].forEach(n => { const ar = new Float32Array(lista.length * np * 3); lista.forEach((q, i) => ar.set(q.attributes[n].array, i * np * 3)); ge.setAttribute(n, new T.BufferAttribute(ar, 3)); });
+          ge.computeBoundingSphere(); lista.forEach(q => q.dispose());
+          const m = new T.Mesh(ge, matDetriti); m.castShadow = m.receiveShadow = false; g.add(m);
+        });
+        anim.push(t => { g.rotation.y = t * 0.012 * verso; });
+      });
+    }
+    // meteoriti infuocati: un sasso incandescente, l'alone e la scia di fuoco (niente luci vere)
+    {
+      const [cv, x] = B.tela(128, 32), lg = x.createLinearGradient(0, 0, 128, 0);
+      lg.addColorStop(0, 'rgba(255,60,20,0)'); lg.addColorStop(0.4, 'rgba(255,80,25,.22)'); lg.addColorStop(0.8, 'rgba(255,130,40,.55)'); lg.addColorStop(1, 'rgba(255,200,110,.9)');
+      x.fillStyle = lg; x.fillRect(0, 0, 128, 32);
+      // la scia si assottiglia verso la coda e sfuma ai bordi
+      x.globalCompositeOperation = 'destination-in';
+      const vg = x.createLinearGradient(0, 0, 0, 32); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(0.5, 'rgba(0,0,0,1)'); vg.addColorStop(1, 'rgba(0,0,0,0)');
+      x.fillStyle = vg; x.fillRect(0, 0, 128, 32); x.globalCompositeOperation = 'source-over';
+      const matScia = new T.MeshBasicMaterial({ map: B.tex(cv), transparent: true, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide, fog: false });
+      const matAlone = new T.SpriteMaterial({ map: B.texAlone('rgba(255,170,90,0.95)'), blending: T.AdditiveBlending, depthWrite: false, transparent: true });
+      const matBrace = new T.MeshBasicMaterial({ vertexColors: true });
+      // la scia: due piani incrociati, stretti in coda (un triangolo allungato per piano)
+      const L = 20, geoScia = new T.BufferGeometry(), ps = [], uv = [];
+      for (let k = 0; k < 2; k++) { const a = k * PI / 2, sy = Math.cos(a), sz = Math.sin(a); [[-L, 0.2, 0], [-0.1, 1.0, 1], [-0.1, -1.0, 1], [-L, -0.2, 0]].forEach(q => { ps.push(q[0], q[1] * sy, q[1] * sz); uv.push(q[2], q[1] > 0 ? 1 : 0); }); }
+      geoScia.setAttribute('position', new T.Float32BufferAttribute(ps, 3)); geoScia.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); geoScia.setIndex([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7]); geoScia.computeBoundingSphere();
+      const infuocati = [], asse = new T.Vector3(1, 0, 0), v = new T.Vector3(), d = new T.Vector3();
+      [[96, -16, 0.5, 0.085, 0.38, 1.9], [108, -30, 2.7, -0.06, -0.3, 2.4], [88, -8, 4.6, 0.07, 0.22, 1.5]].forEach((c, i) => {
+        const g = new T.Group(); g.userData.vivo = true; nomina(g, 'Un meteorite infuocato'); scene.add(g);
+        const sasso = new T.Mesh(geoAsteroide(40 + i, 2, true).geo, matBrace); sasso.scale.setScalar(c[5]); g.add(sasso);
+        const alone = new T.Sprite(matAlone); alone.scale.set(c[5] * 6.5, c[5] * 6.5, 1); g.add(alone);
+        const scia = new T.Mesh(geoScia, matScia); scia.scale.set(c[5] * 0.8, c[5] * 0.8, c[5] * 0.8); g.add(scia);
+        g.traverse(q => { q.castShadow = q.receiveShadow = false; });
+        infuocati.push({ g, sasso, alone, scia, r: c[0], y: c[1], f: c[2], v: c[3], inc: c[4], s: c[5] });
+      });
+      anim.push(t => infuocati.forEach(q => {
+        // orbita inclinata e un po' schiacciata; la scia guarda sempre indietro
+        const pos = an => v.set(CX + Math.cos(an) * q.r, q.y + Math.sin(an + q.f) * q.r * q.inc * 0.5, CZ + Math.sin(an) * q.r * 0.92);
+        const an = q.f + t * q.v; pos(an); q.g.position.copy(v); pos(an + 0.01 * Math.sign(q.v)); d.copy(v).sub(q.g.position).normalize();
+        q.g.quaternion.setFromUnitVectors(asse, d);
+        q.sasso.rotation.set(t * 1.3, t * 0.9, 0);
+        const tr = 1 + Math.sin(t * 9 + q.f) * 0.08 + Math.sin(t * 23 + q.f * 3) * 0.05;   // il fuoco tremola
+        q.alone.scale.set(q.s * 6.5 * tr, q.s * 6.5 * tr, 1); q.scia.scale.x = q.s * 0.8 * (1 + Math.sin(t * 6 + q.f) * 0.1);
+      }));
+    }
 
     /* ---------- in alto: la galassia a spirale (si vede bene dal telescopio della torre) ---------- */
     (function galassia() {
@@ -9448,23 +9968,59 @@ window.CONFIG = {
       sp.scale.set(70, 70, 1); sp.position.set(CX + 30, 110, CZ - 70); sp.userData.vivo = true; nomina(sp, 'La Galassia del Borgo'); scene.add(sp);
     })();
 
-    /* ---------- stelle cadenti: una ogni tanto, veloce ---------- */
+    /* ---------- stelle cadenti: una striscia di luce con la testa che brilla e la coda che svanisce; ogni tanto ne passano due o tre insieme ---------- */
     (function cadenti() {
-      const [cv, x] = B.tela(128, 4), lg = x.createLinearGradient(0, 0, 128, 0);
-      lg.addColorStop(0, 'rgba(255,255,255,0)'); lg.addColorStop(1, 'rgba(255,250,220,1)'); x.fillStyle = lg; x.fillRect(0, 0, 128, 4);
-      const s = new T.Mesh(new T.PlaneGeometry(18, 0.45), new T.MeshBasicMaterial({ map: B.tex(cv), transparent: true, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide }));
-      s.userData.vivo = true; s.visible = false; scene.add(s);
-      let fine = 0, da = new T.Vector3(), dir = new T.Vector3();
-      anim.push((t) => {
-        if (t > fine + 5) {   // ne parte una nuova
-          fine = t + 1.1; const an = Math.random() * PI * 2, r = 105 + Math.random() * 30;
-          da.set(CX + Math.cos(an) * r, -15 - Math.random() * 40, CZ + Math.sin(an) * r);
-          dir.set(-Math.sin(an) + (Math.random() - 0.5), -0.35, Math.cos(an) + (Math.random() - 0.5)).normalize();
-          s.rotation.set(0, -Math.atan2(dir.z, dir.x), Math.asin(dir.y));
+      const [cv, x] = B.tela(128, 16), lg = x.createLinearGradient(0, 0, 128, 0);
+      lg.addColorStop(0, 'rgba(150,190,255,0)'); lg.addColorStop(0.55, 'rgba(190,215,255,.3)'); lg.addColorStop(0.9, 'rgba(240,245,255,.85)'); lg.addColorStop(1, 'rgba(255,255,255,1)');
+      x.fillStyle = lg; x.fillRect(0, 0, 128, 16);
+      x.globalCompositeOperation = 'destination-in';   // bordi morbidi
+      const vg = x.createLinearGradient(0, 0, 0, 16); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(0.5, 'rgba(0,0,0,1)'); vg.addColorStop(1, 'rgba(0,0,0,0)');
+      x.fillStyle = vg; x.fillRect(0, 0, 128, 16); x.globalCompositeOperation = 'source-over';
+      const texScia = B.tex(cv);
+      const [c2, x2] = B.tela(64, 64), rg = x2.createRadialGradient(32, 32, 0, 32, 32, 32);
+      rg.addColorStop(0, 'rgba(255,255,255,1)'); rg.addColorStop(0.2, 'rgba(225,238,255,.8)'); rg.addColorStop(0.5, 'rgba(160,200,255,.22)'); rg.addColorStop(1, 'rgba(140,180,255,0)');
+      x2.fillStyle = rg; x2.fillRect(0, 0, 64, 64);
+      const texTesta = B.tex(c2);
+      // la scia: due triangoli incrociati lunghi 1 (testa in x = 0, punta della coda in x = -1); la lunghezza si da' con la scala
+      const geo = new T.BufferGeometry();
+      geo.setAttribute('position', new T.Float32BufferAttribute([-1, 0, 0, 0, 0.5, 0, 0, -0.5, 0, -1, 0, 0, 0, 0, 0.5, 0, 0, -0.5], 3));
+      geo.setAttribute('uv', new T.Float32BufferAttribute([0, 0.5, 1, 1, 1, 0, 0, 0.5, 1, 1, 1, 0], 2)); geo.computeBoundingSphere();
+      const asse = new T.Vector3(1, 0, 0), stelle = [];
+      for (let i = 0; i < 3; i++) {
+        const g = new T.Group(); g.userData.vivo = true; g.userData.cadente = true; g.visible = false; scene.add(g);
+        const scia = new T.Mesh(geo, new T.MeshBasicMaterial({ map: texScia, transparent: true, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide, fog: false })); scia.frustumCulled = false; g.add(scia);
+        const testa = new T.Sprite(new T.SpriteMaterial({ map: texTesta, transparent: true, blending: T.AdditiveBlending, depthWrite: false })); g.add(testa);
+        stelle.push({ g, scia, testa, t0: -99, dur: 1, da: new T.Vector3(), dir: new T.Vector3(), lun: 20, vel: 60, gr: 1 });
+      }
+      function parte(q, t, vicino) {
+        q.t0 = t; q.dur = 1.0 + Math.random() * 0.7; q.vel = 50 + Math.random() * 35; q.lun = 16 + Math.random() * 16; q.gr = 0.75 + Math.random() * 0.7;
+        if (vicino) { q.da.copy(vicino.da).add(asse.clone().set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(26)); q.dir.copy(vicino.dir); asse.set(1, 0, 0); }   // sciame: stessa direzione, poco lontano
+        else {
+          const an = Math.random() * PI * 2, r = 105 + Math.random() * 30;
+          q.da.set(CX + Math.cos(an) * r, 28 - Math.random() * 80, CZ + Math.sin(an) * r);
+          q.dir.set(-Math.sin(an) + (Math.random() - 0.5), -0.25 - Math.random() * 0.3, Math.cos(an) + (Math.random() - 0.5)).normalize();
         }
-        const k = 1.1 - (fine - t);
-        s.visible = k >= 0 && k <= 1.1;
-        if (s.visible) { s.position.copy(da).addScaledVector(dir, k * 60); s.material.opacity = Math.sin(Math.min(1, k / 1.1) * PI); }
+        q.g.quaternion.setFromUnitVectors(asse, q.dir);
+      }
+      let prossima = 3, ultimoT = 0, sciame = 0, guida = null;
+      anim.push(t => {
+        if (t < ultimoT - 1) prossima = t + 2;   // il tempo e' ripartito (la piazza e' appena stata costruita)
+        ultimoT = t;
+        if (t > prossima) {
+          const q = stelle.find(s => t > s.t0 + s.dur);
+          if (q) {
+            parte(q, t, sciame > 0 ? guida : null);
+            if (sciame > 0) sciame--; else { guida = q; sciame = Math.random() < 0.28 ? 1 + Math.floor(Math.random() * 2) : 0; }
+            prossima = t + (sciame > 0 ? 0.2 + Math.random() * 0.3 : 3 + Math.random() * 4);
+          }
+        }
+        for (const q of stelle) {
+          const k = (t - q.t0) / q.dur, on = k >= 0 && k <= 1; q.g.visible = on; if (!on) continue;
+          q.g.position.copy(q.da).addScaledVector(q.dir, (t - q.t0) * q.vel);
+          const luce = Math.pow(Math.sin(k * PI), 0.6), coda = Math.min(1, k * 5) * (k > 0.7 ? 0.4 + (1 - k) * 2 : 1);   // la coda si allunga all'inizio e si accorcia mentre si spegne
+          q.scia.scale.set(q.lun * coda, 0.7 * q.gr, 0.7 * q.gr); q.scia.material.opacity = luce;
+          const s = (2.6 + Math.sin(t * 40) * 0.3) * q.gr; q.testa.scale.set(s, s, 1); q.testa.material.opacity = luce;
+        }
       });
     })();
   };
