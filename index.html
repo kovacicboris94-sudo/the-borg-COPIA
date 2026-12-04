@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="utf-8">
-  <meta name="versione" content="def955117043">
+  <meta name="versione" content="8e47d9f6b358">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
@@ -10104,7 +10104,7 @@ window.CONFIG = {
     }
     seme = 182301878;   // (come sopra)
 
-    /* ---------- pianeti: sfere lisce calcolate pixel per pixel ----------
+    /* ---------- pianeti: sfere lisce calcolate pixel per pixel, anelli veri ----------
        Ogni pianeta e' una sfera con un materiale calcolato (niente disegni da ingrandire: resta nitido anche col telescopio):
        - la luce arriva dal sole del borgo (cambia con giorno, tramonto e notte): lato in luce, lato in ombra e in mezzo
          un passaggio morbido; il bordo del disco e' piu' scuro, come nelle sfere vere;
@@ -10112,6 +10112,8 @@ window.CONFIG = {
          con l'orlo in luce e l'ombra dentro;
        - l'atmosfera e' un velo di luce sul bordo, piu' un guscio appena piu' grande che sfuma nel buio (segue la sfera
          con ogni camera, niente piu' sprite che non combacia).
+       - gli anelli sono un disco calcolato nel piano dell'equatore: fasce e vuoti nitidi a ogni zoom, l'ombra del pianeta
+         sugli anelli e quella degli anelli sul pianeta (prima era un disegno di 256 puntini che girava storto col pianeta).
        Ogni pianeta sta in un gruppo (quello col nome per il telescopio): il gruppo e' inclinato, il pianeta ci gira dentro.
        B.Cosmo.pianeti = l'elenco (per le prove); B.Cosmo.atmosfera(nome) = sposta il sole dei pianeti. */
     const RUM = B.Cosmo.rumore;
@@ -10150,9 +10152,59 @@ window.CONFIG = {
       'varying vec3 vO; varying vec3 vL; varying vec3 vV;',
       RUM.glsl
     ].join('\n');
+    // quanta polvere c'e' in un punto degli anelli (u = 0 bordo interno, 1 bordo esterno): fasce fitte e rade, righe sottili,
+    // un vuoto largo e uno stretto. La usano gli anelli e il pianeta (per l'ombra che gli anelli gli fanno addosso)
+    const GLSL_ANELLI = [
+      'float anelli(float u){',
+      '  if (u <= 0.0 || u >= 1.0) return 0.0;',
+      '  float largo = texture2D(rum, vec2(u * 0.33 + 0.21, 0.63)).r, fine = texture2D(rum, vec2(u * 2.3 + 0.4, 0.21)).b;',
+      '  float a = (0.5 + 0.5 * smoothstep(0.2, 0.8, largo)) * (0.72 + 0.28 * fine);',
+      '  a *= smoothstep(0.0, 0.03, u) * smoothstep(1.0, 0.95, u);',
+      '  a *= mix(0.3, 1.0, smoothstep(0.13, 0.19, u));                                              // l\'anello interno, rado',
+      '  a *= 1.0 - 0.96 * smoothstep(0.5, 0.52, u) * smoothstep(0.6, 0.58, u);                      // il vuoto largo',
+      '  a *= 1.0 - 0.85 * smoothstep(0.795, 0.805, u) * smoothstep(0.835, 0.825, u);                // il vuoto stretto',
+      '  a *= mix(1.0, 0.55, smoothstep(0.84, 0.9, u));                                              // l\'anello esterno, piu\' rado',
+      '  return a;',
+      '}'
+    ].join('\n');
+    // gli anelli: un disco nel piano dell'equatore. Luce dal sole, l'ombra del pianeta che ci cade sopra, controluce quando
+    // il sole sta dall'altra parte (la polvere fitta fa buio, quella rada lascia passare)
+    const VS_ANELLI = [
+      'uniform vec3 sole;',
+      'varying vec3 vP; varying vec3 vL; varying vec3 vV;',
+      'void main(){',
+      '  vP = position;',
+      '  vec4 pw = modelMatrix * vec4(position, 1.0);',
+      '  mat3 giro = mat3(modelMatrix);',
+      '  vec3 occhio = projectionMatrix[3][3] > 0.5 ? vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]) : cameraPosition - pw.xyz;',
+      '  vL = normalize(sole * giro); vV = normalize(occhio * giro);',
+      '  gl_Position = projectionMatrix * viewMatrix * pw;',
+      '}'
+    ].join('\n');
+    const FS_ANELLI = [
+      'uniform sampler2D rum; uniform vec3 tinta; uniform vec3 c0; uniform vec3 c1; uniform vec3 c2;',
+      'uniform vec3 an;   // raggio interno, raggio esterno, raggio del pianeta',
+      'varying vec3 vP; varying vec3 vL; varying vec3 vV;',
+      GLSL_ANELLI,
+      'void main(){',
+      '  vec3 L = normalize(vL), V = normalize(vV);',
+      '  float rr = length(vP.xz), u = (rr - an.x) / (an.y - an.x), a = anelli(u);',
+      '  if (a < 0.004) discard;',
+      '  float tono = texture2D(rum, vec2(u * 0.9 + 0.07, 0.41)).g;',
+      '  vec3 col = mix(mix(c0, c1, smoothstep(0.25, 0.75, tono)), c2, smoothstep(0.62, 1.0, u) * 0.75);',
+      '  // l\'ombra del pianeta: il punto e\' dietro al pianeta rispetto al sole?',
+      '  float s = dot(vP, L), fuori = length(vP - L * s);',
+      '  float ombra = s < 0.0 ? smoothstep(an.z * 0.96, an.z * 1.05, fuori) : 1.0;',
+      '  float stesso = step(0.0, L.y * V.y);                                         // sole e occhio dalla stessa parte degli anelli?',
+      '  float luce = mix(0.5 * (1.0 - 0.6 * a), 0.72 + 0.28 * sqrt(abs(L.y)), stesso) * (0.1 + 0.9 * ombra);',
+      '  gl_FragColor = vec4(col * tinta * luce * 1.06, a * 0.95);',
+      '}'
+    ].join('\n');
     // pianeta gassoso
     const FS_GAS = [
       FS_TESTA,
+      'uniform vec2 an;   // gli anelli (raggio interno ed esterno, in raggi del pianeta) per la loro ombra',
+      GLSL_ANELLI,
       'void main(){',
       '  vec3 n = normalize(vO), L = normalize(vL), V = normalize(vV);',
       '  float lat = n.y, seme = fa.z;',
@@ -10240,11 +10292,14 @@ window.CONFIG = {
       '  gl_FragColor = vec4(cA * g * forza * (0.06 + sole * (0.8 + 0.5 * contro)), 1.0);',
       '}'
     ].join('\n');
+    // l'ombra degli anelli sul pianeta: dal punto si va verso il sole e si guarda dove si attraversa il piano degli anelli
+    const OMBRA_ANELLI = 'if (abs(L.y) > 0.001) { float ta = -n.y / L.y; if (ta > 0.0) { vec3 H = n + L * ta; luce *= 1.0 - 0.82 * anelli((length(H.xz) - an.x) / (an.y - an.x)); } }';
     const col3 = c => { const k = new T.Color(c); return new T.Vector3(k.r, k.g, k.b); };
     const pianeti = [], lune = [];
     B.Cosmo.pianeti = [];
     /* o: { r, tipo: 'gas' | 'roccia', col: [4 colori], tempesta: [colore, x, y, z, grandezza], atmo: colore, forza: quanto si vede l'atmosfera,
-            fasce, mosso, seme, vel: giri, incl: [x, z] inclinazione dell'asse, seg: spicchi della sfera } */
+            fasce, mosso, seme, vel: giri, incl: [x, z] inclinazione dell'asse, seg: spicchi della sfera,
+            anelli: { da, a: raggio interno ed esterno (in raggi del pianeta), col: [3 colori] } } */
     function pianeta(x, y, z, o) {
       const g = new T.Group(); g.position.set(x, y, z); if (o.incl) g.rotation.set(o.incl[0], 0, o.incl[1]); g.userData.vivo = true; scene.add(g);
       const soleP = { value: new T.Vector3() }; soli.push({ g, u: soleP });
@@ -10254,9 +10309,10 @@ window.CONFIG = {
           rum: { value: RUM.tex }, t: tempoP, sole: soleP, tinta: tintaP,
           c0: { value: col3(o.col[0]) }, c1: { value: col3(o.col[1]) }, c2: { value: col3(o.col[2]) }, c3: { value: col3(o.col[3]) },
           cT: { value: col3(o.tempesta ? o.tempesta[0] : '#000000') }, cA: { value: col3(o.atmo || '#000000') },
-          fa: { value: new T.Vector4(o.fasce, o.mosso, o.seme, o.atmo ? (o.forza || 1) : 0) }, tp: { value: tp }
+          fa: { value: new T.Vector4(o.fasce, o.mosso, o.seme, o.atmo ? (o.forza || 1) : 0) }, tp: { value: tp },
+          an: { value: o.anelli ? new T.Vector2(o.anelli.da, o.anelli.a) : new T.Vector2(0, 0) }
         },
-        vertexShader: VS_PIANETA, fragmentShader: (o.tipo === 'roccia' ? FS_ROCCIA : FS_GAS).replace('OMBRA_ANELLI', ''), fog: false
+        vertexShader: VS_PIANETA, fragmentShader: (o.tipo === 'roccia' ? FS_ROCCIA : FS_GAS).replace('OMBRA_ANELLI', o.anelli ? OMBRA_ANELLI : ''), fog: false
       });
       const seg = o.seg || 64, p = new T.Mesh(new T.SphereGeometry(o.r, seg, seg / 2), mat); p.castShadow = p.receiveShadow = false; g.add(p);
       let guscio = null;
@@ -10268,8 +10324,16 @@ window.CONFIG = {
         }));
         guscio.castShadow = guscio.receiveShadow = false; guscio.renderOrder = 1; g.add(guscio);
       }
-      g.userData.sole = soleP;
-      pianeti.push([p, o.vel]); B.Cosmo.pianeti.push({ gruppo: g, sfera: p, guscio, r: o.r });
+      let anelli = null;
+      if (o.anelli) {
+        const q = o.anelli, ge = new T.RingGeometry(o.r * q.da, o.r * q.a, 128, 1); ge.rotateX(-PI / 2);
+        anelli = new T.Mesh(ge, new T.ShaderMaterial({
+          uniforms: { rum: { value: RUM.tex }, sole: soleP, tinta: tintaP, c0: { value: col3(q.col[0]) }, c1: { value: col3(q.col[1]) }, c2: { value: col3(q.col[2]) }, an: { value: new T.Vector3(o.r * q.da, o.r * q.a, o.r) } },
+          vertexShader: VS_ANELLI, fragmentShader: FS_ANELLI, transparent: true, side: T.DoubleSide, depthWrite: false, fog: false
+        }));
+        anelli.castShadow = anelli.receiveShadow = false; anelli.renderOrder = 2; g.add(anelli);
+      }
+      pianeti.push([p, o.vel]); B.Cosmo.pianeti.push({ gruppo: g, sfera: p, guscio, anelli, r: o.r });
       return g;
     }
     // una luna che gira attorno al suo pianeta (non e' figlia del pianeta: non ruota con lui)
@@ -10284,23 +10348,11 @@ window.CONFIG = {
     }), 'Il Gigante a strisce');
     luna(giga, 2.1, 34, 0.11, '#cfc4b4', 0.3, 'Una luna del Gigante'); luna(giga, 1.3, 42, -0.07, '#9fb4c8', -0.5, 'Una luna del Gigante');
     // quello con gli anelli, a est
-    const anello = nomina(pianeta(CX + 112, -12, CZ - 40, {
+    nomina(pianeta(CX + 112, -12, CZ - 40, {
       r: 13, tipo: 'gas', col: ['#3d8fd6', '#1c4c9c', '#93dcf2', '#15357a'], atmo: '#7cc9ff',
-      fasce: 4.5, mosso: 0.75, seme: 11.2, vel: 0.08
+      fasce: 4.5, mosso: 0.75, seme: 11.2, vel: 0.08, incl: [0.22, 0.4],
+      anelli: { da: 1.28, a: 2.3, col: ['#f6e6c2', '#d2ac7c', '#b99cb4'] }
     }), 'Il pianeta con gli anelli');
-    {
-      // anelli: piu' fasce di polvere con i vuoti in mezzo
-      const [cv, x] = B.tela(256, 4);
-      [[0.02, 0.16, '216,196,170', 0.3], [0.18, 0.42, '244,226,196', 0.8], [0.43, 0.5, '214,184,150', 0.5], [0.56, 0.8, '240,220,190', 0.9], [0.82, 0.9, '220,200,180', 0.45], [0.94, 0.99, '200,190,200', 0.3]].forEach(f => {
-        const x0 = f[0] * 256, x1 = f[1] * 256, g = x.createLinearGradient(x0, 0, x1, 0);
-        g.addColorStop(0, 'rgba(' + f[2] + ',0)'); g.addColorStop(0.12, 'rgba(' + f[2] + ',' + f[3] + ')'); g.addColorStop(0.5, 'rgba(' + f[2] + ',' + (f[3] * 0.78).toFixed(2) + ')'); g.addColorStop(0.88, 'rgba(' + f[2] + ',' + f[3] + ')'); g.addColorStop(1, 'rgba(' + f[2] + ',0)');
-        x.fillStyle = g; x.fillRect(x0, 0, x1 - x0, 4);
-      });
-      const ge = new T.RingGeometry(16, 30, 64, 1), uv = ge.attributes.uv, p = ge.attributes.position;
-      for (let i = 0; i < uv.count; i++) { const rr = Math.hypot(p.getX(i), p.getY(i)); uv.setXY(i, (rr - 16) / 14, 0.5); }
-      const ri = new T.Mesh(ge, new T.MeshBasicMaterial({ map: B.tex(cv), transparent: true, side: T.DoubleSide, depthWrite: false }));
-      ri.rotation.x = -PI / 2 + 0.45; ri.rotation.y = 0.3; ri.renderOrder = 2; anello.add(ri);
-    }
     // la luna piena di crateri, a sud-ovest
     nomina(pianeta(CX - 108, -20, CZ + 70, {
       r: 8, tipo: 'roccia', col: ['#d2cee4', '#8581ac', '#5d5884', '#f6f4ff'], atmo: '#b9c4ff', forza: 0.22,
