@@ -103,4 +103,21 @@ gira(r, 90, mD, q => { if (q.stato === 'salta' && q.su && !provato) { provato = 
 ok(provato && arrivato, 'durante il salto sul palo riscende e arriva');
 ok(r.stato === 'palo' && r.anim === 'dorme', 'e poi torna a dormire');
 
+// 12) la chat avvisa il Gufo: parolaccia coperta con *** (il messaggio parte) e messaggio bloccato
+{
+  const w = { CONFIG: { utentiDemo: [] }, B3: {} }, mem = {};
+  let adesso = Date.UTC(2026, 11, 4, 15);   // ogni messaggio un minuto dopo: la modalita' lenta non c'entra
+  class Orologio extends Date { constructor(...a) { super(...(a.length ? a : [adesso])); } static now() { return (adesso += 60000); } }
+  const localStorage = { getItem: k => mem[k] || null, setItem: (k, v) => { mem[k] = v; } };
+  vm.runInNewContext(readFileSync(new URL('../src/chat/filtro.js', import.meta.url), 'utf8'), { window: w });
+  vm.runInNewContext(readFileSync(new URL('../src/borgo/logica.js', import.meta.url), 'utf8'), { window: w, localStorage, Date: Orologio, Math, JSON, Set });
+  const Gi = w.Gioco, visti = [];
+  Gi.su('coperto', c => visti.push('coperto:' + c.tipo)); Gi.su('bloccato', () => visti.push('bloccato'));
+  const t = Gi.controllaMessaggio('vaffanculo', 'chat', 300);
+  ok(t && t.includes('*') && visti.includes('coperto:chat'), 'la parolaccia coperta con *** avvisa il Gufo');
+  visti.length = 0; ok(Gi.controllaMessaggio('ciao a tutti!', 'chat', 300) && !visti.length, 'un messaggio normale non lo chiama');
+  visti.length = 0; Gi.controllaMessaggio('che cazzo dici', 'dm', 300);
+  ok(visti.includes('coperto:dm'), 'nei privati l\'evento dice che e\' un privato (il Gufo in piazza non corre)');
+}
+
 console.log(`gufo-ronda: ${n} prove superate`);

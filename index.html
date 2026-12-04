@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="utf-8">
-  <meta name="versione" content="d68f184edb32">
+  <meta name="versione" content="5a0046a37248">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
@@ -24873,6 +24873,8 @@ body.pc #rd-hud .tasto,body.pc #rd-hud .base{display:none}
       return null;
     }
     lim.registra(r.testo, ora);
+    // parolacce coperte con ***: il messaggio parte, ma il Gufo di ronda lo sente lo stesso (gufo.js)
+    if (r.livello === 'lieve') emetti('coperto', { tipo: tipo || 'chat', testo: r.testo });
     return r.testo;
   }
 
@@ -35902,6 +35904,8 @@ body.orizz #pagina-zaino .zn-carte{grid-template-columns:repeat(auto-fill,minmax
   if (G && G.su) {
     // un messaggio bloccato dal filtro della chat (parolacce, insulti, dati personali...)
     G.su('bloccato', () => accorri(versoIo, 'Hoo! Niente parole cattive nel borgo, marinaio. Ti tengo d\'occhio!'));
+    // una parolaccia coperta con *** (il messaggio parte lo stesso): solo in chat, non nei messaggi privati
+    G.su('coperto', c => { if (!c || c.tipo === 'chat') accorri(versoIo, 'Hoo! Ho sentito quella parolaccia, marinaio. Nel borgo si parla bene!'); });
     // una segnalazione: va da chi e' stato segnalato (se e' in piazza e si vede), se no da chi ha segnalato
     G.su('segnalazione', s => {
       const o = (app().npc || []).find(q => s && q.id === s.id);

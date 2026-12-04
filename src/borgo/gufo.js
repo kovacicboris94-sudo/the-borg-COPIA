@@ -137,6 +137,8 @@
   if (G && G.su) {
     // un messaggio bloccato dal filtro della chat (parolacce, insulti, dati personali...)
     G.su('bloccato', () => accorri(versoIo, 'Hoo! Niente parole cattive nel borgo, marinaio. Ti tengo d\'occhio!'));
+    // una parolaccia coperta con *** (il messaggio parte lo stesso): solo in chat, non nei messaggi privati
+    G.su('coperto', c => { if (!c || c.tipo === 'chat') accorri(versoIo, 'Hoo! Ho sentito quella parolaccia, marinaio. Nel borgo si parla bene!'); });
     // una segnalazione: va da chi e' stato segnalato (se e' in piazza e si vede), se no da chi ha segnalato
     G.su('segnalazione', s => {
       const o = (app().npc || []).find(q => s && q.id === s.id);
