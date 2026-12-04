@@ -53,11 +53,18 @@
   };
   function texPavimento(tipo) {
     const [cv, x] = B.tela(256, 256);
-    if (tipo === 'scacchi') { for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) { x.fillStyle = (i + j) % 2 ? '#2a2a30' : '#efe8da'; x.fillRect(i * 32, j * 32, 32, 32); } }
-    else if (tipo === 'cotto') { x.fillStyle = '#b8643c'; x.fillRect(0, 0, 256, 256); x.strokeStyle = '#8a4a2a'; x.lineWidth = 3; for (let i = 0; i <= 4; i++) { x.beginPath(); x.moveTo(i * 64, 0); x.lineTo(i * 64, 256); x.stroke(); x.beginPath(); x.moveTo(0, i * 64); x.lineTo(256, i * 64); x.stroke(); } for (let i = 0; i < 300; i++) { x.fillStyle = Math.random() < 0.5 ? '#c47450' : '#a85a34'; x.fillRect(Math.random() * 256, Math.random() * 256, 3, 2); } }
-    else if (tipo === 'pietra') { x.fillStyle = '#b9b4aa'; x.fillRect(0, 0, 256, 256); for (let i = 0; i < 40; i++) { x.fillStyle = ['#a8a398', '#c8c3b8', '#b0aa9e'][i % 3]; B.rr(x, (i % 6) * 43 + 2, Math.floor(i / 6) * 40 + 2, 39, 36, 6); x.fill(); } }
-    else if (tipo === 'marmo') { x.fillStyle = '#f2efe8'; x.fillRect(0, 0, 256, 256); x.strokeStyle = 'rgba(150,140,130,0.35)'; for (let i = 0; i < 14; i++) { x.beginPath(); x.moveTo(Math.random() * 256, 0); x.bezierCurveTo(Math.random() * 256, 90, Math.random() * 256, 170, Math.random() * 256, 256); x.stroke(); } x.strokeStyle = '#d8d2c4'; x.lineWidth = 2; x.strokeRect(0, 0, 128, 128); x.strokeRect(128, 128, 128, 128); }
-    else if (tipo === 'linoleum') { x.fillStyle = '#d8e6e2'; x.fillRect(0, 0, 256, 256); for (let i = 0; i < 400; i++) { x.fillStyle = Math.random() < 0.5 ? '#cddcd8' : '#e4eeea'; x.fillRect(Math.random() * 256, Math.random() * 256, 3, 3); } }
+    if (tipo === 'scacchi') { for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) { x.fillStyle = (i + j) % 2 ? '#34313a' : '#d6cdbc'; x.fillRect(i * 32, j * 32, 32, 32); } B.macchie(x, 256, 10, 24, 80, 0.1); x.strokeStyle = 'rgba(20,16,18,0.35)'; x.lineWidth = 1; for (let i = 0; i <= 8; i++) { x.beginPath(); x.moveTo(i * 32, 0); x.lineTo(i * 32, 256); x.stroke(); x.beginPath(); x.moveTo(0, i * 32); x.lineTo(256, i * 32); x.stroke(); } }
+    else if (tipo === 'cotto') return B.texCotto(4);                 // mattonelle di cotto vere, una diversa dall'altra (base.js)
+    else if (tipo === 'pietra') return B.texLastre([150, 144, 134], 4);
+    else if (tipo === 'marmo') {
+      // lastre di marmo chiaro (non bianco puro): venature, fughe sottili, ogni lastra di un tono appena diverso
+      x.fillStyle = '#d9d3c6'; x.fillRect(0, 0, 256, 256);
+      for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) { const v = Math.round(B.rnd(-9, 9)); x.fillStyle = 'rgb(' + (200 + v) + ',' + (193 + v) + ',' + (180 + v) + ')'; x.fillRect(i * 128, j * 128, 128, 128); }
+      for (let i = 0; i < 18; i++) { x.strokeStyle = 'rgba(120,110,104,' + B.rnd(0.12, 0.34).toFixed(2) + ')'; x.lineWidth = B.rnd(0.6, 2); x.beginPath(); x.moveTo(Math.random() * 256, 0); x.bezierCurveTo(Math.random() * 256, 90, Math.random() * 256, 170, Math.random() * 256, 256); x.stroke(); }
+      B.macchie(x, 256, 8, 30, 90, 0.08);
+      x.strokeStyle = 'rgba(70,62,58,0.55)'; x.lineWidth = 2; for (let i = 0; i <= 2; i++) { x.beginPath(); x.moveTo(i * 128, 0); x.lineTo(i * 128, 256); x.stroke(); x.beginPath(); x.moveTo(0, i * 128); x.lineTo(256, i * 128); x.stroke(); }
+    }
+    else if (tipo === 'linoleum') { x.fillStyle = '#bccbc6'; x.fillRect(0, 0, 256, 256); B.macchie(x, 256, 8, 30, 90, 0.07); for (let i = 0; i < 400; i++) { x.fillStyle = Math.random() < 0.5 ? '#aebfba' : '#c9d6d1'; x.fillRect(Math.random() * 256, Math.random() * 256, 3, 3); } }
     else return B.texParquet();
     return B.tex(cv, true);
   }
@@ -102,7 +109,7 @@
     /* ---------- pavimento e pareti ---------- */
     scena.add(mesh(new T.BoxGeometry(W + 0.4, 0.9, D + 0.4), M('#6f6485'), { y: -0.46, z: 0, lb: 0.05 }));
     const tp = texPavimento(st.pav); tp.repeat.set(W / 4, D / 4);
-    const pav = new T.Mesh(new T.PlaneGeometry(W, D), new T.MeshToonMaterial({ map: tp, gradientMap: gm, color: new T.Color(st.pav === 'legno' ? '#e0c8a8' : '#ffffff') })); pav.rotation.x = -PI / 2; pav.position.y = 0.002; pav.receiveShadow = true; scena.add(pav);
+    const pav = new T.Mesh(new T.PlaneGeometry(W, D), new T.MeshToonMaterial({ map: tp, gradientMap: gm, color: new T.Color('#ffffff') })); pav.rotation.x = -PI / 2; pav.position.y = 0.002; pav.receiveShadow = true; scena.add(pav);
     const matVetro = () => { const m = new T.MeshToonMaterial({ color: new T.Color('#bfe3f2'), gradientMap: gm, emissive: new T.Color('#bfe3f2'), emissiveIntensity: 0.6 }); vetri.push(m); return m; };
     function finestra(g, x, y, w, h) {
       scatola(g, w + 0.3, h + 0.3, 0.12, bianco, x, y, 0.03);
@@ -111,7 +118,7 @@
     }
     function parete(len, wx, wz, rotY, out, contenuto) {
       const g = new T.Group(); g.position.set(wx, 0, wz); g.rotation.y = rotY; scena.add(g);
-      const corpo = mesh(new T.BoxGeometry(len, 3.4, 0.3), M(st.muro), { y: 1.7, z: -0.15, lb: 0.03 }); corpo.castShadow = false; g.add(corpo);
+      const corpo = mesh(new T.BoxGeometry(len, 3.4, 0.3), M(B.naturale(st.muro, 0.75)), { y: 1.7, z: -0.15, lb: 0.03 }); corpo.castShadow = false; g.add(corpo);
       scatola(g, len, 0.9, 0.06, st.fascia, 0, 0.45, 0.03, 0.01);       // zoccolo colorato
       scatola(g, len, 0.12, 0.08, legnoS, 0, 0.92, 0.05, 0.008);
       if (contenuto) contenuto(g);

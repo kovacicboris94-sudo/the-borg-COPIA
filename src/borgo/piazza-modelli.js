@@ -69,45 +69,70 @@
     x.closePath();
   }
   const cacheTex = {};
+  // selciato vero: pietre grigie e brune di misure diverse, fughe scure di malta, qualche lastra grande, bordi consumati, sporco
   function texSelciatoPietra(chiave) {
     chiave = chiave || 'piazza';
     if (cacheTex[chiave]) return { map: cacheTex[chiave].map.clone(), normal: cacheTex[chiave].normal.clone() };
-    const S = 1024, HS = 512, N = 9, c = S / N;
+    const S = 1024, HS = 512, N = 12, c = S / N;
     const [cv, x] = B.tela(S, S), [hc, hx] = B.tela(HS, HS);
-    x.fillStyle = '#76695b'; x.fillRect(0, 0, S, S);
+    x.fillStyle = '#51483f'; x.fillRect(0, 0, S, S);
+    for (let i = 0; i < 5000; i++) { x.fillStyle = Math.random() < 0.5 ? 'rgba(20,16,14,0.3)' : 'rgba(150,136,118,0.22)'; x.fillRect(rnd(0, S), rnd(0, S), rnd(1, 3), rnd(1, 3)); }
     hx.fillStyle = '#000'; hx.fillRect(0, 0, HS, HS);
-    const cols = ['#c9bca6', '#bcae97', '#d2c5b0', '#ae9f88', '#c4b398', '#b9a994', '#cdbfa5', '#a99a82'];
+    const cols = [[163, 156, 144], [174, 165, 150], [150, 144, 134], [184, 172, 153], [140, 135, 127], [168, 154, 134], [190, 181, 164], [156, 148, 135], [178, 158, 130], [142, 148, 152], [166, 141, 124], [194, 185, 168]];
+    // una pietra (o una lastra) disegnata nelle 9 copie attorno al bordo: cosi' la texture si ripete senza cuciture
+    function pietra(cx, cy, sw, sh, irr, lastra) {
+      const b = cols[(Math.random() * cols.length) | 0], v = rnd(-14, 14);
+      const col = 'rgb(' + Math.round(b[0] + v) + ',' + Math.round(b[1] + v) + ',' + Math.round(b[2] + v) + ')';
+      const seme = Math.random() * 1e9, mac = [];
+      for (let k = 0; k < (lastra ? 16 : 7); k++) mac.push([rnd(-0.5, 0.5), rnd(-0.5, 0.5), rnd(1.5, lastra ? 9 : 4.5), Math.random() < 0.5]);
+      const muschio = Math.random() < 0.13 ? [rnd(-0.5, 0.5), rnd(4, 11)] : null, crepa = Math.random() < (lastra ? 0.5 : 0.07) ? [rnd(-0.3, 0.3), rnd(-0.3, 0.3)] : null;
+      const forma = (g, X, Y, k) => {
+        if (lastra) { B.rr(g, X - sw * k / 2, Y - sh * k / 2, sw * k, sh * k, 5 * k); return; }
+        // stessa forma storta in tutte le copie (numeri a caso ripetibili)
+        let sm = seme; const rs = Math.random; Math.random = () => { sm = (sm * 16807 + 12345) % 2147483647; return sm / 2147483647; };
+        sasso(g, X, Y, sw * k, sh * k, irr); Math.random = rs;
+      };
+      for (let ox = -1; ox <= 1; ox++) for (let oy = -1; oy <= 1; oy++) {
+        const X = cx + ox * S, Y = cy + oy * S;
+        if (X - sw > S || Y - sh > S || X + sw < 0 || Y + sh < 0) continue;
+        if (lastra) { x.fillStyle = '#3f3832'; x.fillRect(X - sw / 2 - 4, Y - sh / 2 - 4, sw + 8, sh + 8); }
+        x.save(); forma(x, X, Y, 1); x.clip();
+        x.fillStyle = col; x.fillRect(X - sw, Y - sh, sw * 2, sh * 2);
+        const g = x.createLinearGradient(X, Y - sh / 2, X, Y + sh / 2);
+        g.addColorStop(0, 'rgba(255,248,232,0.2)'); g.addColorStop(0.22, 'rgba(255,248,232,0)'); g.addColorStop(0.74, 'rgba(40,30,26,0)'); g.addColorStop(1, 'rgba(40,30,26,0.38)');
+        x.fillStyle = g; x.fillRect(X - sw, Y - sh, sw * 2, sh * 2);
+        mac.forEach(q => { x.fillStyle = q[3] ? 'rgba(52,44,38,0.2)' : 'rgba(255,252,240,0.13)'; x.beginPath(); x.arc(X + q[0] * sw, Y + q[1] * sh, q[2], 0, 7); x.fill(); });
+        if (crepa) { x.strokeStyle = 'rgba(36,30,26,0.55)'; x.lineWidth = 1.4; x.beginPath(); x.moveTo(X + crepa[0] * sw, Y - sh / 2); x.lineTo(X + (crepa[0] + crepa[1]) * sw * 0.5, Y); x.lineTo(X + crepa[1] * sw, Y + sh / 2); x.stroke(); }
+        // bordo consumato: piu' scuro verso la fuga
+        x.lineWidth = lastra ? 7 : 6; x.strokeStyle = 'rgba(38,30,26,0.3)'; forma(x, X, Y, 1); x.stroke();
+        x.restore();
+        if (muschio) { x.fillStyle = 'rgba(78,98,54,0.6)'; x.beginPath(); x.ellipse(X + muschio[0] * sw, Y + sh / 2 + 2, muschio[1], 2.6, 0, 0, 7); x.fill(); }
+        // altezza: sasso a cupola, lastra piatta con lo smusso
+        const hX = X / 2, hY = Y / 2;
+        hx.save(); forma(hx, hX, hY, 0.5); hx.clip();
+        if (lastra) { hx.fillStyle = '#d8d8d8'; hx.fillRect(hX - sw, hY - sh, sw * 2, sh * 2); hx.lineWidth = 5; hx.strokeStyle = '#777'; forma(hx, hX, hY, 0.5); hx.stroke(); }
+        else {
+          const hg = hx.createRadialGradient(hX, hY - sh * 0.06, 0, hX, hY, Math.max(sw, sh) / 2.5);
+          hg.addColorStop(0, '#fff'); hg.addColorStop(0.55, '#cfcfcf'); hg.addColorStop(1, '#4a4a4a'); hx.fillStyle = hg; hx.fillRect(hX - sw, hY - sh, sw * 2, sh * 2);
+        }
+        hx.restore();
+      }
+    }
     for (let r = 0; r < N; r++) {
       let px = rnd(0, c);
       const fine = px + S;
       while (px < fine) {
-        const w = rnd(c * 0.7, c * 1.6), cx = px + w / 2, cy = r * c + c / 2 + rnd(-3, 3), sw = w - rnd(7, 12), sh = c - rnd(8, 13);
-        const col = cols[(Math.random() * cols.length) | 0], v = rnd(-10, 10);
-        for (let ox = -1; ox <= 1; ox++) for (let oy = -1; oy <= 1; oy++) {
-          const X = cx + ox * S, Y = cy + oy * S;
-          if (X - w > S || Y - c > S || X + w < 0 || Y + c < 0) continue;
-          // colore: base, ombra in basso, luce in alto, qualche macchia
-          x.save(); sasso(x, X, Y, sw, sh, 0.1); x.clip();
-          x.fillStyle = col; x.fillRect(X - w, Y - c, w * 2, c * 2);
-          x.fillStyle = v > 0 ? 'rgba(255,248,235,' + (v / 60).toFixed(3) + ')' : 'rgba(60,45,40,' + (-v / 70).toFixed(3) + ')'; x.fillRect(X - w, Y - c, w * 2, c * 2);
-          const g = x.createLinearGradient(X, Y - sh / 2, X, Y + sh / 2);
-          g.addColorStop(0, 'rgba(255,250,240,0.22)'); g.addColorStop(0.25, 'rgba(255,250,240,0)'); g.addColorStop(0.8, 'rgba(70,50,45,0)'); g.addColorStop(1, 'rgba(70,50,45,0.3)');
-          x.fillStyle = g; x.fillRect(X - w, Y - c, w * 2, c * 2);
-          for (let k = 0; k < 6; k++) { x.fillStyle = Math.random() < 0.5 ? 'rgba(90,75,65,0.16)' : 'rgba(255,255,250,0.14)'; x.beginPath(); x.arc(X + rnd(-sw / 2, sw / 2), Y + rnd(-sh / 2, sh / 2), rnd(1.5, 4), 0, 7); x.fill(); }
-          x.restore();
-          // muschio e petali tra le pietre
-          if (Math.random() < 0.22) { x.fillStyle = 'rgba(110,140,70,0.6)'; x.beginPath(); x.ellipse(X + rnd(-sw / 2, sw / 2), Y + sh / 2 + 2, rnd(5, 12), 2.5, 0, 0, 7); x.fill(); }
-          if (Math.random() < 0.04) { x.fillStyle = 'rgba(248,176,206,0.9)'; x.beginPath(); x.ellipse(X + rnd(-sw / 3, sw / 3), Y + rnd(-sh / 3, sh / 3), 5, 3, rnd(0, 3), 0, 7); x.fill(); }
-          // altezza: sasso a cupola
-          const hX = X / 2, hY = Y / 2;
-          hx.save(); sasso(hx, hX, hY, sw / 2, sh / 2, 0.1); hx.clip();
-          const hg = hx.createRadialGradient(hX, hY - sh * 0.08, 0, hX, hY, Math.max(sw, sh) / 2.6);
-          hg.addColorStop(0, '#fff'); hg.addColorStop(0.6, '#c8c8c8'); hg.addColorStop(1, '#555'); hx.fillStyle = hg; hx.fillRect(hX - w, hY - c, w * 2, c * 2); hx.restore();
-        }
-        px += w;
+        const w = Math.min(rnd(c * 0.62, c * 1.7), fine - px + 0.01) , rest = fine - px - w;
+        const ww = rest < c * 0.5 ? w + rest : w;
+        pietra(px + ww / 2, r * c + c / 2 + rnd(-2.5, 2.5), ww - rnd(6, 10), c - rnd(6, 11), 0.085, false);
+        px += ww;
       }
     }
-    const map = B.tex(cv, true), normal = normaleDaAltezza(hc, 3.2);
+    // qualche lastra grande, allineata alle file (copre due file di pietre)
+    for (let k = 0; k < 7; k++) pietra(rnd(0, S), Math.round(rnd(1, N - 1)) * c, c * rnd(1.9, 3.1) - 8, c * 2 - 8, 0, true);
+    B.macchie(x, S, 22, S * 0.08, S * 0.26, 0.12);
+    const map = B.tex(cv, true), normal = normaleDaAltezza(hc, 3.4);
+    map.anisotropy = 8;
     cacheTex[chiave] = { map, normal };
     return { map: map.clone(), normal: normal.clone() };
   }
@@ -136,6 +161,8 @@
     stella(x, c, 1, 140, 58); x.fillStyle = '#f0d999'; x.fill(); x.lineWidth = 5; x.strokeStyle = 'rgba(70,55,45,0.6)'; x.stroke();
     stella(x, c, 1, 70, 30); x.fillStyle = '#fff3cf'; x.fill();
     stella(hx, 256, 0.5, 140, 58); hx.fillStyle = '#e8e8e8'; hx.fill();
+    // toni di pietra vera (non color crema) e un po' di sporco
+    x.globalCompositeOperation = 'source-atop'; x.fillStyle = 'rgba(58,48,42,0.3)'; x.fillRect(0, 0, S, S); B.macchie(x, S, 26, 40, 150, 0.13); x.globalCompositeOperation = 'source-over';
     const map = B.tex(cv), normal = normaleDaAltezza(hc, 2.4);
     normal.wrapS = normal.wrapT = T.ClampToEdgeWrapping;
     return { map, normal };
@@ -143,7 +170,7 @@
   // acqua: increspature che scorrono
   function texAcqua() {
     const S = 256, [cv, x] = B.tela(S, S);
-    x.fillStyle = '#4fb2d6'; x.fillRect(0, 0, S, S);
+    x.fillStyle = '#3f93b0'; x.fillRect(0, 0, S, S);
     for (let i = 0; i < 70; i++) {
       const px = rnd(0, S), py = rnd(0, S), w = rnd(14, 46);
       for (let ox = -1; ox <= 1; ox++) for (let oy = -1; oy <= 1; oy++) {
@@ -169,17 +196,20 @@
   function suolo(W, D, ripeti) {
     const tx = texSelciatoPietra('piazza');
     tx.map.repeat.set(ripeti[0], ripeti[1]); tx.normal.repeat.set(ripeti[0], ripeti[1]);
-    const geo = new T.PlaneGeometry(W, D, Math.round(W / 2), Math.round(D / 2));
+    const geo = new T.PlaneGeometry(W, D, Math.round(W / 1.5), Math.round(D / 1.5));
     const p = geo.attributes.position, col = new Float32Array(p.count * 3);
     const f1 = rnd(0, 6), f2 = rnd(0, 6);
+    const caso = (a, b) => { const h = Math.sin(a * 127.1 + b * 311.7 + f1) * 43758.5453; return h - Math.floor(h); };
     for (let i = 0; i < p.count; i++) {
       const X = p.getX(i), Y = p.getY(i);
-      const n = Math.sin(X * 0.13 + f1) * Math.cos(Y * 0.11 + f2) * 0.5 + Math.sin(X * 0.37 + Y * 0.29) * 0.25 + Math.sin(X * 0.05 - Y * 0.07 + f1) * 0.25;
-      const k = 0.93 + n * 0.07, mus = Math.max(0, n - 0.45) * 0.4;   // un po' di muschio dove il rumore e' alto
-      col[i * 3] = k - mus * 0.25; col[i * 3 + 1] = k; col[i * 3 + 2] = k - mus * 0.35;
+      // chiazze grandi e piccole (sporco, zone piu' consumate e piu' chiare), piu' scuro lungo le mura: niente ripetizione evidente
+      const n = Math.sin(X * 0.13 + f1) * Math.cos(Y * 0.11 + f2) * 0.4 + Math.sin(X * 0.37 + Y * 0.29) * 0.22 + Math.sin(X * 0.05 - Y * 0.07 + f1) * 0.26 + Math.sin(X * 0.83 - Y * 0.61 + f2) * 0.12;
+      const bordo = Math.min(W / 2 - Math.abs(X), D / 2 - Math.abs(Y)), ao = 0.72 + 0.28 * Math.min(1, Math.max(0, bordo) / 3.2);
+      const k = (0.86 + n * 0.13 + (caso(X, Y) - 0.5) * 0.07) * ao, mus = Math.max(0, n - 0.42) * 0.5, caldo = Math.sin(X * 0.09 + Y * 0.17 + f2) * 0.035;
+      col[i * 3] = k - mus * 0.2 + caldo; col[i * 3 + 1] = k; col[i * 3 + 2] = k - mus * 0.3 - caldo;
     }
     geo.setAttribute('color', new T.BufferAttribute(col, 3));
-    const m = new T.Mesh(geo, new T.MeshToonMaterial({ map: tx.map, normalMap: tx.normal, normalScale: new T.Vector2(0.9, 0.9), vertexColors: true, gradientMap: gm() }));
+    const m = new T.Mesh(geo, new T.MeshToonMaterial({ map: tx.map, normalMap: tx.normal, normalScale: new T.Vector2(1.1, 1.1), vertexColors: true, gradientMap: gm() }));
     m.rotation.x = -PI / 2; m.receiveShadow = true;
     return m;
   }
@@ -213,7 +243,7 @@
     }
     // acqua della vasca grande
     const tA = texAcqua(); tA.repeat.set(2.2, 2.2);
-    const matAcqua = new T.MeshToonMaterial({ color: new T.Color('#9fe0f2'), map: tA, emissive: new T.Color('#2a8fc0'), emissiveIntensity: 0.45, gradientMap: gm(), transparent: true, opacity: 0.92 });
+    const matAcqua = new T.MeshToonMaterial({ color: new T.Color('#93cfdc'), map: tA, emissive: new T.Color('#1f6f8f'), emissiveIntensity: 0.36, gradientMap: gm(), transparent: true, opacity: 0.92 });
     const acqua = new T.Mesh(new T.CircleGeometry(2.3, 8, FASE + PI / 8 - PI / 8), matAcqua); acqua.rotation.x = -PI / 2; acqua.rotation.z = FASE; acqua.position.y = 0.74; g.add(acqua);
     // colonna centrale (balaustro) e vasca di mezzo
     g.add(tornio([[0.0, 0.34], [0.78, 0.34], [0.8, 0.46], [0.6, 0.56], [0.42, 0.7], [0.36, 0.95], [0.46, 1.15], [0.34, 1.32], [0.28, 1.55], [0.4, 1.66], [0.0, 1.66]], 16, pietra, { l: 0.025 }));
@@ -431,30 +461,256 @@
       f.add(mesh(new T.BoxGeometry(0.66, 0.78, 0.06), M(legno), { y: y0 + h * 0.55, z: 0.02 }));
     });
   }
-  // tetto a file di tegole sovrapposte (rilievo vero), con tavole di bordo
+  /* ---------------------------------------------------------------
+     TETTI: coppi di cotto invecchiati o lastre d'ardesia, a corsi sovrapposti (li usano negozi, case, torri)
+     --------------------------------------------------------------- */
+  const Col = h => new T.Color(h);
+  const mixC = (a, b, t) => '#' + Col(a).lerp(Col(b), t).getHexString();
+  const tonoC = (a, k) => (k >= 0 ? mixC(a, '#fff6e6', k) : mixC(a, '#2a1f1c', -k));
+  // il colore scelto per il tetto resta riconoscibile ma diventa un materiale vero: i caldi sono coppi di cotto, i freddi ardesia della stessa tinta
+  function coloreTetto(colore) {
+    colore = colore || '#7a3a4a';
+    const h = { h: 0, s: 0, l: 0 }; Col(colore).getHSL(h);
+    const caldo = h.h < 0.12 || h.h > 0.9;
+    const base = caldo ? mixC(mixC(colore, '#a85c3e', 0.55), '#8a7868', 0.14) : '#' + Col('#000').setHSL(h.h, Math.min(0.3, h.s * 0.45), Math.min(0.4, Math.max(0.27, h.l * 1.1))).getHexString();
+    return { base, caldo };
+  }
+  // 4 file diverse di tegole in una sola texture (512x256): ogni corso del tetto ne pesca una a caso e la sposta di lato
+  const cacheTetto = {}, cacheMatTetto = {};
+  function texTetto(base, ardesia) {
+    const kk = base + (ardesia ? 'a' : 'c'); if (cacheTetto[kk]) return cacheTetto[kk];
+    const W = 512, H = 256, RH = 64, [cv, x] = B.tela(W, H), R = Math.random;
+    x.fillStyle = tonoC(base, -0.66); x.fillRect(0, 0, W, H);
+    for (let r = 0; r < 4; r++) {
+      const y0 = r * RH;
+      x.save(); x.beginPath(); x.rect(0, y0, W, RH); x.clip();
+      if (!ardesia) {
+        const n = 16, tw = W / n;
+        for (let i = 0; i < n; i++) {
+          const px = i * tw, q = R();
+          x.fillStyle = tonoC(base, -0.45); x.fillRect(px, y0, tw, RH - 8);          // il canale tra due coppi, in ombra
+          let col = q < 0.45 ? mixC(base, '#c58a5a', R() * 0.38) : q < 0.8 ? mixC(base, '#74412f', R() * 0.42) : q < 0.93 ? mixC(base, '#d2ab86', R() * 0.42) : mixC(base, '#8c8d76', 0.45);
+          col = tonoC(col, (R() - 0.5) * 0.36);
+          const fine = RH - 9 - R() * 5, lw = tw - 6.5 - R() * 2, cx = px + tw / 2 + (R() - 0.5) * 2;
+          x.beginPath(); x.moveTo(cx - lw / 2, y0); x.lineTo(cx - lw / 2, y0 + fine - 6); x.quadraticCurveTo(cx - lw / 2, y0 + fine, cx, y0 + fine); x.quadraticCurveTo(cx + lw / 2, y0 + fine, cx + lw / 2, y0 + fine - 6); x.lineTo(cx + lw / 2, y0); x.closePath();
+          x.fillStyle = col; x.fill();
+          x.save(); x.clip();
+          const g = x.createLinearGradient(cx - lw / 2, 0, cx + lw / 2, 0);   // il coppo e' tondo: luce su un fianco, ombra sull'altro
+          g.addColorStop(0, 'rgba(24,10,8,0.5)'); g.addColorStop(0.3, 'rgba(24,10,8,0)'); g.addColorStop(0.44, 'rgba(255,232,200,0.3)'); g.addColorStop(0.62, 'rgba(255,232,200,0)'); g.addColorStop(1, 'rgba(24,10,8,0.45)');
+          x.fillStyle = g; x.fillRect(px - 2, y0, tw + 4, RH);
+          x.fillStyle = 'rgba(255,236,208,0.26)'; x.fillRect(px, y0 + fine - 6, tw, 2.5);
+          for (let m = 0; m < 3; m++) { x.fillStyle = R() < 0.5 ? 'rgba(30,14,10,0.17)' : 'rgba(255,230,200,0.12)'; x.beginPath(); x.ellipse(cx + (R() - 0.5) * lw, y0 + R() * fine, 2 + R() * 5, 2 + R() * 7, 0, 0, 7); x.fill(); }
+          if (R() < 0.24) for (let m = 0; m < 6; m++) { x.fillStyle = R() < 0.5 ? 'rgba(186,192,150,0.55)' : 'rgba(208,186,112,0.5)'; x.beginPath(); x.arc(cx + (R() - 0.5) * lw * 0.8, y0 + R() * fine, 1 + R() * 2.6, 0, 7); x.fill(); }   // licheni
+          x.restore();
+          x.fillStyle = tonoC(col, -0.42); x.fillRect(cx - lw / 2 + 1, y0 + RH - 8, lw - 2, 8);     // lo spessore della tegola (bordo del corso)
+          if (R() < 0.2) { x.fillStyle = 'rgba(66,88,46,0.6)'; x.beginPath(); x.ellipse(px + (R() < 0.5 ? 1 : tw - 1), y0 + RH * 0.5 + R() * RH * 0.3, 3, 5 + R() * 6, 0, 0, 7); x.fill(); }   // muschio nel canale
+        }
+      } else {
+        let px = 0;
+        while (px < W) {
+          let w = 30 + R() * 22; if (W - px - w < 18) w = W - px;
+          const q = R(); let col = q < 0.5 ? mixC(base, '#7d8791', R() * 0.38) : q < 0.86 ? mixC(base, '#56515c', R() * 0.4) : mixC(base, '#7a6652', 0.4);
+          col = tonoC(col, (R() - 0.5) * 0.3);
+          const fine = RH - 9 - R() * 3.5;
+          x.fillStyle = col; x.fillRect(px + 1.3, y0, w - 2.6, fine);
+          for (let m = 0; m < 4; m++) { x.fillStyle = R() < 0.5 ? 'rgba(20,18,24,0.12)' : 'rgba(255,255,255,0.07)'; x.fillRect(px + 2 + R() * (w - 6), y0, 1 + R() * 3, fine); }   // colature
+          x.fillStyle = 'rgba(255,255,255,0.10)'; x.fillRect(px + 1.3, y0, 1.6, fine); x.fillStyle = 'rgba(255,255,255,0.17)'; x.fillRect(px + 1.3, y0 + fine - 2.4, w - 2.6, 2.4);
+          if (R() < 0.16) { const dx = R() < 0.5; x.fillStyle = tonoC(base, -0.66); x.beginPath(); x.moveTo(dx ? px + w : px, y0 + fine + 1); x.lineTo(dx ? px + w - 9 : px + 9, y0 + fine + 1); x.lineTo(dx ? px + w : px, y0 + fine - 8); x.closePath(); x.fill(); }   // angolo scheggiato
+          if (R() < 0.22) for (let m = 0; m < 6; m++) { x.fillStyle = R() < 0.5 ? 'rgba(176,186,150,0.5)' : 'rgba(200,182,120,0.42)'; x.beginPath(); x.arc(px + 4 + R() * (w - 8), y0 + R() * fine, 1 + R() * 2.8, 0, 7); x.fill(); }
+          if (R() < 0.14) { x.fillStyle = 'rgba(66,88,46,0.5)'; x.beginPath(); x.ellipse(px + R() * w, y0 + fine - 2, 6 + R() * 5, 3, 0, 0, 7); x.fill(); }
+          x.fillStyle = tonoC(col, -0.4); x.fillRect(px + 1.3, y0 + RH - 8, w - 2.6, 8);
+          px += w;
+        }
+      }
+      // l'ombra del corso di sopra
+      const o = x.createLinearGradient(0, y0, 0, y0 + 22); o.addColorStop(0, 'rgba(14,8,8,0.72)'); o.addColorStop(1, 'rgba(14,8,8,0)'); x.fillStyle = o; x.fillRect(0, y0, W, 22);
+      x.restore();
+    }
+    const t = B.tex(cv, true); t.anisotropy = 8; return (cacheTetto[kk] = t);
+  }
+  // il materiale del tetto di un certo colore (uno solo per colore, lo condividono tutti gli edifici); i vertici portano lo sporco dei corsi
+  function matTetto(colore) {
+    const ct = coloreTetto(colore), kk = ct.base + (ct.caldo ? 'c' : 'a');
+    if (!cacheMatTetto[kk]) { cacheMatTetto[kk] = new T.MeshToonMaterial({ map: texTetto(ct.base, !ct.caldo), vertexColors: true, gradientMap: gm() }); cacheMatTetto[kk].userData.tile = 1; }
+    return cacheMatTetto[kk];
+  }
+  const coloreColmo = colore => tonoC(coloreTetto(colore).base, -0.16);
+  /* una falda a corsi sovrapposti. A,B = linea di gronda; C sopra A, D sopra B (C e D possono coincidere: falda a triangolo).
+     Non crea mesh: chiama emetti(a,b,c,d, uvA,uvB,uvC,uvD, verso, tinta) per ogni faccia (cosi' la usano sia le case sia i negozi).
+     La falda si insella appena al centro, i corsi non sono perfettamente dritti, verso la gronda le tegole sono piu' scure e muschiate. */
+  function corsiFalda(A, B2, C2, D, o, rng, emetti) {
+    o = o || {};
+    const v = () => new T.Vector3();
+    const mA = v().addVectors(A, B2).multiplyScalar(0.5), mC = v().addVectors(C2, D).multiplyScalar(0.5), len = mA.distanceTo(mC);
+    const n = Math.max(2, Math.round(len / (o.passo || 0.33)));
+    const du = v().subVectors(B2, A), largA = du.length(); if (largA < 1e-4) du.subVectors(D, C2); du.normalize();
+    const N = v().crossVectors(du, v().subVectors(mC, mA)).normalize(); if (N.y < 0) N.negate();
+    const giu = v().subVectors(mA, mC).normalize(), TU = 3.2;
+    const larg = Math.max(largA, C2.distanceTo(D)), m = Math.max(1, Math.min(6, Math.round(larg / 1.3)));
+    const sella = o.sella === undefined ? Math.min(0.075, 0.013 * larg) : o.sella;
+    const G = [];
+    for (let i = 0; i <= n; i++) {
+      const t = i / n, riga = [], a = v().lerpVectors(A, C2, t), b = v().lerpVectors(B2, D, t);
+      for (let j = 0; j <= m; j++) {
+        const s = j / m, p = v().lerpVectors(a, b, s);
+        p.addScaledVector(N, -(sella * Math.sin(PI * s) * (0.3 + 0.7 * Math.sin(PI * t)) + (j > 0 && j < m && i < n ? (rng() - 0.5) * 0.024 : 0)));
+        riga.push(p);
+      }
+      G.push(riga);
+    }
+    const su = (p, k) => p.clone().addScaledVector(N, k), uu = (p, ou) => (p.x - A.x) * du.x / TU + (p.y - A.y) * du.y / TU + (p.z - A.z) * du.z / TU + ou;
+    for (let i = 0; i < n; i++) {
+      const t = i / n, sp = (i === 0 ? 0.095 : 0.055) + rng() * 0.024, ou = rng(), v0 = ((rng() * 4) | 0) / 4, vt = v0 + 0.13 / 4, v1 = v0 + 0.247;
+      const k = (0.8 + 0.2 * Math.min(1, t * 3.2) + (rng() - 0.5) * 0.13) * (i === n - 1 ? 0.95 : 1), mus = i === 0 ? 0.11 : i === 1 ? 0.05 : 0;
+      const tinta = [k * (1 - mus), k, k * (1 - mus * 1.4)], scura = [tinta[0] * 0.78, tinta[1] * 0.78, tinta[2] * 0.78];
+      for (let j = 0; j < m; j++) {
+        const P0 = G[i][j], P1 = G[i][j + 1], Q0 = G[i + 1][j], Q1 = G[i + 1][j + 1];
+        emetti(su(P0, sp), su(P1, sp), su(Q1, 0.008), su(Q0, 0.008), [uu(P0, ou), vt], [uu(P1, ou), vt], [uu(Q1, ou), v1], [uu(Q0, ou), v1], N, tinta);
+        emetti(P0, P1, su(P1, sp), su(P0, sp), [uu(P0, ou), v0 + 0.004], [uu(P1, ou), v0 + 0.004], [uu(P1, ou), vt], [uu(P0, ou), vt], giu, scura);
+      }
+    }
+    return { N, du, giu, len, larg: largA };
+  }
+  // raccoglie le facce in una sola mesh (posizioni, normali, uv, colore dei vertici)
+  function Raccolta() {
+    const pos = [], nor = [], uv = [], col = [], n = new T.Vector3(), e1 = new T.Vector3(), e2 = new T.Vector3();
+    function tri(a, b, c, ua, ub, uc, verso, t) {
+      e1.subVectors(b, a); e2.subVectors(c, a); n.crossVectors(e1, e2); if (n.lengthSq() < 1e-10) return; n.normalize();
+      if (verso && n.dot(verso) < 0) { let q = b; b = c; c = q; q = ub; ub = uc; uc = q; n.negate(); }
+      [[a, ua], [b, ub], [c, uc]].forEach(q => { pos.push(q[0].x, q[0].y, q[0].z); nor.push(n.x, n.y, n.z); uv.push(q[1][0], q[1][1]); col.push(t[0], t[1], t[2]); });
+    }
+    return {
+      tri, quad(a, b, c, d, ua, ub, uc, ud, verso, t) { tri(a, b, c, ua, ub, uc, verso, t || [1, 1, 1]); tri(a, c, d, ua, uc, ud, verso, t || [1, 1, 1]); },
+      mesh(mat) {
+        const ge = new T.BufferGeometry();
+        ge.setAttribute('position', new T.BufferAttribute(new Float32Array(pos), 3)); ge.setAttribute('normal', new T.BufferAttribute(new Float32Array(nor), 3));
+        ge.setAttribute('uv', new T.BufferAttribute(new Float32Array(uv), 2)); ge.setAttribute('color', new T.BufferAttribute(new Float32Array(col), 3));
+        const m = new T.Mesh(ge, mat); m.castShadow = true; m.receiveShadow = true; return m;
+      }
+    };
+  }
+  const V3 = (x, y, z) => new T.Vector3(x, y, z);
+  // fila di coppi di colmo tra due punti (pezzi un po' diversi, come quelli murati a mano)
+  const qC = new T.Quaternion(), asseY = new T.Vector3(0, 1, 0);
+  function colmoCoppi(g, a, b, mat, r) {
+    const d = new T.Vector3().subVectors(b, a), len = d.length(), n = Math.max(1, Math.round(len / 0.46)); d.normalize(); qC.setFromUnitVectors(asseY, d);
+    const geo = [0, 1].map(k => new T.CylinderGeometry((r || 0.15) * (1 + k * 0.1), (r || 0.15) * (1.08 + k * 0.1), len / n + 0.05, 7));
+    for (let i = 0; i < n; i++) { const c = mesh(geo[i % 2], mat, { cast: false }); c.position.copy(a).addScaledVector(d, (i + 0.5) * len / n); c.quaternion.copy(qC); g.add(c); }
+  }
+  // tetto a due falde dei negozi: corsi di tegole, colmo di coppi, tavolato, travetti che sporgono in gronda, grondaia, tavole di bordo
   function tettoTegole(g, o) {
     // o: { WR, s, rh, H, colore }
-    const beta = Math.atan2(o.rh, o.s), Ls = Math.hypot(o.s, o.rh) + 0.12, nf = Math.max(5, Math.round(Ls / 0.34)), passo = Ls / nf;
-    const tt = B.texTegole(o.colore);
-    const matT = new T.MeshToonMaterial({ map: tt, gradientMap: gm() }); tt.repeat.set(o.WR / 1.3, 0.32);
-    const sotto = M(o.colmo || '#3a2a5a');
+    const hyp = Math.hypot(o.s, o.rh), beta = Math.atan2(o.rh, o.s), Ls = hyp + 0.12, cb = o.s / hyp, sb = o.rh / hyp, yR = o.H + o.rh + 0.07, X = o.WR / 2;
+    const R = Raccolta(), legno = M('#4a3324'), legnoCh = M('#5e4029');
     [1, -1].forEach(sg => {
+      const ye = yR - Ls * sb, ze = sg * Ls * cb;
+      corsiFalda(V3(-X - 0.02, ye, ze), V3(X + 0.02, ye, ze), V3(-X - 0.02, yR, 0), V3(X + 0.02, yR, 0), { passo: 0.34 }, Math.random, R.quad);
       const falda = new T.Group(); falda.position.set(0, o.H + o.rh + 0.05, 0); falda.rotation.x = sg * beta; g.add(falda);
-      // tavolato sotto le tegole
-      falda.add(mesh(new T.BoxGeometry(o.WR, 0.08, Ls), sotto, { y: -0.06, z: sg * Ls / 2, cast: true }));
-      for (let i = 0; i < nf; i++) {
-        const z = sg * (i + 0.5) * passo, fila = mesh(new T.BoxGeometry(o.WR + 0.04, 0.09, passo * 1.25), matT, { z, y: 0.02 + i * 0.002, lb: 0.012, cast: false });
-        fila.rotation.x = -sg * 0.09; falda.add(fila);
-      }
+      falda.add(mesh(new T.BoxGeometry(o.WR, 0.07, Ls), M('#3a271b'), { y: -0.17, z: sg * Ls / 2, cast: true }));       // tavolato sotto le tegole
+      const nt = Math.max(4, Math.round(o.WR / 0.62)), gt = new T.BoxGeometry(0.1, 0.13, 0.62);
+      for (let i = 0; i <= nt; i++) falda.add(mesh(gt, legnoCh, { x: -X + 0.12 + i * (o.WR - 0.24) / nt, y: -0.27, z: sg * (Ls - 0.27), cast: false }));   // teste dei travetti
+      const gr = mesh(new T.CylinderGeometry(0.075, 0.075, o.WR + 0.1, 6), M('#514a44'), { y: -0.1, z: sg * (Ls + 0.06), cast: false }); gr.rotation.z = PI / 2; falda.add(gr);   // grondaia
     });
-    // colmo
-    const colmo = mesh(new T.CylinderGeometry(0.15, 0.15, o.WR + 0.14, 8), M(o.colmo || '#3a2a5a'), { y: o.H + o.rh + 0.12, l: 0.02 }); colmo.rotation.z = PI / 2; g.add(colmo);
+    g.add(R.mesh(matTetto(o.colore)));
+    colmoCoppi(g, V3(-X - 0.07, yR + 0.07, 0), V3(X + 0.07, yR + 0.07, 0), M(coloreColmo(o.colore)), 0.15);
     // tavole di bordo sulle due testate
     [-1, 1].forEach(sx => [1, -1].forEach(sg => {
-      const b = mesh(new T.BoxGeometry(0.08, 0.2, Ls + 0.05), M('#5c3822'), { lb: 0.01 });
+      const b = mesh(new T.BoxGeometry(0.08, 0.2, Ls + 0.05), legno, { lb: 0.01 });
       b.position.set(sx * (o.WR / 2 + 0.03), o.H + o.rh / 2 + 0.04, sg * o.s / 2); b.rotation.x = sg * beta; g.add(b);
     }));
   }
+  // tetto a quattro falde (torri delle mura, abbaini): a = mezzo lato in gronda, h = altezza, y = quota della gronda
+  function tettoPadiglione(g, o) {
+    const a = o.a, az = o.az === undefined ? a : o.az, y = o.y || 0, R = Raccolta(), ap = V3(o.x || 0, y + o.h, o.z || 0);
+    const E = [[-1, 1], [1, 1], [1, -1], [-1, -1]].map(c => V3((o.x || 0) + c[0] * a, y, (o.z || 0) + c[1] * az));
+    for (let i = 0; i < 4; i++) corsiFalda(E[i], E[(i + 1) % 4], ap, ap, { passo: o.passo || 0.34, sella: 0.02 }, Math.random, R.quad);
+    g.add(R.mesh(matTetto(o.colore)));
+    const mc = M(coloreColmo(o.colore));
+    E.forEach(e => colmoCoppi(g, e.clone().setY(e.y + 0.05), ap.clone().setY(ap.y + 0.03), mc, o.r || 0.1));
+    g.add(mesh(new T.BoxGeometry(2 * a - 0.06, 0.07, 2 * az - 0.06), M('#3a271b'), { x: o.x || 0, y: y - 0.03, z: o.z || 0, cast: false }));   // tavolato (da sotto non si vede attraverso)
+  }
+
+  /* ---------------------------------------------------------------
+     MURI: pietra squadrata a corsi (mura e torri) e superfici con la texture "a metri"
+     --------------------------------------------------------------- */
+  function texMuro(base) {
+    const S = 512, n = 7, rh = S / n, [cv, x] = B.tela(S, S), R = Math.random;
+    x.fillStyle = mixC(base, '#2e2622', 0.62); x.fillRect(0, 0, S, S);
+    for (let r = 0; r < n; r++) {
+      const ws = []; let tot = 0; while (tot < S) { const w = 56 + R() * 90; ws.push(w); tot += w; }
+      const k = S / tot; let px = R() * 60;
+      ws.forEach(w0 => {
+        const w = w0 * k, col = tonoC(mixC(base, R() < 0.5 ? '#b3a48c' : '#8b8d92', R() * 0.26), (R() - 0.5) * 0.26), mac = [];
+        for (let i = 0; i < 7; i++) mac.push([R(), R(), 2 + R() * 7, R() < 0.55]);
+        const musc = R() < 0.1 ? R() : -1;
+        [0, -S].forEach(dx => {
+          const X = px + dx + 1.8, Y = r * rh + 1.8, W = w - 3.6, H = rh - 3.6; if (X > S || X + W < 0) return;
+          x.save(); B.rr(x, X, Y, W, H, 4); x.clip(); x.fillStyle = col; x.fillRect(X, Y, W, H);
+          mac.forEach(q => { x.fillStyle = q[3] ? 'rgba(52,42,36,0.13)' : 'rgba(255,250,238,0.11)'; x.beginPath(); x.ellipse(X + q[0] * W, Y + q[1] * H, q[2] * 1.6, q[2], 0, 0, 7); x.fill(); });
+          x.fillStyle = 'rgba(255,248,232,0.2)'; x.fillRect(X, Y, W, 2.5); x.fillStyle = 'rgba(36,26,22,0.3)'; x.fillRect(X, Y + H - 3.5, W, 3.5);
+          x.lineWidth = 4; x.strokeStyle = 'rgba(40,30,26,0.16)'; B.rr(x, X, Y, W, H, 4); x.stroke();
+          if (musc >= 0) { x.fillStyle = 'rgba(84,100,58,0.4)'; x.beginPath(); x.ellipse(X + musc * W, Y + H, 14, 6, 0, 0, 7); x.fill(); }
+          x.restore();
+        });
+        px += w;
+      });
+    }
+    // colature scure dall'alto (l'acqua che scende negli anni)
+    for (let i = 0; i < 9; i++) { const px = R() * S, w = 8 + R() * 22, g = x.createLinearGradient(0, 0, 0, S); g.addColorStop(0, 'rgba(34,28,26,0.16)'); g.addColorStop(1, 'rgba(34,28,26,0)'); x.fillStyle = g; x.fillRect(px, 0, w, S); x.fillRect(px - S, 0, w, S); }
+    B.macchie(x, S, 10, 50, 150, 0.1);
+    return B.tex(cv, true);
+  }
+  const cacheSup = {};
+  // materiale con texture, uno per chiave (colore dei vertici acceso: lo usa scatolaUV per scurire il piede dei muri)
+  function matSuperficie(chiave, fn) { return cacheSup[chiave] || (cacheSup[chiave] = new T.MeshToonMaterial({ map: fn(), vertexColors: true, gradientMap: gm() })); }
+  const matMuro = base => matSuperficie('muro' + base, () => texMuro(base));
+  // scatola con le uv in metri (tile = quanti metri copre la texture) e il piede piu' scuro (ao: 0 = niente, 0.3 = ombra finta dove il muro tocca terra)
+  function scatolaUV(w, h, d, tile, ao) {
+    const ge = new T.BoxGeometry(w, h, d), uv = ge.attributes.uv, p = ge.attributes.position, col = new Float32Array(p.count * 3), ou = Math.random(), ov = Math.random();
+    for (let i = 0; i < uv.count; i++) {
+      const f = Math.floor(i / 4), su = f < 2 ? d : w, sv = f === 2 || f === 3 ? d : h;
+      uv.setXY(i, uv.getX(i) * su / tile + ou, uv.getY(i) * sv / tile + ov);
+      const k = p.getY(i) < 0 ? 1 - (ao || 0) : 1; col[i * 3] = col[i * 3 + 1] = col[i * 3 + 2] = k;
+    }
+    ge.setAttribute('color', new T.BufferAttribute(col, 3));
+    return ge;
+  }
+
+  /* ---------------------------------------------------------------
+     LUCE E OMBRA FINTE A TERRA (costano pochissimo): l'ombra dove i muri toccano il selciato e la luce calda che esce da porte e vetrine la sera
+     --------------------------------------------------------------- */
+  let _matOmbra = null, _matLuceTerra = null;
+  function matOmbraBase() { return _matOmbra || (_matOmbra = new T.MeshBasicMaterial({ color: 0x140e12, vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })); }
+  function matLuceTerra() {
+    if (!_matLuceTerra) { _matLuceTerra = new T.MeshBasicMaterial({ map: B.texAlone('rgba(255,196,120,0.95)'), color: 0xb87a3c, transparent: true, opacity: 0, blending: T.AdditiveBlending, depthWrite: false }); _matLuceTerra.userData.forza = 1; }
+    return _matLuceTerra;
+  }
+  // una sola mesh con l'alone scuro attorno alla base di ogni edificio. lista: [{ x, z, w, d }] (misure lungo x e z del mondo)
+  function ombreBase(lista, largo, forza) {
+    largo = largo || 1.3; forza = forza === undefined ? 0.5 : forza;
+    const pos = [], col = [], idx = []; let nv = 0;
+    lista.forEach(e => {
+      const xs = [e.x - e.w / 2 - largo, e.x - e.w / 2 + 0.15, e.x + e.w / 2 - 0.15, e.x + e.w / 2 + largo], zs = [e.z - e.d / 2 - largo, e.z - e.d / 2 + 0.15, e.z + e.d / 2 - 0.15, e.z + e.d / 2 + largo];
+      for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) { pos.push(xs[i], 0.03, zs[j]); const dentro = i > 0 && i < 3 && j > 0 && j < 3; col.push(1, 1, 1, dentro ? forza : 0); }
+      for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) { if (i === 1 && j === 1) continue; const a = nv + j * 4 + i, b = a + 1, c = a + 4, d = c + 1; idx.push(a, c, b, b, c, d); }
+      nv += 16;
+    });
+    const ge = new T.BufferGeometry(); ge.setAttribute('position', new T.BufferAttribute(new Float32Array(pos), 3)); ge.setAttribute('color', new T.BufferAttribute(new Float32Array(col), 4)); ge.setIndex(idx); ge.computeBoundingSphere();
+    const m = new T.Mesh(ge, matOmbraBase()); m.renderOrder = 1; m.userData.vivo = true; return m;
+  }
+  // la luce che esce da porte e vetrine e si allunga sul selciato. lista: [{ x, z, rot, w, d }] (x,z = centro dell'edificio, rot = dove guarda la facciata)
+  function luciFacciata(lista) {
+    const n = lista.length, pos = new Float32Array(n * 12), uv = new Float32Array(n * 8), idx = [];
+    lista.forEach((e, i) => {
+      const sn = Math.sin(e.rot || 0), cs = Math.cos(e.rot || 0), hw = Math.min(e.w * 0.5 + 0.4, 3.6), p0 = e.d / 2 - 0.5, p1 = e.d / 2 + 3.4;
+      const P = (lx, lz) => [e.x + lx * cs + lz * sn, 0.04, e.z - lx * sn + lz * cs];
+      pos.set([].concat(P(-hw, p0), P(hw, p0), P(hw, p1), P(-hw, p1)), i * 12); uv.set([0, 0.5, 1, 0.5, 1, 1, 0, 1], i * 8);   // mezza macchia: piu' forte contro il muro
+      idx.push(i * 4, i * 4 + 2, i * 4 + 1, i * 4, i * 4 + 3, i * 4 + 2);
+    });
+    const ge = new T.BufferGeometry(); ge.setAttribute('position', new T.BufferAttribute(pos, 3)); ge.setAttribute('uv', new T.BufferAttribute(uv, 2)); ge.setIndex(idx); ge.computeBoundingSphere();
+    const m = new T.Mesh(ge, matLuceTerra()); m.renderOrder = 2; m.userData.vivo = true; return m;
+  }
+
   // lanterna a muro accanto alla porta
   function lanterna(g, x, y, z) {
     const fer = M('#2c2431');
@@ -485,5 +741,5 @@
     m.renderOrder = 2; m.userData.vivo = true; return m;
   }
 
-  B.PM = { texSelciatoPietra, suolo, discoAnelli, fontana, albero, cespuglio, basamento, cantonali, mensole, traviLati, tettoTegole, lanterna, vaso, pozzeDiLuce, tornio, matLinea };
+  B.PM = { texSelciatoPietra, suolo, discoAnelli, fontana, albero, cespuglio, basamento, cantonali, mensole, traviLati, tettoTegole, tettoPadiglione, corsiFalda, coloreTetto, coloreColmo, matTetto, texTetto, colmoCoppi, ombreBase, luciFacciata, matLuceTerra, texMuro, matMuro, matSuperficie, scatolaUV, lanterna, vaso, pozzeDiLuce, tornio, matLinea };
 })();

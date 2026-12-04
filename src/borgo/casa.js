@@ -12,28 +12,15 @@
   B.CASA_LIVELLI = LIVELLI;
 
   /* ---------- stili di pavimento e pareti (si comprano con i coins) ---------- */
-  function legnoDis(base, plank) {
-    return function (x, S) {
-      const n = 8, h = S / n;
-      for (let r = 0; r < n; r++) {
-        let px = -rnd(0, 120);
-        while (px < S) {
-          const w = rnd(110, 200), v = rnd(-12, 12);
-          x.fillStyle = 'rgb(' + Math.round(base[0] + v) + ',' + Math.round(base[1] + v) + ',' + Math.round(base[2] + v) + ')'; x.fillRect(px, r * h, w, h);
-          x.fillStyle = 'rgba(255,240,210,0.10)'; x.fillRect(px, r * h + 2, w, 3);
-          x.strokeStyle = plank; x.lineWidth = 2.5; x.strokeRect(px, r * h, w, h);
-          px += w;
-        }
-      }
-    };
-  }
+  // assi larghe e consumate, del colore dato (il disegno e' B3.disAssi in base.js, lo stesso del parquet)
+  function legnoDis(base) { return function (x, S) { B.disAssi(x, S, base); }; }
   const STILI = B.STILI = {
     pav: [
       { id: 'parquet', nome: 'Parquet', prezzo: 0, tex: () => B.texParquet(), prev: '#be8758' },
-      { id: 'rovere', nome: 'Rovere chiaro', prezzo: 120, dis: legnoDis([226, 190, 140], 'rgba(120,80,40,0.45)') },
-      { id: 'noce', nome: 'Noce scuro', prezzo: 150, dis: legnoDis([120, 78, 52], 'rgba(30,15,8,0.6)') },
+      { id: 'rovere', nome: 'Rovere chiaro', prezzo: 120, dis: legnoDis([190, 156, 112]) },
+      { id: 'noce', nome: 'Noce scuro', prezzo: 150, dis: legnoDis([104, 68, 46]) },
       { id: 'scacchi', nome: 'Marmo a scacchi', prezzo: 220, dis(x, S) { const n = 4, c = S / n; for (let r = 0; r < n; r++) for (let q = 0; q < n; q++) { x.fillStyle = (r + q) % 2 ? '#2f2a36' : '#f1ece6'; x.fillRect(q * c, r * c, c, c); x.fillStyle = 'rgba(255,255,255,0.10)'; x.fillRect(q * c, r * c, c, 5); } } },
-      { id: 'pietra', nome: 'Lastre di pietra', prezzo: 150, dis(x, S) { x.fillStyle = '#6d6470'; x.fillRect(0, 0, S, S); const n = 3, c = S / n; for (let r = 0; r < n; r++) for (let q = 0; q < n; q++) { const v = rnd(-12, 12); x.fillStyle = 'rgb(' + Math.round(172 + v) + ',' + Math.round(164 + v) + ',' + Math.round(160 + v) + ')'; B.rr(x, q * c + 4, r * c + 4, c - 8, c - 8, 10); x.fill(); } } },
+      { id: 'pietra', nome: 'Lastre di pietra', prezzo: 150, dis(x, S) { B.disLastre(x, S, [146, 140, 136], 3); } },
       { id: 'moquette', nome: 'Moquette blu', prezzo: 100, dis(x, S) { x.fillStyle = '#4a6fa8'; x.fillRect(0, 0, S, S); for (let i = 0; i < 1800; i++) { x.fillStyle = Math.random() < 0.5 ? 'rgba(255,255,255,0.07)' : 'rgba(0,0,40,0.09)'; x.fillRect(rnd(0, S), rnd(0, S), 3, 3); } } },
       { id: 'erba', nome: 'Prato', prezzo: 180, dis(x, S) { x.fillStyle = '#6aa043'; x.fillRect(0, 0, S, S); for (let i = 0; i < 1400; i++) { x.fillStyle = Math.random() < 0.5 ? 'rgba(190,240,120,0.35)' : 'rgba(30,90,30,0.30)'; x.fillRect(rnd(0, S), rnd(0, S), 2, 7); } for (let i = 0; i < 16; i++) { x.fillStyle = ['#fff', '#ffd45e', '#f58fb4'][i % 3]; x.beginPath(); x.arc(rnd(0, S), rnd(0, S), 3, 0, 7); x.fill(); } } },
       { id: 'mosaico', nome: 'Mosaico', prezzo: 300, tex: () => B.texMosaico(), prev: '#6fa9b8' }
@@ -57,7 +44,7 @@
     if (a.tex) { try { const t = a.tex(); return 'url(' + t.image.toDataURL() + ') center/cover'; } catch (e) { return a.prev || '#888'; } }
     return a.col || '#888';
   };
-  STILI.texDi = function (a) { if (a.tex) return a.tex(); const t = B.tex(STILI.disegna(a, 256), true); return t; };
+  STILI.texDi = function (a) { if (a.tex) return a.tex(); const t = B.tex(STILI.disegna(a, 512), true); return t; };
 
   function costruisciCasa(scena, liv, stile) {
     stile = stile || {};
