@@ -20,6 +20,7 @@ jobs:
       - run: node test/cripta.test.mjs
       - run: node test/nascondino.test.mjs
       - run: node test/fronte.test.mjs
+      - run: node test/fronte-grafica.test.mjs
       - run: node test/scacchi.test.mjs
       - run: node test/sito.test.mjs
       - run: node test/agenti.test.mjs
@@ -34,6 +35,7 @@ jobs:
       - run: node test/gufo.test.mjs
       - run: node test/dettagli.test.mjs
       - run: node test/acqua.test.mjs
+      - run: node test/barca.test.mjs
       - run: bash server/test/produzione.test.sh
       - name: Controlla la configurazione del server online
         run: |
