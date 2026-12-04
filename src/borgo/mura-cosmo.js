@@ -343,6 +343,19 @@
         dati[i * 4] = ca[i]; dati[i * 4 + 1] = ca[j]; dati[i * 4 + 2] = cb[i]; dati[i * 4 + 3] = cb[j];
       }
       const rum = new T.DataTexture(dati, N, N, T.RGBAFormat); rum.wrapS = rum.wrapT = T.RepeatWrapping; rum.magFilter = rum.minFilter = T.LinearFilter; rum.generateMipmaps = false; rum.needsUpdate = true;
+      // rumore morbido in 3D, due valori per volta (una sola lettura)
+      const GLSL_RUMORE = 'vec2 rumore(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);\n' +
+        '  vec4 c = texture2D(rum, (i.xy + vec2(37.0, 17.0) * i.z + f.xy + 0.5) / 256.0); return mix(c.rb, c.ga, f.z); }';
+      // prima di ogni disegno: quanti pixel veri ha il telefono per punto e, per i telefoni vecchissimi senza le "derivate",
+      // quanto e' grande un pixel (cosi' le stelle si calcolano in modo piu' semplice). quanto(cam) = grandezza dello schermo intero
+      const regola = (mat, quanto) => {
+        const dim = new T.Vector2(); let visto = false;
+        return (r, sc, cam) => {
+          if (!visto) { visto = true; if (!(r.capabilities.isWebGL2 || r.extensions.has('OES_standard_derivatives'))) { delete mat.defines.DERIVATE; mat.extensions.derivatives = false; mat.needsUpdate = true; } }
+          r.getDrawingBufferSize(dim); mat.uniforms.pr.value = r.getPixelRatio(); mat.uniforms.px.value = quanto(cam) / Math.max(1, dim.y);
+        };
+      };
+      B.Cosmo.rumore = { tex: rum, glsl: GLSL_RUMORE, regola };   // lo usa anche la galassia
       // la Via Lattea: una fascia inclinata che attraversa tutto il cielo; "cuore" e' la direzione del suo centro luminoso
       const viaN = new T.Vector3(0.44, 0.66, -0.61).normalize(), viaC = new T.Vector3(-0.72, 0.05, -0.69); viaC.addScaledVector(viaN, -viaC.dot(viaN)).normalize();
       const v3 = v => 'vec3(' + v.x.toFixed(5) + ', ' + v.y.toFixed(5) + ', ' + v.z.toFixed(5) + ')';
@@ -357,9 +370,7 @@
           'const float PI = 3.14159265;',
           'const mat3 GIRA = mat3(0.00, 0.80, 0.60, -0.80, 0.36, -0.48, -0.60, -0.48, 0.64);',
           'const vec3 VIA_N = ' + v3(viaN) + '; const vec3 VIA_C = ' + v3(viaC) + ';',
-          // rumore morbido in 3D, due valori per volta (una sola lettura)
-          'vec2 rumore(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);',
-          '  vec4 c = texture2D(rum, (i.xy + vec2(37.0, 17.0) * i.z + f.xy + 0.5) / 256.0); return mix(c.rb, c.ga, f.z); }',
+          GLSL_RUMORE,
           'vec2 nubi5(vec3 p){ vec2 s = vec2(0.0); float a = 0.5; for (int k = 0; k < 5; k++) { s += a * rumore(p); p = GIRA * p * 2.02 + vec3(11.7, 5.3, 8.1); a *= 0.5; } return s; }',
           'vec2 nubi4(vec3 p){ vec2 s = vec2(0.0); float a = 0.5; for (int k = 0; k < 4; k++) { s += a * rumore(p); p = GIRA * p * 2.03 + vec3(3.1, 14.2, 6.7); a *= 0.5; } return s; }',
           'void main(){',
@@ -427,17 +438,9 @@
         ].join('\n'),
         side: T.BackSide, depthWrite: false, fog: false
       });
-      const sfera = new T.Mesh(new T.SphereGeometry(RAGGIO, 32, 16), mat), dim = new T.Vector2();
+      const sfera = new T.Mesh(new T.SphereGeometry(RAGGIO, 32, 16), mat);
       sfera.position.set(CX, -10, CZ); sfera.renderOrder = -10; sfera.userData.vivo = true; sfera.castShadow = sfera.receiveShadow = false;
-      let visto = false;
-      sfera.onBeforeRender = (r, sc, cam) => {
-        if (!visto) {   // telefoni vecchissimi senza le "derivate": le stelle si calcolano in modo piu' semplice
-          visto = true;
-          if (!(r.capabilities.isWebGL2 || r.extensions.has('OES_standard_derivatives'))) { delete mat.defines.DERIVATE; mat.extensions.derivatives = false; mat.needsUpdate = true; }
-        }
-        r.getDrawingBufferSize(dim); mat.uniforms.pr.value = r.getPixelRatio();
-        mat.uniforms.px.value = (cam.isOrthographicCamera ? (cam.top - cam.bottom) / cam.zoom / RAGGIO : 2 * Math.tan(cam.fov * PI / 360) / cam.zoom) / Math.max(1, dim.y);
-      };
+      sfera.onBeforeRender = regola(mat, cam => cam.isOrthographicCamera ? (cam.top - cam.bottom) / cam.zoom / RAGGIO : 2 * Math.tan(cam.fov * PI / 360) / cam.zoom);
       scene.add(sfera); B.Cosmo.volta = sfera;
       anim.push(t => { mat.uniforms.t.value = t % 3600; });
     })();
@@ -689,18 +692,65 @@
       }));
     }
 
-    /* ---------- in alto: la galassia a spirale (si vede bene dal telescopio della torre) ---------- */
+    /* ---------- in alto: la galassia a spirale (si vede bene dal telescopio della torre) ----------
+       Calcolata pixel per pixel come la volta: bracci di gas con la polvere scura, nucleo caldo e stelline tonde
+       che restano nitide a ogni zoom (prima era un disegno 256x256 con i puntini quadrati). */
     (function galassia() {
-      const S = 256, [cv, x] = B.tela(S, S), c = S / 2;
-      const rg = x.createRadialGradient(c, c, 0, c, c, c); rg.addColorStop(0, 'rgba(255,240,220,1)'); rg.addColorStop(0.12, 'rgba(255,200,230,.7)'); rg.addColorStop(0.5, 'rgba(150,120,255,.18)'); rg.addColorStop(1, 'rgba(80,60,200,0)');
-      x.fillStyle = rg; x.fillRect(0, 0, S, S);
-      for (let b = 0; b < 2; b++) for (let i = 0; i < 700; i++) {
-        const t = i / 700, an = b * PI + t * PI * 3.2, r = 6 + t * (c - 14), sx = c + Math.cos(an) * r + rnd(-7, 7) * (0.4 + t), sy = c + Math.sin(an) * r * 0.62 + rnd(-6, 6) * (0.4 + t);
-        x.fillStyle = 'rgba(' + (200 + Math.round(rnd(0, 55))) + ',' + (190 + Math.round(rnd(0, 50))) + ',255,' + (0.5 * (1 - t) + 0.15) + ')'; x.fillRect(sx, sy, rnd(1, 2.6), rnd(1, 2.6));
-      }
-      const sp = new T.Sprite(new T.SpriteMaterial({ map: B.tex(cv), blending: T.AdditiveBlending, depthWrite: false, transparent: true }));
-      sp.scale.set(70, 70, 1); sp.position.set(CX + 30, 110, CZ - 70); sp.userData.vivo = true; nomina(sp, 'La Galassia del Borgo'); scene.add(sp);
+      const R = B.Cosmo.rumore, LATO = 70;
+      const mat = new T.ShaderMaterial({
+        uniforms: { rum: { value: R.tex }, pr: { value: 1 }, px: { value: 0.002 } },
+        defines: { DERIVATE: '' }, extensions: { derivatives: true },
+        vertexShader: 'varying vec2 vU;\nvoid main(){ vU = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+        fragmentShader: [
+          'uniform sampler2D rum; uniform float pr; uniform float px;',
+          'varying vec2 vU;',
+          R.glsl,
+          // quanto sono fitti i bracci in un punto (0..1): due bracci a spirale, piu' densi verso il centro
+          'float bracci(vec2 e, float storto){ float r = length(e); return pow(0.5 + 0.5 * cos(2.0 * (atan(e.y, e.x) - 10.4 * pow(r, 0.8) + storto)), 3.0); }',
+          'void main(){',
+          '  vec2 e = vec2(vU.x, vU.y / 0.62); float r = length(e);',                       // il disco e' visto inclinato
+          '  vec2 n = rumore(vec3(e * 3.2, 1.7)) * 0.55 + rumore(vec3(e * 7.1, 5.2)) * 0.28 + rumore(vec3(e * 15.3, 9.4)) * 0.17 + rumore(vec3(e * 33.0, 3.3)) * 0.10 - 0.05;',
+          '  float storto = 1.5 * (n.x - 0.5), br = bracci(e, storto);',
+          '  float bordo = 1.0 - smoothstep(0.60, 0.98, r), disco = exp(-r * 3.0) * bordo;',
+          '  float nucleo = 0.85 * exp(-r * r / 0.006) + 0.30 * exp(-r * 9.0);',
+          '  float polv = smoothstep(0.42, 0.80, n.y) * bracci(e, storto + 0.55) * smoothstep(0.05, 0.25, r);',   // la polvere scura sul bordo interno dei bracci
+          '  float lb = disco * (0.24 + 1.9 * br * (0.22 + 2.4 * n.y * n.y)) * (1.0 - 0.7 * polv);',
+          '  vec3 col = vec3(0.48, 0.44, 1.0) * lb + vec3(1.0, 0.42, 0.68) * disco * br * smoothstep(0.58, 0.85, n.x) * 0.8 + vec3(1.0, 0.90, 0.78) * nucleo * bordo * (1.0 - 0.45 * polv);',
+          // le stelline: come nella volta, una per casella, tonde in pixel dello schermo; ce ne sono di piu' dentro i bracci
+          '  #ifdef DERIVATE',
+          '  vec2 gx = dFdx(e), gy = dFdy(e); float ja = gx.x, jb = gy.x, jc = gx.y, jd = gy.y;',
+          '  #else',
+          '  float ja = px, jb = 0.0, jc = 0.0, jd = px;',
+          '  #endif',
+          '  float det = ja * jd - jb * jc, idet = (det < 0.0 ? -1.0 : 1.0) / max(abs(det), 1e-13);',
+          '  float pf = max(sqrt(0.5 * (ja * ja + jb * jb + jc * jc + jd * jd)), 1e-7);',
+          '  vec3 st = vec3(0.0); float S = 20.0;',
+          '  for (int k = 0; k < 4; k++) {',
+          '    float cpx = 1.0 / (S * pf * pr);',
+          '    vec2 P = e * S + float(k) * vec2(0.37, 0.61), c = floor(P);',
+          '    vec4 h = texture2D(rum, (c + float(k) * vec2(53.0, 91.0) + 0.5) / 256.0);',
+          '    vec2 j = 0.25 + 0.5 * h.rg, o = P - c - j, es = (c + j - float(k) * vec2(0.37, 0.61)) / S;',
+          '    vec2 d = o / S, p = vec2(jd * d.x - jb * d.y, ja * d.y - jc * d.x) * idet;',
+          '    float rs = length(es), fitte = exp(-rs * 3.0) * (1.0 - smoothstep(0.60, 0.98, rs)) * (0.3 + 3.0 * bracci(es, storto)) + 0.6 * exp(-rs * 9.0);',
+          '    float u = h.a, m = u * u * u, rr = length(p) / pr, s = 0.5 + 0.55 * m;',
+          '    float lim = 0.17 * cpx, vivo = smoothstep(6.0, 12.0, cpx) * (1.0 - smoothstep(0.55 * lim, lim, rr)) * step(h.b, fitte);',
+          '    float cu = fract(h.g * 9.7 + h.b * 5.3);',
+          '    st += mix(vec3(1.0, 0.84, 0.92), vec3(0.74, 0.80, 1.0), cu) * (exp(-rr * rr / (2.0 * s * s)) * (0.22 + 1.1 * m * m) * vivo);',
+          '    S *= 2.5;',
+          '  }',
+          '  col += st * (1.0 - 0.5 * polv);',
+          '  vec4 gr = texture2D(rum, gl_FragCoord.xy / 256.0); col += (gr.r + gr.b - 1.0) / 255.0 * step(0.004, lb + nucleo);',
+          '  gl_FragColor = vec4(max(col, 0.0), 1.0);',
+          '}'
+        ].join('\n'),
+        blending: T.AdditiveBlending, transparent: true, depthWrite: false, side: T.DoubleSide, fog: false
+      });
+      const ga = new T.Mesh(new T.PlaneGeometry(LATO, LATO), mat);
+      ga.position.set(CX + 30, 110, CZ - 70); ga.lookAt(CX - 20, 40, CZ + 10); ga.rotateZ(0.3);   // guarda il borgo (e la Torre), un po' di traverso
+      ga.castShadow = ga.receiveShadow = false; ga.userData.vivo = true; nomina(ga, 'La Galassia del Borgo'); scene.add(ga);
+      ga.onBeforeRender = R.regola(mat, cam => (cam.isOrthographicCamera ? (cam.top - cam.bottom) / cam.zoom : 2 * Math.tan(cam.fov * PI / 360) / cam.zoom * cam.position.distanceTo(ga.position)) / (LATO / 2));
     })();
+    seme = 642965599;   // (il seme che c'era qui dopo la galassia disegnata: quello che viene dopo resta dov'era)
 
     /* ---------- stelle cadenti: una striscia di luce con la testa che brilla e la coda che svanisce; ogni tanto ne passano due o tre insieme ---------- */
     (function cadenti() {
