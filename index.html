@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="utf-8">
-  <meta name="versione" content="c5e483141c27">
+  <meta name="versione" content="3579c5e11e71">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
@@ -8950,16 +8950,7 @@ window.CONFIG = {
     function lampione(x, z, conLuce, y0) {
       y0 = y0 || 0;
       const g = new T.Group(); g.position.set(x, y0, z); scene.add(g);
-      const fer = M('#2c2431');
-      g.add(mesh(new T.CylinderGeometry(0.2, 0.28, 0.35, 10), fer, { y: 0.175, l: 0.025 }));
-      g.add(mesh(new T.CylinderGeometry(0.07, 0.11, 2.3, 10), fer, { y: 1.4, l: 0.025 }));
-      const arc = mesh(new T.TorusGeometry(0.16, 0.035, 6, 14, 5), fer, { y: 1.1, x: 0.15, l: 0.012 }); g.add(arc);
-      g.add(mesh(new T.BoxGeometry(0.46, 0.07, 0.46), fer, { y: 2.58, l: 0.02 }));
-      const lan = new T.Mesh(new T.BoxGeometry(0.34, 0.5, 0.34), B.Mluce('#ffc062', 1.0)); lan.position.y = 2.86; g.add(lan);
-      [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(c => g.add(mesh(new T.BoxGeometry(0.045, 0.52, 0.045), fer, { x: c[0] * 0.18, y: 2.86, z: c[1] * 0.18 })));
-      const tetto = mesh(new T.ConeGeometry(0.34, 0.3, 4), fer, { y: 3.26, l: 0.02 }); tetto.rotation.y = PI / 4; g.add(tetto);
-      g.add(mesh(new T.SphereGeometry(0.06, 8, 6), M('#e3a63a'), { y: 3.45 }));
-      const mz = new T.Mesh(new T.TorusGeometry(0.09, 0.022, 6, 14, 4.4), M('#e3a63a', { emissive: new T.Color('#e3a63a'), emissiveIntensity: 0.4 })); mz.position.set(0.17, 2.3, 0); mz.rotation.y = PI / 2; g.add(mz);
+      g.add(modelloLampione());
       const alone = new T.Sprite(new T.SpriteMaterial({ map: B.texAlone(), transparent: true, blending: T.AdditiveBlending, depthWrite: false, opacity: 0 }));
       alone.scale.set(3.4, 3.4, 1); alone.position.y = 2.86; alone.renderOrder = 5; g.add(alone); aloni.push(alone);
       if (conLuce) { lampade.push({ x, y: y0 + 2.9, z }); }
@@ -8976,15 +8967,21 @@ window.CONFIG = {
     luci.forEach((L, i) => { const q = lampade[i]; if (q) L.position.set(q.x, q.y, q.z); });
     luci.posizioni = lampade.slice(0, NLUCI).map(q => ({ x: q.x, y: q.y, z: q.z }));
     // ghirlande di lanterne tra i lampioni
-    const bulbA = B.Mluce('#ffd27a', 1), bulbB = B.Mluce('#ffb0c8', 1);
+    // ghirlande di lanternine di carta tra i lampioni: tre colori, ognuna appesa alla corda col suo cappuccio e la nappina
+    const carta = [B.Mluce('#ffb347', 1), B.Mluce('#ff7fa8', 1), B.Mluce('#58d6bd', 1)], matCorda = M('#2c2431');
+    const geoCarta = new T.SphereGeometry(0.105, 8, 5); geoCarta.scale(1, 1.18, 1);
+    const geoTappo = new T.CylinderGeometry(0.04, 0.055, 0.035, 6), geoFilo = new T.CylinderGeometry(0.008, 0.008, 0.1, 4), geoNappa = new T.ConeGeometry(0.022, 0.09, 5);
     function ghirlanda(a, b) {
       const pa = lamps[a], pb = lamps[b]; if (!pa || !pb) return;
       const n = 10, pts = [];
       for (let i = 0; i <= 24; i++) { const u = i / 24; pts.push(new T.Vector3(pa.x + (pb.x - pa.x) * u, pa.y - 0.1 + (pb.y - pa.y) * u - Math.sin(u * PI) * 0.7, pa.z + (pb.z - pa.z) * u)); }
-      const corda = new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(pts), 24, 0.018, 4), M('#2c2431')); scene.add(corda);
+      const corda = new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(pts), 24, 0.018, 4), matCorda); scene.add(corda);
       for (let i = 1; i < n; i++) {
-        const u = i / n, bu = new T.Mesh(new T.SphereGeometry(0.1, 8, 6), i % 2 ? bulbA : bulbB);
-        bu.position.set(pa.x + (pb.x - pa.x) * u, pa.y - 0.2 + (pb.y - pa.y) * u - Math.sin(u * PI) * 0.7, pa.z + (pb.z - pa.z) * u); scene.add(bu);
+        const u = i / n, x = pa.x + (pb.x - pa.x) * u, y = pa.y - 0.1 + (pb.y - pa.y) * u - Math.sin(u * PI) * 0.7, z = pa.z + (pb.z - pa.z) * u;
+        const bu = new T.Mesh(geoCarta, carta[i % 3]); bu.position.set(x, y - 0.24, z); scene.add(bu);
+        scene.add(mesh(geoFilo, matCorda, { x, y: y - 0.05, z }));
+        scene.add(mesh(geoTappo, matCorda, { x, y: y - 0.115, z }));
+        const np = mesh(geoNappa, M('#e3a63a'), { x, y: y - 0.41, z }); np.rotation.x = PI; scene.add(np);
       }
     }
     ghirlanda('-12,-5.6', '-4.8,-5.6'); ghirlanda('-4.8,-5.6', '2.6,-5.6'); ghirlanda('2.6,-5.6', '9.4,-5.6'); ghirlanda('9.4,-5.6', '15.6,-5.6');
@@ -9278,6 +9275,45 @@ window.CONFIG = {
 
     return { sedili, luci, anim, ostacoli, dissolvi, edifici, porte, toccabili, aloni, luciTerra, altezza, bel: BEL };
   }
+
+  /* ---------- lampione del borgo: zoccolo di pietra, palo tornito con gli anelli, lanterna a sei facce col tetto a pagoda,
+     riccioli di ferro e la mezzaluna d'oro appesa. Solo il modello (gruppo con il piede a terra): il centro della lanterna
+     e' a 2,86 come prima, cosi' alone, luce e ghirlande restano al loro posto. Tutti i lampioni condividono forme e vetro acceso. */
+  let pezziLampione = null;
+  function modelloLampione() {
+    if (!pezziLampione) {
+      // piu' scatole unite in una geometria sola (le sbarre della lanterna)
+      const unisci = lista => {
+        const pos = [], nor = [], idx = [];
+        lista.forEach(ge => { const o = pos.length / 3; pos.push(...ge.attributes.position.array); nor.push(...ge.attributes.normal.array); idx.push(...Array.from(ge.index.array, i => i + o)); ge.dispose(); });
+        const out = new T.BufferGeometry(); out.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); out.setAttribute('normal', new T.Float32BufferAttribute(nor, 3)); out.setIndex(idx); out.computeBoundingSphere(); return out;
+      };
+      const sbarre = [];
+      for (let k = 0; k < 6; k++) { const ge = new T.BoxGeometry(0.032, 0.5, 0.032); ge.rotateX(0.13); ge.translate(0, 0, 0.183); ge.rotateY(k * PI / 3); sbarre.push(ge); }
+      const palo = new T.LatheGeometry([[0, 0.14], [0.27, 0.14], [0.27, 0.2], [0.21, 0.25], [0.17, 0.42], [0.105, 0.52], [0.08, 0.6], [0.072, 1.2], [0.1, 1.22], [0.1, 1.28], [0.068, 1.31], [0.058, 2.28], [0.09, 2.31], [0.09, 2.37], [0.05, 2.4], [0.05, 2.52], [0.2, 2.56], [0.2, 2.61], [0, 2.61]].map(q => new T.Vector2(q[0], q[1])), 8);
+      pezziLampione = {
+        zoccolo: new T.BoxGeometry(0.66, 0.14, 0.66), palo, vetro: new T.CylinderGeometry(0.21, 0.15, 0.46, 6), gabbia: unisci(sbarre),
+        orlo: new T.CylinderGeometry(0.255, 0.225, 0.05, 6), tetto: new T.ConeGeometry(0.36, 0.2, 6), tettino: new T.ConeGeometry(0.17, 0.2, 6), punta: new T.ConeGeometry(0.028, 0.16, 6),
+        pomo: new T.SphereGeometry(0.055, 6, 4), ricciolo: new T.TorusGeometry(0.1, 0.02, 5, 8, PI * 1.35), braccio: new T.BoxGeometry(0.3, 0.035, 0.035), filo: new T.BoxGeometry(0.014, 0.12, 0.014),
+        luna: new T.TorusGeometry(0.085, 0.024, 5, 10, 4.4), matVetro: B.Mluce('#ffc062', 1.0), matOro: M('#e3a63a', { emissive: new T.Color('#e3a63a'), emissiveIntensity: 0.4 })
+      };
+    }
+    const P = pezziLampione, g = new T.Group(), fer = M('#2c2431'), oro = M('#e3a63a');
+    g.add(mesh(P.zoccolo, M('#b3a29b'), { y: 0.07, lb: 0.02 }));
+    g.add(mesh(P.palo, fer, { l: 0.022 }));
+    // riccioli sotto la lanterna e braccio con la mezzaluna
+    [-1, 1].forEach(s => { const r = mesh(P.ricciolo, fer, { x: s * 0.13, y: 2.36 }); r.rotation.z = s > 0 ? -PI * 0.85 : PI * 0.5; g.add(r); });
+    g.add(mesh(P.braccio, fer, { x: 0.19, y: 2.05 })); g.add(mesh(P.filo, fer, { x: 0.31, y: 1.98 }));
+    const mz = new T.Mesh(P.luna, P.matOro); mz.position.set(0.31, 1.84, 0); mz.rotation.z = 0.9; g.add(mz);
+    // lanterna
+    const lan = new T.Mesh(P.vetro, P.matVetro); lan.position.y = 2.86; g.add(lan);
+    g.add(mesh(P.gabbia, fer, { y: 2.86 }));
+    g.add(mesh(P.orlo, fer, { y: 3.11, l: 0.014 }));
+    g.add(mesh(P.tetto, fer, { y: 3.235, l: 0.018 })); g.add(mesh(P.tettino, fer, { y: 3.38, l: 0.014 }));
+    g.add(mesh(P.pomo, oro, { y: 3.5 })); g.add(mesh(P.punta, oro, { y: 3.62 }));
+    return g;
+  }
+  B.modelloLampione = modelloLampione;
 
   B.costruisciMondo = costruisci; B.ostacoli = ostacoli; B.altezzaPiazza = altezza; B.BEL = BEL;
 })();
