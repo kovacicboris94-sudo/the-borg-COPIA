@@ -203,19 +203,122 @@
     // la lastra dell'isola, larga abbastanza da reggere le mura
     scene.add(mesh(new T.BoxGeometry(PZ.w + 4.8, 2.2, PZ.d + 4.8), M('#8a7a82'), { x: CX, y: -1.12, z: CZ, lb: 0.05, cast: false }));
     const roccia = ['#6f6270', '#5f5463', '#7a6c78'];
+    // uno spuntone di roccia che pende sotto l'isola: facce piatte e irregolari, strati di colore (terra chiara in alto, roccia viola in fondo)
+    const matSpuntoni = M('#ffffff', { vertexColors: true }), matBordoS = B.PM.matLinea(0.05);
+    function spuntone(x, yCima, z, rr, h, lati, f) {
+      const ge = new T.ConeGeometry(rr, h, lati, 4, true); ge.rotateX(PI);   // punta in giu'
+      const p = ge.attributes.position;
+      for (let i = 0; i < p.count; i++) {
+        const X = p.getX(i), Y = p.getY(i), Z = p.getZ(i), a = Math.atan2(Z, X), u = 0.5 - Y / h;   // u: 0 in alto, 1 in punta
+        const k = 1 + Math.sin(a * 3 + f + u * 4) * 0.16 + Math.sin(a * 5 - f * 2 + u * 9) * 0.08 + (u > 0.05 && u < 0.95 ? Math.sin(u * 14 + f) * 0.07 : 0);
+        p.setXYZ(i, X * k + Math.sin(f + u * 2.5) * rr * 0.22 * u, Y, Z * k + Math.cos(f * 1.7 + u * 2) * rr * 0.22 * u);
+      }
+      ge.computeVertexNormals();
+      const piatta = ge.toNonIndexed(), q = piatta.attributes.position, col = new Float32Array(q.count * 3);
+      for (let i = 0; i < q.count; i += 3) {
+        const u = 0.5 - (q.getY(i) + q.getY(i + 1) + q.getY(i + 2)) / 3 / h, strato = Math.floor(u * 6 + Math.sin(f) * 0.5) % 2 ? 0.07 : 0, ombra = 0.92 + Math.sin(i * 12.9898 + f) * 0.08;
+        const c = [(0.6 - u * 0.24 - strato) * ombra, (0.5 - u * 0.2 - strato) * ombra, (0.49 - u * 0.1 - strato * 0.6) * ombra];
+        for (let k = 0; k < 3; k++) col.set(c, (i + k) * 3);
+      }
+      piatta.setAttribute('color', new T.BufferAttribute(col, 3)); piatta.computeVertexNormals();
+      const m = new T.Mesh(piatta, matSpuntoni); m.position.set(x, yCima - h / 2, z); m.castShadow = false; m.receiveShadow = true; m.add(new T.Mesh(ge, matBordoS)); m.children[0].castShadow = false;
+      return m;
+    }
     // la radice: un grande cono di roccia rovesciato sotto il centro
-    { const r = mesh(new T.ConeGeometry(40, 34, 9), M('#5f5463'), { x: CX, y: -2.2 - 17, z: CZ, cast: false, l: 0.06 }); r.rotation.x = PI; r.scale.set(1.35, 1, 1.05); scene.add(r); }
+    { const r = spuntone(CX, -2.2, CZ, 40, 34, 11, 1.3); r.scale.set(1.35, 1, 1.05); scene.add(r); }
     for (let i = 0; i < 34; i++) {
       const x = rnd(PZ.x0 + 3, PZ.x1 - 3), z = rnd(PZ.z0 + 3, PZ.z1 - 3), rr = rnd(3, 8), h = rnd(6, 18);
-      const c = mesh(new T.ConeGeometry(rr, h, 7), M(roccia[i % 3]), { x, y: -2.2 - h / 2 + rnd(0, 1.5), z, cast: false, l: 0.04 }); c.rotation.x = PI; c.rotation.y = rnd(0, PI); scene.add(c);
+      const c = spuntone(x, -2.2 + rnd(0, 1.5), z, rr, h, 8, i * 1.37); c.rotation.y = rnd(0, PI); scene.add(c);
     }
-    // cristalli che brillano sotto l'isola (non si accendono e spengono con la sera: sono magici)
-    const geoCri = new T.OctahedronGeometry(1, 0);
-    const CRI = ['#7fe3ff', '#c39bff', '#ff9bd8'];
-    for (let i = 0; i < 26; i++) {
-      const c = new T.Mesh(geoCri, new T.MeshBasicMaterial({ color: CRI[i % 3] })), s = rnd(0.8, 2.2);
-      c.scale.set(s * 0.6, s * 1.6, s * 0.6); c.position.set(rnd(PZ.x0 + 6, PZ.x1 - 6), rnd(-24, -5), rnd(PZ.z0 + 6, PZ.z1 - 6)); c.rotation.set(rnd(-0.4, 0.4) + PI, rnd(0, PI), rnd(-0.4, 0.4)); scene.add(c);
+    /* cristalli che brillano sotto l'isola (non si accendono e spengono con la sera: sono magici).
+       Ogni cristallo e' un prisma a sei facce con la punta; le facce hanno luminosita' diverse, come una gemma.
+       Tutti i ciuffi sono UNA mesh, e tutti gli aloni sono UNA nuvola di punti che pulsa: due disegni in tutto. */
+    const CRI = ['#7fe3ff', '#c39bff', '#ff9bd8'].map(c => new T.Color(c));
+    const gemma = (() => {   // la forma di base: alta 2, larga 1, punta in alto
+      const corpo = new T.CylinderGeometry(0.42, 0.5, 1.2, 6, 1, true).toNonIndexed(), punta = new T.ConeGeometry(0.42, 0.7, 6, 1, true).toNonIndexed(), fondo = new T.ConeGeometry(0.5, 0.3, 6, 1, true).toNonIndexed();
+      punta.translate(0, 0.95, 0); fondo.rotateX(PI); fondo.translate(0, -0.75, 0);
+      const ar = []; [corpo, punta, fondo].forEach(q => { q.computeVertexNormals(); const a = q.attributes.position, n = q.attributes.normal; for (let i = 0; i < a.count; i++) ar.push([new T.Vector3().fromBufferAttribute(a, i), new T.Vector3().fromBufferAttribute(n, i)]); q.dispose(); });
+      return ar;
+    })();
+    const LUCE_GEMMA = new T.Vector3(0.5, 0.6, 0.62).normalize();
+    // aggiunge un ciuffo (un cristallo grande e due piccoli storti) agli elenchi pos/col; m4 = dove e come e' girato
+    function ciuffoCristalli(pos, col, m4, tinta) {
+      const v = new T.Vector3(), n = new T.Vector3(), m = new T.Matrix4(), nm = new T.Matrix3(), q = new T.Quaternion(), e = new T.Euler();
+      [[0, 0, 0, 1, 0, 0], [0.42, -0.35, 0.1, 0.52, 0.5, 0.3], [-0.36, -0.42, -0.16, 0.42, -0.55, -0.4]].forEach(c => {
+        m.compose(v.set(c[0], c[1], c[2]), q.setFromEuler(e.set(c[5], 0, -c[4])), n.set(c[3], c[3], c[3])).premultiply(m4); nm.getNormalMatrix(m);
+        gemma.forEach(g => {
+          v.copy(g[0]).applyMatrix4(m); n.copy(g[1]).applyMatrix3(nm).normalize(); pos.push(v.x, v.y, v.z);
+          const k = 0.5 + 0.5 * Math.abs(n.dot(LUCE_GEMMA)) + (g[0].y > 0.9 ? 0.25 : 0), b = Math.max(0, k - 0.95) * 1.2;   // facce chiare e scure, punta quasi bianca
+          col.push(Math.min(1, tinta.r * k + b), Math.min(1, tinta.g * k + b), Math.min(1, tinta.b * k + b));
+        });
+      });
     }
+    const matCristalli = new T.MeshBasicMaterial({ vertexColors: true });
+    const geoDaElenchi = (pos, col) => { const ge = new T.BufferGeometry(); ge.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); ge.setAttribute('color', new T.Float32BufferAttribute(col, 3)); ge.computeVertexNormals(); ge.computeBoundingSphere(); return ge; };
+    const aloniCri = [];   // [x, y, z, r, g, b, grandezza, fase]
+    {
+      const pos = [], col = [], m4 = new T.Matrix4(), p = new T.Vector3(), q = new T.Quaternion(), e = new T.Euler(), sc = new T.Vector3();
+      for (let i = 0; i < 26; i++) {
+        const s = rnd(0.8, 2.2), t = CRI[i % 3];
+        p.set(rnd(PZ.x0 + 6, PZ.x1 - 6), rnd(-24, -5), rnd(PZ.z0 + 6, PZ.z1 - 6)); q.setFromEuler(e.set(rnd(-0.4, 0.4) + PI, rnd(0, PI), rnd(-0.4, 0.4))); sc.set(s * 1.1, s * 1.1, s * 1.1);
+        ciuffoCristalli(pos, col, m4.compose(p, q, sc), t); aloniCri.push([p.x, p.y, p.z, t.r, t.g, t.b, s * 5.5, i * 1.7]);
+      }
+      const c = new T.Mesh(geoDaElenchi(pos, col), matCristalli); c.castShadow = c.receiveShadow = false; c.userData.vivo = true; scene.add(c);
+    }
+    /* rocce sospese: quattro isolette che galleggiano accanto al borgo, con l'erba in cima e un ciuffo di cristalli sotto */
+    {
+      const geoIsoletta = f => {
+        const ge = new T.IcosahedronGeometry(1, 2), p = ge.attributes.position, v = new T.Vector3(), col = new Float32Array(p.count * 3), nor = new Float32Array(p.count * 3);
+        for (let i = 0; i < p.count; i++) {
+          v.fromBufferAttribute(p, i).normalize(); nor.set([v.x, v.y, v.z], i * 3);
+          const k = 1 + Math.sin(v.x * 3.1 + f) * Math.cos(v.z * 2.7 + f * 2) * 0.16 + Math.sin(v.y * 5 + v.x * 4 + f) * 0.06;
+          // sopra piatta (il prato), sotto allungata a punta
+          const y = v.y > 0.22 ? 0.22 + (v.y - 0.22) * 0.12 : v.y * (1.5 + Math.sin(f + v.x * 2) * 0.2);
+          p.setXYZ(i, v.x * k * (v.y < 0 ? 1 + v.y * 0.45 : 1), y, v.z * k * (v.y < 0 ? 1 + v.y * 0.45 : 1));
+        }
+        for (let i = 0; i < p.count; i += 3) {
+          const yc = (p.getY(i) + p.getY(i + 1) + p.getY(i + 2)) / 3, om = 0.9 + Math.sin(i * 7.31 + f) * 0.1;
+          const c = yc > 0.24 ? [0.4 * om, 0.62 * om, 0.3 * om] : yc > 0.12 ? [0.42 * om, 0.33 * om, 0.26 * om] : [(0.55 + yc * 0.12) * om, (0.47 + yc * 0.1) * om, (0.5 + yc * 0.04) * om];
+          for (let k = 0; k < 3; k++) col.set(c, (i + k) * 3);
+        }
+        ge.setAttribute('color', new T.BufferAttribute(col, 3)); ge.computeVertexNormals(); ge.computeBoundingSphere();
+        const linea = new T.BufferGeometry(); linea.setAttribute('position', p); linea.setAttribute('normal', new T.BufferAttribute(nor, 3)); linea.boundingSphere = ge.boundingSphere;
+        return { geo: ge, linea };
+      };
+      const cp = [], cc = []; ciuffoCristalli(cp, cc, new T.Matrix4().makeRotationX(PI), new T.Color('#ffffff'));
+      const geoCiuffoBianco = geoDaElenchi(cp, cc), matBordoI = B.PM.matLinea(0.03), isolette = [];
+      [[-70, -5, 14, 3.4, 0], [72, -8, 58, 2.6, 1], [-34, -9, 86, 2.2, 2], [44, -6, -27, 3.0, 0]].forEach((d, i) => {
+        const fo = geoIsoletta(i * 2.3 + 0.7), m = new T.Mesh(fo.geo, matSpuntoni); m.position.set(CX + d[0], d[1], CZ - 30 + d[2]); m.scale.set(d[3], d[3] * 0.9, d[3]);
+        m.add(new T.Mesh(fo.linea, matBordoI));
+        const c = new T.Mesh(geoCiuffoBianco, new T.MeshBasicMaterial({ vertexColors: true, color: CRI[d[4]] })); c.position.y = -1.75; c.scale.setScalar(0.55); m.add(c);
+        m.traverse(q => { q.castShadow = q.receiveShadow = false; }); m.userData.vivo = true; nomina(m, 'Una roccia sospesa'); scene.add(m);
+        isolette.push({ m, y: d[1], f: i * 1.9 });
+        aloniCri.push([m.position.x, d[1] - 2 * d[3], m.position.z, CRI[d[4]].r, CRI[d[4]].g, CRI[d[4]].b, d[3] * 2.4, 40 + i * 2.1, isolette.length - 1]);
+      });
+      // gli aloni di tutti i cristalli: una nuvola di punti grandi e morbidi, ognuno col suo respiro
+      const n = aloniCri.length, pp = new Float32Array(n * 3), pc = new Float32Array(n * 3), pd = new Float32Array(n * 2);
+      aloniCri.forEach((a, i) => { pp.set([a[0], a[1], a[2]], i * 3); pc.set([a[3], a[4], a[5]], i * 3); pd.set([a[6], a[7]], i * 2); });
+      const ge = new T.BufferGeometry(); ge.setAttribute('position', new T.BufferAttribute(pp, 3)); ge.setAttribute('color', new T.BufferAttribute(pc, 3)); ge.setAttribute('dati', new T.BufferAttribute(pd, 2));
+      const mt = new T.ShaderMaterial({
+        uniforms: { t: { value: 0 }, alto: { value: 800 } },
+        // la grandezza e' in metri: si calcola quanto e' grande sullo schermo (vale sia per la camera del gioco sia per il telescopio)
+        vertexShader: 'attribute vec2 dati; attribute vec3 color; uniform float t; uniform float alto; varying vec3 vC; varying float vL;\n' +
+          'void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); vec4 a = projectionMatrix * mv; vec4 b = projectionMatrix * (mv + vec4(0.0, dati.x, 0.0, 0.0));\n' +
+          ' vL = 0.7 + 0.3 * sin(t * 1.3 + dati.y); vC = color; gl_PointSize = abs(b.y / b.w - a.y / a.w) * alto * 0.5 * (0.9 + 0.1 * vL); gl_Position = a; }',
+        fragmentShader: 'varying vec3 vC; varying float vL;\n' +
+          'void main(){ float r = length(gl_PointCoord - 0.5) * 2.0; if (r > 1.0) discard; float k = 1.0 - r; gl_FragColor = vec4(vC * k * k * 0.55 * vL, 1.0); }',
+        transparent: true, blending: T.AdditiveBlending, depthWrite: false
+      });
+      const punti = new T.Points(ge, mt), dim = new T.Vector2(); punti.frustumCulled = false; punti.userData.vivo = true; scene.add(punti);
+      punti.onBeforeRender = r => { r.getDrawingBufferSize(dim); mt.uniforms.alto.value = dim.y; };
+      anim.push(t => {
+        mt.uniforms.t.value = t;
+        isolette.forEach(q => { q.m.position.y = q.y + Math.sin(t * 0.45 + q.f) * 0.7; q.m.rotation.y = t * 0.03 + q.f; });
+        // gli aloni delle isolette le seguono
+        aloniCri.forEach((a, i) => { if (a[8] !== undefined) { const q = isolette[a[8]]; pp[i * 3 + 1] = q.m.position.y - 2 * q.m.scale.x; } }); ge.attributes.position.needsUpdate = true;
+      });
+    }
+    seme = 335506901;   // (il seme che c'era qui prima delle rocce nuove: il resto del cosmo resta dov'era)
 
     /* =================================================================
        IL COSMO

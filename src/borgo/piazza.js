@@ -363,8 +363,11 @@
 
     function aiuola(x, z, w, d) {
       const g = new T.Group(); g.position.set(x, 0, z); scene.add(g);
-      g.add(mesh(new T.BoxGeometry(w, 0.3, d), M('#6aa043'), { y: 0.15, lb: 0.02 }));
-      [[0, -d / 2, w + 0.3, 0.3], [0, d / 2, w + 0.3, 0.3], [-w / 2, 0, 0.3, d], [w / 2, 0, 0.3, d]].forEach(b => g.add(mesh(new T.BoxGeometry(b[2], 0.42, b[3]), M(pietra), { x: b[0], y: 0.21, z: b[1], lb: 0.02 })));
+      // terra scura con il prato sopra, e un bordo di conci di pietra uno diverso dall'altro (prima erano quattro travi lisce)
+      g.add(mesh(new T.BoxGeometry(w, 0.26, d), M('#5b4032'), { y: 0.13, cast: false }));
+      g.add(mesh(new T.BoxGeometry(w - 0.06, 0.06, d - 0.06), M('#6aa043'), { y: 0.28, cast: false }));
+      const conci = (L, fx) => { const n = Math.max(2, Math.round(L / 0.52)), l = L / n; for (let i = 0; i < n; i++) { const h = 0.38 + ((i * 7 + n) % 3) * 0.035, q = fx((i + 0.5) * l - L / 2); g.add(mesh(new T.BoxGeometry(q[2] ? 0.3 : l - 0.03, h, q[2] ? l - 0.03 : 0.3), M((i + (q[2] ? 1 : 0)) % 2 ? pietra : '#a3948e'), { x: q[0], y: h / 2, z: q[1], lb: 0.02 })); } };
+      conci(w + 0.3, u => [u, -d / 2, 0]); conci(w + 0.3, u => [u, d / 2, 0]); conci(d - 0.3, u => [-w / 2, u, 1]); conci(d - 0.3, u => [w / 2, u, 1]);
       // cespugli pieni (chioma condivisa, B3.PM.cespuglio) invece di 3 palline
       const nb = Math.max(2, Math.round(w * d * 0.85));
       for (let i = 0; i < nb; i++) { const b = B.PM.cespuglio(i + Math.round(x * 3)); b.position.set(-w / 2 + 0.35 + (i + 0.5) / nb * (w - 0.7) + rnd(-0.1, 0.1), 0.28, rnd(-d / 2 + 0.35, d / 2 - 0.35)); b.rotation.y = rnd(0, 6.28); const k = rnd(0.8, 1.1); b.scale.set(k, k, k); g.add(b); }

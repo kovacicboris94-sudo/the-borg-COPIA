@@ -823,10 +823,19 @@
     g.add(mesh(new T.ConeGeometry(0.17, 0.14, 4), fer, { x, y: y + 0.22, z: z + 0.3, cast: false }));
     g.add(mesh(new T.BoxGeometry(0.24, 0.04, 0.24), fer, { x, y: y - 0.16, z: z + 0.3, cast: false }));
   }
-  // vasi con piante davanti alle porte
+  // vasi con piante davanti alle porte: coccio tornito con l'orlo e la fascia, un cespuglietto e tre fiori
+  let pezziVaso = null;
   function vaso(g, x, z, col) {
-    g.add(mesh(new T.CylinderGeometry(0.24, 0.18, 0.4, 10), M(col || '#c8704f'), { x, y: 0.2, z, l: 0.015 }));
-    for (let k = 0; k < 2; k++) { const b = mesh(new T.IcosahedronGeometry(rnd(0.2, 0.26), 1), M(['#4f8a3a', '#5fa045', '#3f7a35'][k]), { l: 0.012, cast: false }); b.position.set(x + rnd(-0.1, 0.1), 0.55 + k * 0.08, z + rnd(-0.1, 0.1)); g.add(b); }
+    if (!pezziVaso) pezziVaso = {
+      coccio: new T.LatheGeometry([[0, 0], [0.15, 0], [0.165, 0.04], [0.19, 0.12], [0.245, 0.27], [0.235, 0.36], [0.2, 0.42], [0.255, 0.44], [0.255, 0.5], [0.2, 0.5], [0.19, 0.46], [0, 0.46]].map(q => new T.Vector2(q[0], q[1])), 10),
+      fascia: new T.CylinderGeometry(0.252, 0.246, 0.05, 10, 1, true), fiore: new T.IcosahedronGeometry(0.06, 0)
+    };
+    const P = pezziVaso, v = Math.abs(Math.round(x * 7 + z * 3));
+    g.add(mesh(P.coccio, M(col || '#c8704f'), { x, z, l: 0.015 }));
+    g.add(mesh(P.fascia, M('#e9d9b8'), { x, y: 0.3, z, cast: false }));
+    const c = cespuglio(v); c.position.set(x, 0.44, z); c.scale.setScalar(0.44); c.rotation.y = v * 1.3; g.add(c);
+    const tinte = ['#f4c14e', '#e8647c', '#f6efe6'];
+    for (let k = 0; k < 3; k++) { const a = v + k * 2.1; g.add(mesh(P.fiore, M(tinte[(v + k) % 3]), { x: x + Math.cos(a) * 0.17, y: 0.66 + (k % 2) * 0.06, z: z + Math.sin(a) * 0.17, cast: false })); }
   }
 
   /* ---------------------------------------------------------------
