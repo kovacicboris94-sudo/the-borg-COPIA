@@ -17,16 +17,16 @@
     acc: [0x2c2e33, 0, 0.8], accC: [0x50545c, 0, 0.6], nero: [0x17181b, 1, 0.28], gomma: [0x0f1012, 1, 0.1], buio: [0x050506, 1, 0],
     oliva: [0x4b5137, 1, 0.26], sabbia: [0xa38c61, 1, 0.26], sabbiaS: [0x7d6a47, 1, 0.22], grigio: [0x737a83, 1, 0.42], giallo: [0xd6a628, 1, 0.34], verde: [0x435033, 1, 0.26],
     legno: [0x7a4a24, 2, 0.42], legnoS: [0x553218, 2, 0.32], oro: [0xc9973a, 0, 0.95], azz: [0x4fb6e2, 1, 0.5], lente: [0x1a2c46, 0, 1.6],
-    manica: [0x4b5137, 3, 0.03], polso: [0x26282c, 3, 0.05], guanto: [0x1c1d21, 3, 0.1], nocca: [0x34363c, 1, 0.3]
+    // le braccia del pupazzo: colori veri messi da inMano (pelle e vestiti di chi gioca)
+    p_mano: [0xf0c8a0, 9, 0], p_avamb: [0xf0c8a0, 9, 0], p_polso: [0x7fb7e8, 9, 0], p_manica: [0x7fb7e8, 9, 0]
   };
   const marche = {};
-  const mk = n => marche[n] || (marche[n] = { color: new T.Color(TIPI[n][0]), userData: { trama: TIPI[n][1], lucido: TIPI[n][2], tipo: n } });
+  const mk = n => marche[n] || (marche[n] = { color: new T.Color(TIPI[n][0]), userData: { trama: TIPI[n][1], lucido: TIPI[n][2], tipo: n, pupazzo: TIPI[n][1] === 9 } });
   function pz(g, geo, n, x, y, z) { const m = new T.Mesh(geo, typeof n === 'string' ? mk(n) : n); m.position.set(x || 0, y || 0, z || 0); g.add(m); return m; }
   const blocco = (g, w, h, d, n, x, y, z) => pz(g, new T.BoxGeometry(w, h, d), n, x, y, z);
   const tubo = (g, r, len, n, x, y, z, seg, r2) => { const m = pz(g, new T.CylinderGeometry(r2 === undefined ? r : r2, r, len, seg || 12), n, x, y, z); m.rotation.x = PI / 2; return m; };
   const perno = (g, r, len, n, x, y, z) => { const m = pz(g, new T.CylinderGeometry(r, r, len, 8), n, x, y, z); m.rotation.z = PI / 2; return m; };
   const uovo = (g, rx, ry, rz, n, x, y, z) => { const m = pz(g, new T.SphereGeometry(1, 10, 7), n, x, y, z); m.scale.set(rx, ry, rz); return m; };
-  function dito(g, r, len, n, x, y, z, rx, ry, rz) { const m = pz(g, new T.CapsuleGeometry(r, len, 2, 6), n, x, y, z); m.rotation.set(rx || 0, ry || 0, rz || 0); return m; }   // la capsula nasce dritta lungo y
   function profilo(g, punti, spessore, n, x, smusso) {   // profilo laterale [[z, y], ...] estruso sull'asse x, con gli spigoli smussati
     const sh = new T.Shape(); punti.forEach((p, i) => (i ? sh.lineTo(p[0], p[1]) : sh.moveTo(p[0], p[1]))); sh.closePath();
     const b = smusso === undefined ? 0.006 : smusso;
@@ -61,29 +61,18 @@
     pz(o, new T.CircleGeometry(r * 1.3, 14), 'lente', 0, 0, -len * 0.622).rotation.y = PI;
     return o;
   }
-  /* ---------- le braccia: maniche del colore della squadra, guanti scuri ---------- */
-  function avambraccio(g, px, py, pz_, gx, gy, gz) {   // dal polso (p) al gomito (g)
-    const a = new T.Vector3(px, py, pz_), b = new T.Vector3(gx, gy, gz), d = b.clone().sub(a), L = d.length(), q = new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), d.clone().normalize());
-    const m = pz(g, new T.CylinderGeometry(0.066, 0.036, L, 10, 3), 'manica', (px + gx) / 2, (py + gy) / 2, (pz_ + gz) / 2); m.quaternion.copy(q); m.scale.set(1, 1, 0.88);
-    const c = pz(g, new T.CylinderGeometry(0.039, 0.037, 0.035, 10), 'polso', px + d.x / L * 0.012, py + d.y / L * 0.012, pz_ + d.z / L * 0.012); c.quaternion.copy(q); c.scale.set(1, 1, 0.9);
-    for (let i = 1; i <= 3; i++) { const k = 0.13 * i, r = pz(g, new T.TorusGeometry(0.036 + 0.03 * k + 0.003, 0.004, 4, 10), 'manica', px + d.x * k, py + d.y * k, pz_ + d.z * k); r.quaternion.copy(q).multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), PI / 2)); r.scale.set(1, 0.88, 1); }   // pieghe della manica
+  /* ---------- le braccia: quelle dei pupazzi del borgo viste dai miei occhi. Corte e paffute, manina tonda a muffola
+     con il pollice, pelle e maniche dell'abitante che gioca (i colori arrivano da fuori: vedi inMano) ---------- */
+  function braccioPupazzo(g, hx, hy, hz, ex, ey, ez) {   // dalla mano (h) verso il gomito (e), che resta fuori dallo schermo
+    const d = new T.Vector3(ex - hx, ey - hy, ez - hz), L = d.length(); d.normalize(); const q = new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), d);
+    const tratto = (n, a, b, r0, r1) => { const m = pz(g, new T.CylinderGeometry(r1, r0, b - a, 12), n, hx + d.x * (a + b) / 2, hy + d.y * (a + b) / 2, hz + d.z * (a + b) / 2); m.quaternion.copy(q); return m; };
+    tratto('p_avamb', 0.02, 0.2, 0.056, 0.062); tratto('p_polso', 0.185, 0.225, 0.088, 0.088); tratto('p_manica', 0.21, L, 0.08, 0.094);
   }
+  function manina(g, x, y, z, px, py, pz_) { uovo(g, 0.058, 0.066, 0.062, 'p_mano', x, y, z).geometry = new T.SphereGeometry(1, 14, 10); uovo(g, 0.027, 0.027, 0.027, 'p_mano', x + px, y + py, z + pz_); }
   // mano destra sull'impugnatura (centro dell'impugnatura in y, z; mezza larghezza w)
-  function manoDestra(g, y, z, w) {
-    const x = w + 0.012;
-    uovo(g, 0.024, 0.05, 0.044, 'guanto', x + 0.006, y + 0.012, z + 0.012); uovo(g, 0.03, 0.03, 0.032, 'guanto', 0.006, y + 0.052, z + 0.04);   // dorso e incavo del pollice
-    blocco(g, 0.012, 0.03, 0.05, 'nocca', x + 0.024, y + 0.02, z + 0.005);
-    for (let i = 0; i < 3; i++) { const yy = y + 0.018 - i * 0.024, zz = z - 0.03 + i * 0.007; dito(g, 0.0115, 0.05, 'guanto', 0, yy, zz - 0.004, 0, 0, PI / 2); dito(g, 0.011, 0.02, 'guanto', -x + 0.002, yy, zz + 0.014, PI / 2, 0, 0); dito(g, 0.0115, 0.026, 'guanto', x, yy + 0.002, zz + 0.018, PI / 2, 0, 0); }
-    dito(g, 0.011, 0.05, 'guanto', x - 0.004, y + 0.047, z - 0.04, PI / 2 - 0.12, 0, 0); dito(g, 0.012, 0.045, 'guanto', -x + 0.003, y + 0.044, z - 0.012, PI / 2 - 0.2, 0, 0);   // indice lungo il fusto, pollice a sinistra
-    avambraccio(g, x * 0.6, y - 0.012, z + 0.062, 0.3, y - 0.36, z + 0.66);
-  }
+  function manoDestra(g, y, z, w) { manina(g, w * 0.5, y + 0.005, z + 0.012, -w - 0.03, 0.05, -0.02); braccioPupazzo(g, w * 0.5 + 0.01, y - 0.01, z + 0.04, 0.3, y - 0.36, z + 0.66); }
   // mano sinistra sotto l'astina (y = fondo dell'astina, w = mezza larghezza)
-  function manoSinistra(g, y, z, w) {
-    uovo(g, 0.044, 0.022, 0.052, 'guanto', -0.006, y - 0.016, z + 0.004); blocco(g, 0.05, 0.012, 0.05, 'nocca', -0.006, y - 0.034, z + 0.004);
-    dito(g, 0.012, 0.05, 'guanto', -w - 0.01, y + 0.03, z - 0.02, PI / 2 - 0.25, 0, 0); uovo(g, 0.02, 0.026, 0.03, 'guanto', -w - 0.004, y + 0.006, z + 0.022);   // pollice lungo il fianco sinistro
-    for (let i = 0; i < 4; i++) { const zz = z - 0.036 + i * 0.024; dito(g, 0.0115, 0.034, 'guanto', w + 0.009, y + 0.016, zz, 0, 0, 0.12); dito(g, 0.011, 0.016, 'guanto', w - 0.004, y + 0.044, zz, 0, 0, 1.1); }
-    avambraccio(g, -0.03, y - 0.03, z + 0.06, -0.3, y - 0.38, z + 0.88);
-  }
+  function manoSinistra(g, y, z, w) { manina(g, -0.012, y - 0.03, z, -w - 0.03, 0.055, -0.01); braccioPupazzo(g, -0.02, y - 0.045, z + 0.03, -0.3, y - 0.38, z + 0.88); }
   const scatto = (s, dt, colpo, dur) => { if (colpo) s.k = dur; s.k = Math.max(0, (s.k || 0) - dt); return s.k / dur; };
   const fuori = r => (r <= 0 ? 0 : r < 0.32 ? r / 0.32 : r < 0.62 ? 1 : Math.max(0, (1 - r) / 0.38));   // caricatore: esce, resta fuori, rientra
   const mobile = (g, nome, x, y, z) => { const m = new T.Group(); m.userData.pezzo = nome; m.position.set(x || 0, y || 0, z || 0); g.add(m); return m; };
@@ -213,7 +202,7 @@
       const car = mobile(g, 'car'); blocco(car, 0.03, 0.03, 0.04, 'acc', 0, -0.19, 0.03);
       if (!lo) {
         manoDestra(g, -0.1, 0.035, 0.022);
-        const sx = mobile(g, 'sx'); uovo(sx, 0.022, 0.05, 0.046, 'guanto', -0.044, -0.1, 0.02); for (let i = 0; i < 4; i++) dito(sx, 0.0115, 0.05, 'guanto', -0.002, -0.058 - i * 0.023, -0.043 + i * 0.006, 0, 0, PI / 2); dito(sx, 0.012, 0.05, 'guanto', -0.034, -0.04, -0.02, PI / 2 - 0.15, 0, 0); avambraccio(sx, -0.045, -0.13, 0.06, -0.3, -0.46, 0.62);
+        const sx = mobile(g, 'sx'); manina(sx, -0.04, -0.105, 0.0, -0.01, 0.07, -0.02); braccioPupazzo(sx, -0.045, -0.12, 0.03, -0.3, -0.46, 0.62);
       }
       const s = {};
       return { root: g, bocca: -0.18, anim(P_, t, dt, i) { const k = scatto(s, dt, i.colpo, 0.08), r = fuori(i.ric); P_.ot.position.z = k * 0.05; P_.car.position.y = -r * 0.18; g.rotation.z = r * 0.4; P_.sx.position.set(-r * 0.05, -r * 0.14, r * 0.1); } };
@@ -270,11 +259,14 @@
     g.traverse(o => { if (o.userData.pezzo) gruppi.push(o); });
     const padrone = o => { let p = o.parent; while (p && p !== g && !p.userData.pezzo) p = p.parent; return p || g; };
     const vetri = []; g.traverse(o => { if (o.isMesh && o.userData.vetro) vetri.push(o); });
-    const col = opz && opz.manica ? new T.Color(opz.manica) : null;
+    const br = (opz && opz.braccia) || {}, cb = { p_mano: new T.Color(br.mano || '#f0c8a0'), p_avamb: new T.Color(br.avamb || br.mano || '#f0c8a0'), p_polso: new T.Color(br.polso || br.manica || '#7fb7e8'), p_manica: new T.Color(br.manica || '#7fb7e8') };
+    const pup = o => !!(o.material && o.material.userData && o.material.userData.pupazzo);
     gruppi.forEach(G => {
-      const geo = fondi(G, { solo: o => !o.userData.vetro && padrone(o) === G, arma: true, tinta: col });
+      const geo = fondi(G, { solo: o => !o.userData.vetro && !pup(o) && padrone(o) === G, arma: true });
+      const gp = fondi(G, { solo: o => pup(o) && padrone(o) === G, colore: o => cb[o.material.userData.tipo] });
       const n = new T.Group(); if (G !== g) { n.position.copy(G.position); n.quaternion.copy(G.quaternion); P_[G.userData.pezzo] = n; }
-      if (geo.attributes.position.count) { const m = new T.Mesh(geo, opz && opz.semplice ? sagomaMat() : materiale()); m.name = 'fronte:arma'; n.add(m); }
+      if (geo.attributes.position.count) { const m = new T.Mesh(geo, materiale()); m.name = 'fronte:arma'; n.add(m); }
+      if (gp.attributes.position.count) { const m = new T.Mesh(gp, B.M('#ffffff', { vertexColors: true })); m.name = 'fronte:braccio'; if (B.linea) B.linea(m, 0.011); n.add(m); }   // stesso materiale e stesso contorno scuro degli abitanti
       fuoriG.add(n);
     });
     vetri.forEach(v => { const w = new T.Matrix4().copy(v.matrixWorld); v.removeFromParent(); v.matrix.copy(w); v.matrix.decompose(v.position, v.quaternion, v.scale); v.name = 'fronte:vetro'; fuoriG.add(v); });
@@ -282,7 +274,7 @@
     ['ot', 'car', 'sx'].forEach(k => { if (!P_[k]) P_[k] = new T.Group(); });
     return { root: fuoriG, P: P_ };
   }
-  /* l'arma in mano a me: opz.manica = colore della manica (quello della squadra) */
+  /* l'arma in mano a me: opz.braccia = { mano, avamb, polso, manica } i colori del mio abitante */
   function inMano(id, opz) {
     const f = MODELLI[id] || MODELLI.falco, mod = f(false), pk = impacchetta(mod, opz), g0 = mod.root;
     return { root: pk.root, bocca: mod.bocca, posa: POSA[id] || POSA.falco, id, anim(t, dt, i) { mod.anim(pk.P, t, dt, i); pk.root.rotation.z = g0.rotation.z; } };
@@ -301,11 +293,11 @@
 
   /* ---------- fonde tanti pezzi in una geometria sola (il colore di ogni pezzo va sui suoi punti) ---------- */
   function fondi(radice, opz) {
-    const pezzi = Array.isArray(radice) ? radice : null, P = [], Nn = [], Cc = [], U = [], m4 = new T.Matrix4(), n3 = new T.Matrix3(), inv = new T.Matrix4(), v = new T.Vector3(), c = new T.Color(), tiene = (opz && opz.solo) || null, arma = !!(opz && opz.arma), Pe = [], Lu = [], tinta = opz && opz.tinta;
+    const pezzi = Array.isArray(radice) ? radice : null, P = [], Nn = [], Cc = [], U = [], m4 = new T.Matrix4(), n3 = new T.Matrix3(), inv = new T.Matrix4(), v = new T.Vector3(), c = new T.Color(), tiene = (opz && opz.solo) || null, arma = !!(opz && opz.arma), Pe = [], Lu = [];
     const uno = o => {
       if (!o.isMesh || (tiene && !tiene(o))) return; let g = o.geometry; if (g.index) g = g.toNonIndexed();
       m4.multiplyMatrices(inv, o.matrixWorld); n3.getNormalMatrix(m4);
-      const p = g.attributes.position, n = g.attributes.normal, u = g.attributes.uv, cc = g.attributes.color; if (o.material && o.material.color) c.copy(o.material.color); else c.setRGB(1, 1, 1);
+      const p = g.attributes.position, n = g.attributes.normal, u = g.attributes.uv, cc = g.attributes.color; if (o.material && o.material.color) c.copy(o.material.color); else c.setRGB(1, 1, 1); if (opz && opz.colore) { const cc2 = opz.colore(o); if (cc2) c.copy(cc2); }
       for (let i = 0; i < p.count; i++) {
         v.fromBufferAttribute(p, i).applyMatrix4(m4); P.push(v.x, v.y, v.z);
         if (n) { v.fromBufferAttribute(n, i).applyMatrix3(n3).normalize(); Nn.push(v.x, v.y, v.z); } else Nn.push(0, 1, 0);
@@ -313,8 +305,8 @@
         if (u) U.push(u.getX(i), u.getY(i)); else U.push(0, 0);
       }
       if (arma) {   // trama e riflesso dal tipo di materiale; le maniche prendono il colore della squadra
-        const ud = (o.material && o.material.userData) || {}, tr = ud.trama || 0, k0 = Cc.length - p.count * 3;
-        for (let i = 0; i < p.count; i++) { Pe.push(tr === 0 ? 1 : 0, tr === 1 ? 1 : 0, tr === 2 ? 1 : 0, tr === 3 ? 1 : 0); Lu.push(ud.lucido === undefined ? 0.3 : ud.lucido); if (tinta && ud.tipo === 'manica') { Cc[k0 + i * 3] = tinta.r; Cc[k0 + i * 3 + 1] = tinta.g; Cc[k0 + i * 3 + 2] = tinta.b; } }
+        const ud = (o.material && o.material.userData) || {}, tr = ud.trama || 0;
+        for (let i = 0; i < p.count; i++) { Pe.push(tr === 0 ? 1 : 0, tr === 1 ? 1 : 0, tr === 2 ? 1 : 0, tr === 3 ? 1 : 0); Lu.push(ud.lucido === undefined ? 0.3 : ud.lucido); }
       }
       if (g !== o.geometry) g.dispose();
     };

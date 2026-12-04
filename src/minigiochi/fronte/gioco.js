@@ -319,13 +319,17 @@
   const mirinoSu = () => { const z = aiuto(io.yaw, io.pitch, 0.03); return z.y !== io.yaw; };
 
   /* ---------- l'arma in mano (prima persona) ---------- */
+  // i colori delle braccia come li fa avatar.js: manica dell'abito, avambraccio nudo o coperto, guanti di certi abiti
+  function bracciaMie() {
+    const p = B.paletteDa(io.look || {}), ab = p.abito, guanti = ab === 0 || ab === 3, manica = ab === 4 ? p.trim : p.giacca;
+    return { mano: guanti ? '#2b2030' : p.pelleT, avamb: guanti ? '#6b4326' : ab === 1 ? p.giacca : p.pelleT, polso: guanti || ab === 6 ? p.trim : ab === 7 ? p.camicia : manica, manica };
+  }
   function aggVista(subito) {
     const w = io && (io.armi[io.ai] || io.armi[0]); if (!w || !vista) return;
     if (vista.id !== w.id) {
-      // ogni arma si costruisce una volta sola per partita, con le maniche del colore della mia squadra
+      // ogni arma si costruisce una volta sola per partita; le braccia sono quelle del mio abitante (pelle, maniche, guanti)
       if (vista.m) vista.g.remove(vista.m.root);
-      const tm = modo.squadre ? RG.SQUADRE[io.team] : null, k = w.id + (tm ? io.team : '');
-      vista.m = vista.fatte[k] || (vista.fatte[k] = AR.inMano(w.id, { manica: tm ? new T.Color(0x3a3d33).lerp(new T.Color(tm.colore), 0.42).multiplyScalar(0.62) : 0x4b5137 }));
+      vista.m = vista.fatte[w.id] || (vista.fatte[w.id] = AR.inMano(w.id, { braccia: bracciaMie() }));
       vista.g.add(vista.m.root); vista.id = w.id; vista.m.root.add(vista.lampo); vista.lampo.position.set(0, 0.012, vista.m.bocca - 0.04);
     }
     if (subito) tCambio = 0.3;

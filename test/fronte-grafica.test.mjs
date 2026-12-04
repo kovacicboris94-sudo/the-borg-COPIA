@@ -146,15 +146,17 @@ const AR = B.FronteArmi, FX = B.FronteEffetti, FS = B.FronteSoldato;
 const maglie = r => { const l = []; r.traverse(o => { if (o.isMesh) l.push(o); }); return l; };
 const triDi = l => l.reduce((n, m) => n + (m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count) / 3, 0);
 for (const id of Object.keys(RG.ARMI)) {
-  const m = AR.inMano(id, { manica: 0x335577 }), l = maglie(m.root), arma = l.filter(o => o.name === 'fronte:arma');
-  prova(id + ': al massimo 5 pezzi da disegnare (' + l.length + ') e 6500 triangoli (' + Math.round(triDi(l)) + ')', l.length >= 2 && l.length <= 5 && triDi(l) <= 6500);
+  const m = AR.inMano(id, { braccia: { mano: '#ff0000', avamb: '#00ff00', polso: '#0000ff', manica: '#ffff00' } }), l = maglie(m.root), arma = l.filter(o => o.name === 'fronte:arma'), br = l.filter(o => o.name === 'fronte:braccio');
+  prova(id + ': al massimo 9 pezzi da disegnare, contorni compresi (' + l.length + ') e 6500 triangoli (' + Math.round(triDi(l)) + ')', l.length >= 2 && l.length <= 9 && triDi(l) <= 6500);
+  prova(id + ': due braccia da pupazzo, con il materiale degli abitanti e il contorno scuro', br.length === 2 && br.every(o => o.material.isMeshToonMaterial && o.material.vertexColors && o.children.length === 1 && o.children[0].material.isShaderMaterial));
+  prova(id + ': manina, avambraccio, polsino e manica hanno i colori di chi gioca', br.every(o => { const c = o.geometry.attributes.color, v = new Set(); for (let i = 0; i < c.count; i++) v.add(c.getX(i) + '' + c.getY(i) + c.getZ(i)); return ['100', '010', '001', '110'].every(k => v.has(k)) && v.size === 4; }));
   prova(id + ': trama, riflesso e colori su ogni punto, numeri validi', arma.length >= 2 && arma.every(o => o.geometry.attributes.peso && o.geometry.attributes.lucido && o.geometry.attributes.color && o.geometry.attributes.peso.count === o.geometry.attributes.position.count) && numeriVeri(m.root));
   m.anim(1, 0.016, { colpo: true, ric: 0.4 }); m.anim(1.1, 0.016, { colpo: false, ric: 0 }); m.root.updateMatrixWorld(true);
   prova(id + ': bocca davanti, posa per la mira, i pezzi si muovono senza rompersi', m.bocca < 0 && m.posa && m.posa.mira > 0 && m.root.children.every(c => Number.isFinite(c.position.y + c.rotation.x)));
   const gs = AR.geoSagoma(id);
   prova(id + ': in mano agli altri e a terra e\' una maglia sola e leggera (' + gs.attributes.position.count / 3 + ' triangoli)', gs.attributes.position.count / 3 <= 1300 && AR.geoSagoma(id) === gs && maglie(AR.sagoma(id)).length === 1);
 }
-prova('le maniche prendono il colore della squadra', (() => { const g = maglie(AR.inMano('falco', { manica: 0xff0000 }).root)[0].geometry.attributes.color; for (let i = 0; i < g.count; i++) if (g.getX(i) === 1 && g.getY(i) === 0 && g.getZ(i) === 0) return true; return false; })());
+prova('le braccia non hanno piu\' guanti e maniche finti: solo i pezzi del pupazzo', !/guanto|nocca|manoGuanto/.test(readFileSync('src/minigiochi/fronte/armi.js', 'utf8')));
 
 console.log('Effetti');
 {
@@ -173,7 +175,9 @@ console.log('Effetti');
   fx.libera(); prova('gli effetti si tolgono dalla scena', sc.children.length === 0);
 }
 
-console.log('Soldati');
+console.log('Personaggi in campo: gli abitanti del borgo (i soldati "veri" restano spenti)');
+prova('in campo ci sono gli abitanti cosi\' come sono, con i vestiti di chi gioca', /if \(F\.soldatiVeri\) \{/.test(sorgGioco) && /B\.unisciAvatar\(B\.creaAvatar\(s\.look \|\| \{\}\)\)/.test(sorgGioco) && !/giacca: tm\.giacca/.test(sorgGioco));
+prova('elmetto con fascia e giubbetto sono due maglie sole, l\'ombra a terra resta', (sorgGioco.match(/AR\.fondi\(/g) || []).length >= 3 && /ombre\.metti\(/.test(sorgGioco));
 {
   const av = FS.crea({ look: {}, squadra: RG.SQUADRE[0], arma: 'falco' }), l = maglie(av.root);
   prova('un soldato sono 5 pezzi (corpo, braccia, due gambe, arma): ' + l.length + ', ' + Math.round(triDi(l)) + ' triangoli', l.length === 5 && triDi(l) <= 3600);
