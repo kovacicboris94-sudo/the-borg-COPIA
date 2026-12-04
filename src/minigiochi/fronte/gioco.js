@@ -11,7 +11,7 @@
    ===================================================================== */
 (function () {
   'use strict';
-  const B = window.B3, T = B.T, PI = Math.PI, RG = B.FronteRegole, CF = B.ComandiFPS, AR = B.FronteArmi, SN = AR.suoni;
+  const B = window.B3, T = B.T, PI = Math.PI, RG = B.FronteRegole, CF = B.ComandiFPS, AR = B.FronteArmi, SN = AR.suoni, FX = B.FronteEffetti;
   if (!RG || !CF || !AR) return;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), rnd = (a, b) => a + Math.random() * (b - a);
   const angDiff = (a, b) => ((b - a + PI) % (2 * PI) + 2 * PI) % (2 * PI) - PI;
@@ -28,7 +28,7 @@
   const VEL = 5.0, GRAV = 17, SALTO = 5.4, RAGGIO = 0.38, GITTATA = 160;
 
   /* ---------- stato della partita ---------- */
-  let scena = null, camFps = null, scen = null, mp = null, lista = [], grid = null, mini = null;
+  let scena = null, camFps = null, scen = null, fx = null, mp = null, lista = [], grid = null, mini = null;
   let stato = 'menu', tStato = 0, tGara = 0, modo = RG.MODALITA.scontro, soldati = [], io = null, punti = [0, 0], limite = 0;
   let lampioni = [], sig = null, round = 0, vinti = [0, 0], cerchi = null, bottino = [], gufo = [0, 0], fineInfo = null, nPartita = 0;
   let C = null, corpo = null, vista = null, mirK = 0, tCambio = 0, tCalcio = 0, scossa = 0, tColpo = 0, tFlash = 0, azione = null, spettaI = 0, tZonaDanno = 0;
@@ -44,51 +44,22 @@
     mini = scen.minimappa(512);
     camFps = new T.PerspectiveCamera(75, 2, 0.05, 420); camFps.rotation.order = 'YXZ'; scena.add(camFps);
     vista = { g: new T.Group(), m: null, id: '' }; camFps.add(vista.g);
-    vista.lampo = new T.Mesh(new T.PlaneGeometry(0.16, 0.16), new T.MeshBasicMaterial({ map: texLampo(), transparent: true, depthWrite: false, blending: T.AdditiveBlending })); vista.lampo.visible = false;
     vista.luce = new T.PointLight(0xffd59a, 0, 6); camFps.add(vista.luce); vista.luce.position.set(0.2, -0.1, -0.8);
-    preparaEffetti();
+    fx = FX.crea(scena); vista.lampo = fx.lampoArma();   // fiammate, scie, colpi sui muri, esplosioni: una chiamata sola
   }
   // libera la memoria grafica della mappa di prima (geometrie e materiali condivisi si ricaricano da soli se servono ancora)
-  const butta = sc => sc.traverse(o => { if (o.geometry) o.geometry.dispose(); const m = o.material; if (m) (Array.isArray(m) ? m : [m]).forEach(x => { if (B.eCache && B.eCache(x)) return; if (x.map && x.map !== texL) x.map.dispose(); x.dispose(); }); });
+  const butta = sc => sc.traverse(o => { if (o.geometry) o.geometry.dispose(); const m = o.material; if (m) (Array.isArray(m) ? m : [m]).forEach(x => { if (B.eCache && B.eCache(x)) return; if (x.map) x.map.dispose(); x.dispose(); }); });
   function liberaScena() {
     soldati.forEach(s => togliAvatar(s)); soldati = []; granate.length = 0; effetti.length = 0;
+    if (fx) { fx.libera(); fx = null; }
     if (scena) butta(scena);
     if (scen && scen.libera) scen.libera();   // texture del terreno e del cielo
     scena = null; scen = null;
   }
-  let texL = null;
-  function texLampo() {
-    if (texL) return texL; const [cv, x] = B.tela(64, 64), g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
-    g.addColorStop(0, 'rgba(255,250,220,1)'); g.addColorStop(0.3, 'rgba(255,200,120,.9)'); g.addColorStop(1, 'rgba(255,140,40,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64);
-    x.strokeStyle = 'rgba(255,240,200,.9)'; x.lineWidth = 3; for (let i = 0; i < 6; i++) { const a = i / 6 * PI * 2; x.beginPath(); x.moveTo(32, 32); x.lineTo(32 + Math.cos(a) * 31, 32 + Math.sin(a) * 31); x.stroke(); }
-    return (texL = B.tex(cv));
-  }
-
-  /* ---------- effetti: scie dei colpi, sbuffi, esplosioni, scintille ---------- */
-  const pool = {};
-  function preparaEffetti() {
-    const traccia = new T.MeshBasicMaterial({ color: 0xffe6a0, transparent: true, opacity: 0.8, depthWrite: false, blending: T.AdditiveBlending });
-    pool.scie = []; for (let i = 0; i < 40; i++) { const m = new T.Mesh(new T.BoxGeometry(0.025, 0.025, 1), traccia.clone()); m.visible = false; scena.add(m); pool.scie.push({ m, t: 0 }); }
-    pool.sbuffi = []; for (let i = 0; i < 30; i++) { const m = new T.Mesh(new T.SphereGeometry(0.12, 6, 5), new T.MeshBasicMaterial({ color: 0xd8cbb6, transparent: true, depthWrite: false })); m.visible = false; scena.add(m); pool.sbuffi.push({ m, t: 0 }); }
-    pool.botti = []; for (let i = 0; i < 6; i++) { const m = new T.Mesh(new T.SphereGeometry(1, 16, 12), new T.MeshBasicMaterial({ color: 0xffb347, transparent: true, depthWrite: false })); m.visible = false; scena.add(m); pool.botti.push({ m, t: 0, r: 1 }); }
-    const sc = new T.SphereGeometry(0.07, 6, 4); pool.scintille = []; for (let i = 0; i < 80; i++) { const m = new T.Mesh(sc, new T.MeshBasicMaterial({ color: 0xfff1b0, transparent: true, depthWrite: false })); m.visible = false; scena.add(m); pool.scintille.push({ m, t: 0, vx: 0, vy: 0, vz: 0 }); }
-    pool.lampi = []; for (let i = 0; i < 12; i++) { const m = new T.Sprite(new T.SpriteMaterial({ map: texLampo(), transparent: true, depthWrite: false, blending: T.AdditiveBlending })); m.scale.set(0.5, 0.5, 1); m.visible = false; scena.add(m); pool.lampi.push({ m, t: 0 }); }
-  }
-  const prendi = l => l.reduce((a, b) => (a.t <= b.t ? a : b));
-  function scia(x0, y0, z0, x1, y1, z1, forte) {
-    const p = prendi(pool.scie), L = Math.hypot(x1 - x0, y1 - y0, z1 - z0); if (L < 0.5) return;
-    p.t = 0.07; p.m.visible = true; p.m.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); p.m.lookAt(x1, y1, z1); p.m.scale.set(forte ? 1.4 : 1, forte ? 1.4 : 1, L); p.m.material.opacity = forte ? 0.9 : 0.55;
-  }
-  function sbuffo(x, y, z) { const p = prendi(pool.sbuffi); p.t = 0.35; p.m.visible = true; p.m.position.set(x, y, z); p.m.scale.setScalar(0.5); }
-  function botto(x, y, z, r) { const p = prendi(pool.botti); p.t = 0.6; p.r = r; p.m.visible = true; p.m.position.set(x, y, z); p.m.scale.setScalar(0.3); }
-  function lampo(x, y, z) { const p = prendi(pool.lampi); p.t = 0.05; p.m.visible = true; p.m.position.set(x, y, z); }
-  function scintille(x, y, z, n, col) { for (let i = 0; i < n; i++) { const p = prendi(pool.scintille); p.t = 0.8 + Math.random() * 0.6; p.m.visible = true; p.m.position.set(x + rnd(-0.3, 0.3), y + rnd(0, 1.4), z + rnd(-0.3, 0.3)); p.vx = rnd(-1, 1); p.vy = rnd(1.5, 3.5); p.vz = rnd(-1, 1); p.m.material.color.set(col || '#fff1b0'); } }
+  /* ---------- effetti: li fa effetti.js (una sola maglia); qui restano solo le serie (pioggia, cometa, gufo) ---------- */
+  const scintille = (x, y, z, n, col) => fx.scintille(x, y, z, n, col), botto = (x, y, z, r) => fx.botto(x, y, z, r);
   function aggEffetti(dt) {
-    pool.scie.forEach(p => { if (p.t > 0 && (p.t -= dt) <= 0) p.m.visible = false; });
-    pool.lampi.forEach(p => { if (p.t > 0 && (p.t -= dt) <= 0) p.m.visible = false; });
-    pool.sbuffi.forEach(p => { if (p.t <= 0) return; p.t -= dt; const k = 1 - p.t / 0.35; p.m.scale.setScalar(0.5 + k * 1.6); p.m.material.opacity = 0.7 * (1 - k); p.m.position.y += dt * 0.6; if (p.t <= 0) p.m.visible = false; });
-    pool.botti.forEach(p => { if (p.t <= 0) return; p.t -= dt; const k = 1 - p.t / 0.6; p.m.scale.setScalar(p.r * (0.3 + k)); p.m.material.opacity = 0.85 * (1 - k); p.m.material.color.setHSL(0.08 - k * 0.06, 1, 0.6 - k * 0.3); if (p.t <= 0) p.m.visible = false; });
-    pool.scintille.forEach(p => { if (p.t <= 0) return; p.t -= dt; p.m.position.x += p.vx * dt; p.m.position.y += p.vy * dt; p.m.position.z += p.vz * dt; p.vy -= dt * 1.2; p.m.material.opacity = Math.min(1, p.t * 2); if (p.t <= 0) p.m.visible = false; });
+    fx.aggiorna(dt, camFps);
     for (let i = effetti.length - 1; i >= 0; i--) if (effetti[i](dt) === false) effetti.splice(i, 1);
   }
 
@@ -163,12 +134,17 @@
     for (let k = 0; k < pall; k++) {
       const cono = def.pallini ? def.cono : 0, sy = dirYaw + (Math.random() - 0.5) * 2 * (disp + cono), sp = dirPitch + (Math.random() - 0.5) * 2 * (disp + cono) * 0.8;
       const d = RG.direzione(sy, sp), h = RG.colpo(lista, o, d, GITTATA, bersagli);
-      const ex = o.x + d.x * h.t, ey = o.y + d.y * h.t, ez = o.z + d.z * h.t;
-      if (k < 3 && (!s.io || Math.random() < 0.5)) scia(bx, by, bz, ex, ey, ez, false);
-      if (h.chi) { const c = colpiti.get(h.chi) || { d: 0, testa: false }; c.d += RG.danno(w.id, h.t, h.testa, w.rar); c.testa = c.testa || h.testa; colpiti.set(h.chi, c); }
-      else if (h.muro) sbuffo(ex - d.x * 0.1, ey, ez - d.z * 0.1);
+      // solo per l'occhio: il colpo che non trova niente si ferma a terra (polvere e segno), le regole non cambiano
+      let tt = h.t, suolo = false; if (!h.chi && d.y < -0.001) { const tg = (o.y - 0.02) / -d.y; if (tg < tt) { tt = tg; suolo = true; } }
+      const ex = o.x + d.x * tt, ey = o.y + d.y * tt, ez = o.z + d.z * tt;
+      if (k < 3 && (!s.io || Math.random() < 0.7)) fx.scia(bx, by, bz, ex, ey, ez, def.suono !== 'leggero');
+      if (h.chi) { const c = colpiti.get(h.chi) || { d: 0, testa: false }; c.d += RG.danno(w.id, h.t, h.testa, w.rar); c.testa = c.testa || h.testa; colpiti.set(h.chi, c); if (k < 2) fx.impatto(ex, ey, ez, -d.x, -d.y, -d.z, 'soldato'); }
+      else if ((h.muro || suolo) && k < 5) { const q = FX.superficie(lista, mp, ex, ey, ez, d.x, d.y, d.z); fx.impatto(ex, ey, ez, q.nx, q.ny, q.nz, q.sup); }
     }
-    if (!s.io) lampo(bx, by, bz);
+    const dv = RG.direzione(dirYaw, dirPitch);
+    if (!s.io) fx.lampo(bx, by, bz, dv.x, dv.y, dv.z);
+    // il bossolo salta fuori a destra dell'arma (solo se sono vicino)
+    if (s.io || (io && Math.hypot(s.x - io.x, s.z - io.z) < 28)) { const rx = -Math.cos(s.yaw), rz = Math.sin(s.yaw); fx.bossolo(bx - dv.x * 0.25 + rx * 0.04, by + 0.02, bz - dv.z * 0.25 + rz * 0.04, rx * rnd(1.6, 2.6) - dv.x * 0.5, rnd(1.4, 2.4), rz * rnd(1.6, 2.6) - dv.z * 0.5); }
     s.tRadar = def.suono === 'leggero' && def.cap > 20 ? 1.2 : 2;   // chi spara compare sul radar degli avversari
     // il suono: forte per me, piu' piano e smorzato da lontano
     if (s.io) SN.sparo(def.suono, 0.9);
@@ -227,7 +203,7 @@
     }
   }
   function esplodi(x, y, z, r, dmax, da, arma, copertura) {
-    botto(x, y + 0.5, z, r * 0.55); scintille(x, y, z, 8, '#ffb347');
+    botto(x, y + 0.5, z, r * 0.55);
     if (io) { const d = Math.hypot(x - io.x, z - io.z), rel = angDiff(io.yaw, Math.atan2(x - io.x, z - io.z)); SN.esplosione(clamp(1.2 - d / 60, 0, 1), -Math.sin(rel) * 0.7); if (d < r * 2) scossa = Math.min(1, scossa + (1 - d / (r * 2)) * 0.8); }
     soldati.forEach(v => {
       if (!v.vivo) return; const d = Math.hypot(v.x - x, v.z - z, (v.y + 0.8) - y); if (d >= r) return;
@@ -348,7 +324,7 @@
     r.rotation.set(-vista.rinc * 0.05 + cal * 0.5 + (ric > 0 ? Math.sin(ric * PI) * 0.35 : 0), corsa * 0.55 + cal * 0.6, corsa * 0.15 + (ric > 0 ? Math.sin(ric * PI) * 0.25 : 0));
     vista.m.anim(t, dt, { colpo: tFlash > 0.049, ric });
     tFlash -= dt; vista.lampo.visible = tFlash > 0; vista.luce.intensity = tFlash > 0 ? 1.4 : 0;
-    if (vista.lampo.visible) { vista.lampo.rotation.z = Math.random() * PI; const sc = 1.6 + Math.random() * 0.8; vista.lampo.scale.set(sc, sc, sc); }
+    if (vista.lampo.visible) { vista.lampo.rotation.z = Math.random() * PI; const sc = 1.25 + Math.random() * 0.7; vista.lampo.scale.set(sc, sc, sc * (0.8 + Math.random() * 0.6)); }
     // col fucile di precisione e il mirino pieno si guarda nel cannocchiale
     const cannocchiale = w.id === 'aquila' && mirK > 0.85; vista.g.visible = !cannocchiale; ui.scope.style.display = cannocchiale ? 'block' : 'none';
   }
@@ -555,7 +531,7 @@
   /* ---------- Ultima Luce: bottino e zona ---------- */
   let zonaMesh = null, zonaProx = null;
   function preparaUltima() {
-    cerchi = RG.cerchiZona(mp); bottino = RG.bottinoUltima(mp).map(o => Object.assign(o, { preso: false, g: modelloBottino(o) }));
+    cerchi = RG.cerchiZona(mp); bottino = RG.bottinoUltima(mp).map(o => Object.assign(o, { preso: false })); bot3 = null; bottino.forEach(modelloBottino);
     // il muro del buio: fitto in basso, sfuma verso l'alto (non tinge piu' di viola tutto il cielo)
     const [cvB, xB] = B.tela(64, 128), gB = xB.createLinearGradient(0, 128, 0, 0); gB.addColorStop(0, 'rgba(255,255,255,.95)'); gB.addColorStop(0.16, 'rgba(255,255,255,.6)'); gB.addColorStop(0.5, 'rgba(255,255,255,.2)'); gB.addColorStop(1, 'rgba(255,255,255,0)'); xB.fillStyle = gB; xB.fillRect(0, 0, 64, 128);
     for (let i = 0; i < 26; i++) { const x0 = (i * 37) % 64, a = 0.05 + ((i * 13) % 7) * 0.012; const g2 = xB.createLinearGradient(0, 128, 0, 30 + (i * 29) % 60); g2.addColorStop(0, 'rgba(255,255,255,' + a + ')'); g2.addColorStop(1, 'rgba(255,255,255,0)'); xB.fillStyle = g2; xB.fillRect(x0, 0, 2 + i % 3, 128); }
@@ -564,22 +540,55 @@
     zonaMesh = new T.Mesh(new T.CylinderGeometry(1, 1, 46, 64, 1, true), mat); zonaMesh.position.y = 23; scena.add(zonaMesh);
     zonaProx = new T.Mesh(new T.RingGeometry(0.985, 1, 96), new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.6, side: T.DoubleSide, depthWrite: false })); zonaProx.rotation.x = -PI / 2; zonaProx.position.y = 0.08; scena.add(zonaProx);
   }
-  function modelloBottino(o) {
-    const g = new T.Group(); g.position.set(o.x, 0, o.z); scena.add(g);
-    const col = o.tipo === 'arma' ? RG.RARITA[o.rar].colore : o.tipo === 'corazza' ? '#4aa3ff' : o.tipo === 'fiala' ? '#7dffb0' : '#ffb347';
-    const an = new T.Mesh(new T.RingGeometry(0.42, 0.55, 24), new T.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.9, side: T.DoubleSide, depthWrite: false })); an.rotation.x = -PI / 2; an.position.y = 0.05; g.add(an);
-    const raggio = new T.Mesh(new T.CylinderGeometry(0.06, 0.06, 2.2, 6, 1, true), new T.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.5, depthWrite: false })); raggio.position.y = 1.1; g.add(raggio);
-    const p = new T.Group(); p.position.y = 0.6; g.add(p); g.userData.p = p;
-    if (o.tipo === 'arma') { const s = AR.sagoma(o.arma); s.rotation.y = PI / 2; p.add(s); }
-    else if (o.tipo === 'corazza') { p.add(B.mesh(new T.BoxGeometry(0.5, 0.55, 0.25), B.M('#3c6bb0'), { cast: false })); p.add(B.mesh(new T.BoxGeometry(0.52, 0.08, 0.27), B.M('#ffd36a'), { y: 0.1, cast: false })); }
-    else if (o.tipo === 'fiala') { p.add(B.mesh(new T.CylinderGeometry(0.12, 0.15, 0.32, 10), new T.MeshBasicMaterial({ color: 0x7dffb0 }), { cast: false })); p.add(B.mesh(new T.CylinderGeometry(0.05, 0.05, 0.12, 8), B.M('#8a5a36'), { y: 0.21, cast: false })); }
-    else p.add(B.mesh(new T.SphereGeometry(0.14, 10, 8), B.M('#3d4a32'), { cast: false }));
-    return g;
+  /* il bottino si disegna a gruppi: un colpo solo per tutti gli anelli, uno per i fasci di luce, uno per ogni tipo di oggetto
+     (prima erano tre o piu' chiamate per ognuno dei 130 e passa oggetti). Ogni oggetto ha un posto nel suo gruppo. */
+  let bot3 = null;
+  function gruppiBottino() {
+    const M4 = new T.Matrix4(), Q = new T.Quaternion(), V = new T.Vector3(), UNO = new T.Vector3(1, 1, 1), SU = new T.Vector3(0, 1, 0), NIENTE = new T.Matrix4().makeScale(0, 0, 0), col = new T.Color(), gr = {};
+    const nuovo = (geo, mat, cap) => { const im = new T.InstancedMesh(geo, mat, cap); im.name = 'fronte:bottino'; im.frustumCulled = false; im.count = 0; scena.add(im); return { im, liberi: [], cap }; };
+    const posto = g => { if (g.liberi.length) return g.liberi.pop(); if (g.im.count >= g.cap) return -1; return g.im.count++; };
+    const an = new T.RingGeometry(0.42, 0.55, 24); an.rotateX(-PI / 2);
+    const [cv, cx] = B.tela(32, 128), gv = cx.createLinearGradient(0, 128, 0, 0); gv.addColorStop(0, 'rgba(255,255,255,.95)'); gv.addColorStop(0.35, 'rgba(255,255,255,.5)'); gv.addColorStop(1, 'rgba(255,255,255,0)'); cx.fillStyle = gv; cx.fillRect(0, 0, 32, 128);
+    cx.globalCompositeOperation = 'destination-in'; const go = cx.createLinearGradient(0, 0, 32, 0); go.addColorStop(0, 'rgba(0,0,0,0)'); go.addColorStop(0.5, 'rgba(0,0,0,1)'); go.addColorStop(1, 'rgba(0,0,0,0)'); cx.fillStyle = go; cx.fillRect(0, 0, 32, 128);
+    const fa = AR.fondi([0, PI / 2].map(ry => { const m = new T.Mesh(new T.PlaneGeometry(0.5, 2.8), null); m.position.y = 1.4; m.rotation.y = ry; return m; }));
+    const cap = bottino.length + 56;
+    gr.anello = nuovo(an, new T.MeshBasicMaterial({ transparent: true, opacity: 0.9, side: T.DoubleSide, depthWrite: false }), cap);
+    gr.fascio = nuovo(fa, new T.MeshBasicMaterial({ map: B.tex(cv), transparent: true, opacity: 0.75, side: T.DoubleSide, depthWrite: false, blending: T.AdditiveBlending }), cap);
+    const matO = new T.MeshLambertMaterial({ vertexColors: true, emissive: 0x1c1c1c }), conta = {};
+    bottino.forEach(o => { const k = o.tipo === 'arma' ? o.arma : o.tipo; conta[k] = (conta[k] || 0) + 1; });
+    const forma = k => {
+      const g = new T.Group();
+      if (RG.ARMI[k]) { const sg = AR.sagoma(k); sg.rotation.y = PI / 2; g.add(sg); }
+      else if (k === 'corazza') { g.add(B.mesh(new T.BoxGeometry(0.5, 0.55, 0.25), B.M('#3c6bb0'), { cast: false })); g.add(B.mesh(new T.BoxGeometry(0.52, 0.08, 0.27), B.M('#ffd36a'), { y: 0.1, cast: false })); }
+      else if (k === 'fiala') { g.add(B.mesh(new T.CylinderGeometry(0.12, 0.15, 0.32, 10), B.M('#7dffb0'), { cast: false })); g.add(B.mesh(new T.CylinderGeometry(0.05, 0.05, 0.12, 8), B.M('#8a5a36'), { y: 0.21, cast: false })); }
+      else g.add(B.mesh(new T.SphereGeometry(0.14, 10, 8), B.M('#3d4a32'), { cast: false }));
+      const geo = AR.fondi(g); g.traverse(m => { if (m.geometry) m.geometry.dispose(); }); return geo;
+    };
+    const gruppo = k => gr[k] || (gr[k] = nuovo(forma(k), matO, (conta[k] || 0) + (RG.ARMI[k] ? 22 : 4)));
+    return {
+      metti(o) {
+        const k = o.tipo === 'arma' ? o.arma : o.tipo, g = gruppo(k);
+        col.set(o.tipo === 'arma' ? RG.RARITA[o.rar].colore : o.tipo === 'corazza' ? '#4aa3ff' : o.tipo === 'fiala' ? '#7dffb0' : '#ffb347');
+        o.p3 = { k, i: posto(g), a: posto(gr.anello), f: posto(gr.fascio) };
+        M4.makeTranslation(o.x, 0.05, o.z); if (o.p3.a >= 0) { gr.anello.im.setMatrixAt(o.p3.a, M4); gr.anello.im.setColorAt(o.p3.a, col); gr.anello.im.instanceColor.needsUpdate = true; gr.anello.im.instanceMatrix.needsUpdate = true; }
+        M4.makeTranslation(o.x, 0, o.z); if (o.p3.f >= 0) { gr.fascio.im.setMatrixAt(o.p3.f, M4); gr.fascio.im.setColorAt(o.p3.f, col); gr.fascio.im.instanceColor.needsUpdate = true; gr.fascio.im.instanceMatrix.needsUpdate = true; }
+      },
+      togli(o) {
+        const p = o.p3; if (!p) return; o.p3 = null;
+        [[gr[p.k], p.i], [gr.anello, p.a], [gr.fascio, p.f]].forEach(([g, i]) => { if (i < 0) return; g.im.setMatrixAt(i, NIENTE); g.im.instanceMatrix.needsUpdate = true; g.liberi.push(i); });
+      },
+      gira(t) {   // gli oggetti girano e dondolano piano
+        bottino.forEach(o => { const p = o.p3; if (!p || p.i < 0) return; Q.setFromAxisAngle(SU, t * 1.5 + o.id); V.set(o.x, 0.6 + Math.sin(t * 2 + o.id) * 0.08, o.z); M4.compose(V, Q, UNO); gr[p.k].im.setMatrixAt(p.i, M4); });
+        Object.keys(gr).forEach(k => { if (k !== 'anello' && k !== 'fascio') gr[k].im.instanceMatrix.needsUpdate = true; });
+      },
+      gruppi: gr
+    };
   }
+  function modelloBottino(o) { if (!bot3) bot3 = gruppiBottino(); bot3.metti(o); return null; }
   function lasciaCadere(v) {
     if (gara) return;
     const w = v.armi.find(a => a.id !== 'grillo'); if (!w) return;
-    const o = { id: bottino.length, tipo: 'arma', arma: w.id, rar: w.rar, x: v.x, z: v.z, preso: false }; o.g = modelloBottino(o); bottino.push(o);
+    const o = { id: bottino.length, tipo: 'arma', arma: w.id, rar: w.rar, x: v.x, z: v.z, preso: false }; bottino.push(o); modelloBottino(o);
   }
   // cosa succede prendendo un oggetto: restituisce true se l'ha preso
   function raccogli(s, o, scambia) {
@@ -588,12 +597,12 @@
       const w = armaDi(o.arma, o.rar), gia = s.armi.findIndex(a => a.id === o.arma);
       if (gia >= 0) { if (s.armi[gia].rar >= o.rar) { s.armi[gia].arma.ris = Math.min(s.armi[gia].arma.def.ris * 2, s.armi[gia].arma.ris + w.arma.def.cap * 2); o.preso = true; } else { s.armi[gia] = w; o.preso = true; } }
       else if (s.armi.length < 2) { s.armi.push(w); s.ai = s.armi.length - 1; o.preso = true; }
-      else if (scambia || s.bot) { const k = s.bot ? (s.armi[0].id === 'grillo' ? 0 : s.armi[1].id === 'grillo' ? 1 : s.armi[0].rar <= s.armi[1].rar ? 0 : 1) : s.ai; if (s.bot && s.armi[k].rar > o.rar && s.armi[k].id !== 'grillo') return false; const vecchia = s.armi[k]; s.armi[k] = w; s.ai = k; o.preso = true; if (!gara) { const n = { id: bottino.length, tipo: 'arma', arma: vecchia.id, rar: vecchia.rar, x: s.x + 0.6, z: s.z, preso: false }; n.g = modelloBottino(n); bottino.push(n); } }
+      else if (scambia || s.bot) { const k = s.bot ? (s.armi[0].id === 'grillo' ? 0 : s.armi[1].id === 'grillo' ? 1 : s.armi[0].rar <= s.armi[1].rar ? 0 : 1) : s.ai; if (s.bot && s.armi[k].rar > o.rar && s.armi[k].id !== 'grillo') return false; const vecchia = s.armi[k]; s.armi[k] = w; s.ai = k; o.preso = true; if (!gara) { const n = { id: bottino.length, tipo: 'arma', arma: vecchia.id, rar: vecchia.rar, x: s.x + 0.6, z: s.z, preso: false }; bottino.push(n); modelloBottino(n); } }
       if (o.preso) { cambiaSagoma(s); if (s.io) aggVista(true); }
     } else if (o.tipo === 'corazza') { if (s.scudo >= RG.ULTIMA.corazza) return false; s.scudo = Math.min(RG.ULTIMA.corazza, s.scudo + o.n); o.preso = true; }
     else if (o.tipo === 'fiala') { if (s.hp >= RG.VITA) return false; s.hp = Math.min(RG.VITA, s.hp + o.n); o.preso = true; }
     else { if (s.granate >= 3) return false; s.granate++; o.preso = true; }
-    if (o.preso) { o.g.visible = false; if (s.io) { SN.raccogli(); if (gara) { mieiPresi.push(o.id); if (mieiPresi.length > 12) mieiPresi.shift(); } } }
+    if (o.preso) { bot3.togli(o); if (s.io) { SN.raccogli(); if (gara) { mieiPresi.push(o.id); if (mieiPresi.length > 12) mieiPresi.shift(); } } }
     return o.preso;
   }
   function raccogliVicino(s) { bottino.forEach(o => { if (!o.preso && o.tipo !== 'arma' && Math.hypot(s.x - o.x, s.z - o.z) < 1.2) raccogli(s, o); }); }
@@ -601,7 +610,7 @@
     const z = RG.zona(cerchi, tGara);
     zonaMesh.scale.set(Math.max(0.5, z.r), 1, Math.max(0.5, z.r)); zonaMesh.position.x = z.x; zonaMesh.position.z = z.z; zonaMesh.material.map.offset.x += dt * 0.004;
     const p = z.prossima; zonaProx.visible = !!p && p.r > 0; if (p) { zonaProx.scale.set(p.r, p.r, 1); zonaProx.position.x = p.x; zonaProx.position.z = p.z; }
-    bottino.forEach(o => { if (!o.preso) { o.g.userData.p.rotation.y += dt * 1.5; o.g.userData.p.position.y = 0.6 + Math.sin(tGara * 2 + o.id) * 0.08; } });
+    if (bot3) bot3.gira(tGara);
     tZonaDanno -= dt; const tick = tZonaDanno <= 0; if (tick) tZonaDanno = 1;
     soldati.forEach(s => { if (!s.vivo || s.remoto) return; if (RG.fuoriZona(z, s.x, s.z) && tick) { s.hp -= z.danno; s.tDanno = 0; if (s.io) { SN.buio(); scossa = Math.min(1, scossa + 0.25); } if (s.hp <= 0) elimina(s, null, false, 'buio'); } });
     if (io && io.vivo) {
@@ -741,7 +750,7 @@
     modo = RG.MODALITA[o.modo]; nPartita++;
     const mappa = o.modo === 'ultima' ? RG.mappaUltima(o.seme) : RG.MAPPE[o.mappa];
     preparaMappa(mappa);
-    punti = [0, 0]; vinti = [0, 0]; round = 0; gufo = [0, 0]; xpPartita = 0; granate.length = 0; effetti.length = 0; serieIo.length = 0; lampioni = []; sig = null; bottino = []; cerchi = null; zonaMesh = null; spetta = null; fineInfo = null; azione = null;
+    punti = [0, 0]; vinti = [0, 0]; round = 0; gufo = [0, 0]; xpPartita = 0; granate.length = 0; effetti.length = 0; serieIo.length = 0; lampioni = []; sig = null; bottino = []; bot3 = null; cerchi = null; zonaMesh = null; spetta = null; fineInfo = null; azione = null;
     soldati = o.giocatori.map((g, i) => nuovoSoldato(Object.assign({ conAvatar: false, idx: i, lvl: RG.LIVELLI[sel.liv], tVede: Math.random() * 0.2, classe: g.io ? sel.classe : g.classe !== undefined ? g.classe : Math.floor(Math.random() * RG.CLASSI.length) }, g)));
     io = soldati.find(s => s.io);
     soldati.forEach(s => { if (!s.io) creaAvatar(s); });
@@ -1005,7 +1014,7 @@
       if (Array.isArray(d.gr)) d.gr.forEach(q => { if (Array.isArray(q) && nn(q[0], 0) > r.nGr) { r.nGr = q[0]; if (stato === 'gara') lancia(s, { x: nn(q[1], 0), y: nn(q[2], 1), z: nn(q[3], 0), vx: nn(q[4], 0), vy: nn(q[5], 0), vz: nn(q[6], 0) }); } });
       if (Array.isArray(d.mo)) d.mo.forEach(q => { if (Array.isArray(q) && nn(q[0], 0) > r.nMo) { r.nMo = q[0]; if (s.vivo) { const da = soldati.find(x => x.id === String(q[1])) || null; elimina(s, da, !!q[2], String(q[3] || '')); } } });
       if (Array.isArray(d.az)) d.az.forEach(q => { if (Array.isArray(q) && nn(q[0], 0) > r.nAz) { r.nAz = q[0]; if (q[1] === 'serie' && RG.SERIE.some(x => x.id === q[2])) usaSerie(s, q[2]); else if (sig && capo() && (q[1] === 'piazza' || q[1] === 'spegni')) completaAzione(s, { tipo: q[1], sito: clamp(nn(q[2], 0), 0, 1) }); } });
-      if (Array.isArray(d.pk)) d.pk.forEach(id => { if (!r.pk.has(id)) { r.pk.add(id); const o = bottino.find(x => x.id === id); if (o && !o.preso) { o.preso = true; o.g.visible = false; } } });
+      if (Array.isArray(d.pk)) d.pk.forEach(id => { if (!r.pk.has(id)) { r.pk.add(id); const o = bottino.find(x => x.id === id); if (o && !o.preso) { o.preso = true; if (bot3) bot3.togli(o); } } });
       if (!s.vivo && d.vi && stato !== 'fine' && modo.rinascita) { s.vivo = true; s.hp = RG.VITA; s.morto = 0; if (s.av) { s.av.root.visible = true; s.av.root.rotation.x = 0; } }
       s.hp = s.vivo ? nn(d.hp, s.hp) : 0;
     });
@@ -1160,7 +1169,7 @@ body.fr-attivo #fr-hud{display:block}
   // per le prove automatiche
   F._s = () => ({ mirK, tCambio, azione, C, stato, modo: modo.id, soldati, io, punti, vinti, round, lampioni, sig, tGara, mp, bottino, sel, gara, cerchi });
   F._via = o => { Object.assign(sel, o || {}); via(); };
-  F._scen = () => scen;
+  F._scen = () => scen; F._fx = () => fx; F._bot3 = () => bot3;
   F._salta = () => { if (stato === 'conto') tStato = 0.01; };
   // simula 'sec' secondi senza disegnare (prove nel browser)
   F._simula = (sec, dt) => { dt = dt || 0.05; const r = { domElement: { width: 1280, height: 720 }, render() { } }; let t = 0; for (let i = 0; i < sec / dt && F.attivo; i++) { t += dt; F.frame(dt, t, r); if (stato === 'fine') break; } return stato; };

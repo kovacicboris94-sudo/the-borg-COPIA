@@ -180,6 +180,27 @@
     g.userData.bocca = -L * 0.78; return g;
   }
 
+  /* ---------- fonde tanti pezzi in una geometria sola (il colore di ogni pezzo va sui suoi punti) ---------- */
+  function fondi(radice, opz) {
+    const pezzi = Array.isArray(radice) ? radice : null, P = [], Nn = [], Cc = [], U = [], m4 = new T.Matrix4(), n3 = new T.Matrix3(), inv = new T.Matrix4(), v = new T.Vector3(), c = new T.Color(), tiene = (opz && opz.solo) || null;
+    const uno = o => {
+      if (!o.isMesh || (tiene && !tiene(o))) return; let g = o.geometry; if (g.index) g = g.toNonIndexed();
+      m4.multiplyMatrices(inv, o.matrixWorld); n3.getNormalMatrix(m4);
+      const p = g.attributes.position, n = g.attributes.normal, u = g.attributes.uv, cc = g.attributes.color; if (o.material && o.material.color) c.copy(o.material.color); else c.setRGB(1, 1, 1);
+      for (let i = 0; i < p.count; i++) {
+        v.fromBufferAttribute(p, i).applyMatrix4(m4); P.push(v.x, v.y, v.z);
+        if (n) { v.fromBufferAttribute(n, i).applyMatrix3(n3).normalize(); Nn.push(v.x, v.y, v.z); } else Nn.push(0, 1, 0);
+        if (cc) Cc.push(cc.getX(i) * c.r, cc.getY(i) * c.g, cc.getZ(i) * c.b); else Cc.push(c.r, c.g, c.b);
+        if (u) U.push(u.getX(i), u.getY(i)); else U.push(0, 0);
+      }
+      if (g !== o.geometry) g.dispose();
+    };
+    if (pezzi) pezzi.forEach(o => { o.updateMatrixWorld(true); o.traverse(uno); });
+    else { radice.updateMatrixWorld(true); inv.copy(radice.matrixWorld).invert(); radice.traverse(uno); }
+    const geo = new T.BufferGeometry(); geo.setAttribute('position', new T.Float32BufferAttribute(P, 3)); geo.setAttribute('normal', new T.Float32BufferAttribute(Nn, 3)); geo.setAttribute('color', new T.Float32BufferAttribute(Cc, 3)); geo.setAttribute('uv', new T.Float32BufferAttribute(U, 2));
+    return geo;
+  }
+
   /* ---------- suoni (sintetizzati) ---------- */
   let ac = null, mst = null, rum = null;
   function audio() {
@@ -230,5 +251,5 @@
     avviso() { if (muti()) return; const t = ac.currentTime; [0, 0.18].forEach(d => tono(mst, t + d, 740, 740, 0.08, 0.14, 'triangle')); }
   };
 
-  B.FronteArmi = { inMano, sagoma, POSA, suoni: S };
+  B.FronteArmi = { inMano, sagoma, fondi, POSA, suoni: S };
 })();
