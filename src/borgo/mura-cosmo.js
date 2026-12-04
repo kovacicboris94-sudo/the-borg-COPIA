@@ -475,51 +475,190 @@
     }
     seme = 182301878;   // (come sopra)
 
-    /* ---------- pianeti: fasce di nubi mosse, alone d'atmosfera sul bordo, anelli a piu' fasce, lune che girano ---------- */
-    // pianeta gassoso: fasce ondulate (le onde fanno giri interi: il disegno si chiude bene), venature e una tempesta ovale
-    function texGas(cols, n, tempesta) {
-      const S = 256, [cv, x] = B.tela(S, S); x.fillStyle = cols[0]; x.fillRect(0, 0, S, S);
-      for (let i = 1; i < n; i++) {
-        const y0 = i * S / n, k = 1 + Math.floor(rnd(0, 3)), amp = rnd(1.5, 5), ph = rnd(0, 6.28);
-        x.fillStyle = cols[i % cols.length]; x.beginPath(); x.moveTo(0, y0 + Math.sin(ph) * amp);
-        for (let px = 8; px <= S; px += 8) x.lineTo(px, y0 + Math.sin(px / S * PI * 2 * k + ph) * amp);
-        x.lineTo(S, S); x.lineTo(0, S); x.fill();
-      }
-      for (let i = 0; i < 70; i++) { x.fillStyle = (i % 3 ? 'rgba(255,255,255,' : 'rgba(60,30,40,') + rnd(0.03, 0.11).toFixed(3) + ')'; x.fillRect(0, rnd(0, S), S, rnd(1, 3.5)); }
-      if (tempesta) {
-        x.fillStyle = tempesta[0]; x.beginPath(); x.ellipse(S * 0.3, S * 0.6, 22, 10, 0, 0, 7); x.fill();
-        x.fillStyle = tempesta[1]; x.beginPath(); x.ellipse(S * 0.3, S * 0.6, 14, 5.5, 0, 0, 7); x.fill();
-        x.strokeStyle = 'rgba(255,255,255,.22)'; x.lineWidth = 1.5; x.beginPath(); x.ellipse(S * 0.3, S * 0.6, 27, 13, 0, 0, 7); x.stroke();
-      }
-      // calotte ai poli appena piu' scure
-      const g = x.createLinearGradient(0, 0, 0, S); g.addColorStop(0, 'rgba(40,20,50,.35)'); g.addColorStop(0.16, 'rgba(40,20,50,0)'); g.addColorStop(0.84, 'rgba(40,20,50,0)'); g.addColorStop(1, 'rgba(40,20,50,.35)');
-      x.fillStyle = g; x.fillRect(0, 0, S, S);
-      return B.tex(cv);
-    }
-    // alone d'atmosfera: un anello di luce morbida attorno al disco (uno sprite dietro al pianeta, niente luci vere)
-    const texAtmo = (() => {
-      const [cv, x] = B.tela(128, 128), rg = x.createRadialGradient(64, 64, 0, 64, 64, 64);
-      rg.addColorStop(0, 'rgba(255,255,255,0)'); rg.addColorStop(0.6, 'rgba(255,255,255,0)'); rg.addColorStop(0.7, 'rgba(255,255,255,.75)'); rg.addColorStop(0.8, 'rgba(255,255,255,.26)'); rg.addColorStop(1, 'rgba(255,255,255,0)');
-      x.fillStyle = rg; x.fillRect(0, 0, 128, 128); return B.tex(cv);
-    })();
+    /* ---------- pianeti: sfere lisce calcolate pixel per pixel ----------
+       Ogni pianeta e' una sfera con un materiale calcolato (niente disegni da ingrandire: resta nitido anche col telescopio):
+       - la luce arriva dal sole del borgo (cambia con giorno, tramonto e notte): lato in luce, lato in ombra e in mezzo
+         un passaggio morbido; il bordo del disco e' piu' scuro, come nelle sfere vere;
+       - gassosi: fasce di nubi che scorrono a velocita' diverse, vortici, una tempesta ovale; rocciosi: mari scuri e crateri
+         con l'orlo in luce e l'ombra dentro;
+       - l'atmosfera e' un velo di luce sul bordo, piu' un guscio appena piu' grande che sfuma nel buio (segue la sfera
+         con ogni camera, niente piu' sprite che non combacia).
+       Ogni pianeta sta in un gruppo (quello col nome per il telescopio): il gruppo e' inclinato, il pianeta ci gira dentro.
+       B.Cosmo.pianeti = l'elenco (per le prove); B.Cosmo.atmosfera(nome) = sposta il sole dei pianeti. */
+    const RUM = B.Cosmo.rumore;
+    const tintaP = { value: new T.Color(1, 1, 1) }, tempoP = { value: 0 }, soli = [], versoSole = new T.Vector3(-0.49, 0.54, 0.68), vB = new T.Vector3();
+    B.Cosmo.atmosfera = nome => {
+      const a = B.CFG.atmosfere[nome]; if (!a) return;
+      // lo stesso sole che fa le ombre in piazza, un po' piu' basso (cosi' la parte in ombra si vede di lato e non solo sotto)
+      const d = a.soleDir || [-10, 15, -5]; versoSole.set(d[0], d[1] * 0.55, d[2]).normalize();
+      tintaP.value.setHex(a.sole).lerp(new T.Color(1, 1, 1), 0.72);   // appena tinta dalla luce del momento
+      // ogni pianeta ha il suo sole: e' quello del borgo, girato quel tanto che basta perche' dalla piazza
+      // si veda sempre un po' piu' di mezzo disco in luce (mai un pianeta tutto buio perche' ha il sole dietro)
+      soli.forEach(q => {
+        vB.set(CX - q.g.position.x, 0, CZ - q.g.position.z).normalize();
+        const k = versoSole.dot(vB); q.u.value.copy(versoSole); if (k < 0.16) q.u.value.addScaledVector(vB, 0.16 - k); q.u.value.normalize();
+      });
+    };
+    // dal punto della sfera al sole e all'occhio, nel verso del pianeta (cosi' il disegno gira con lui e la luce resta ferma)
+    const VS_PIANETA = [
+      'uniform vec3 sole;',
+      'varying vec3 vO; varying vec3 vL; varying vec3 vV;',
+      'void main(){',
+      '  vO = normalize(position);',
+      '  vec4 pw = modelMatrix * vec4(position, 1.0);',
+      '  mat3 giro = mat3(modelMatrix);',
+      '  // camera del gioco (senza prospettiva): si guarda sempre nello stesso verso; telescopio: dal punto verso l\'occhio',
+      '  vec3 occhio = projectionMatrix[3][3] > 0.5 ? vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]) : cameraPosition - pw.xyz;',
+      '  vL = normalize(sole * giro); vV = normalize(occhio * giro);',
+      '  gl_Position = projectionMatrix * viewMatrix * pw;',
+      '}'
+    ].join('\n');
+    const FS_TESTA = [
+      'uniform sampler2D rum; uniform float t; uniform vec3 tinta;',
+      'uniform vec3 c0; uniform vec3 c1; uniform vec3 c2; uniform vec3 c3; uniform vec3 cT; uniform vec3 cA;',
+      'uniform vec4 fa;   // fasce (o grandezza dei mari), turbolenza, seme, forza dell\'atmosfera',
+      'uniform vec4 tp;   // la tempesta: dove (xyz) e quanto e\' grande (0 = niente)',
+      'varying vec3 vO; varying vec3 vL; varying vec3 vV;',
+      RUM.glsl
+    ].join('\n');
+    // pianeta gassoso
+    const FS_GAS = [
+      FS_TESTA,
+      'void main(){',
+      '  vec3 n = normalize(vO), L = normalize(vL), V = normalize(vV);',
+      '  float lat = n.y, seme = fa.z;',
+      '  // le fasce scorrono a velocita\' diverse: la longitudine gira secondo la latitudine',
+      '  float gi = t * 0.016 * sin(lat * fa.x * 1.3 + seme), cs = cos(gi), sn = sin(gi);',
+      '  vec3 q = vec3(n.x * cs - n.z * sn, n.y, n.x * sn + n.z * cs);',
+      '  // la tempesta ovale: piega le fasce attorno a se\' e dentro gira a spirale',
+      '  float rt = 9.0, ang = 0.0;',
+      '  if (tp.w > 0.0) { vec3 est = normalize(cross(vec3(0.0, 1.0, 0.0), tp.xyz)), nord = cross(tp.xyz, est), dd = n - tp.xyz; vec2 e = vec2(dot(dd, est), dot(dd, nord) * 1.8) / tp.w; rt = length(e); ang = atan(e.y, e.x); }',
+      '  float vic = exp(-rt * rt * 0.7);',
+      '  vec2 w1 = rumore(q * vec3(2.2, 6.5, 2.2) + seme);',
+      '  vec2 w2 = rumore(q * vec3(5.0, 15.0, 5.0) + w1.x * 2.2 + seme * 1.7);',
+      '  vec2 w3 = rumore(q * vec3(12.0, 34.0, 12.0) + w2.y * 1.6);',
+      '  float s = lat * fa.x + ((w1.x - 0.5) * 1.5 + (w2.x - 0.5) * 0.7) * fa.y + vic * sin(ang) * 0.9;',
+      '  float a = 0.5 + 0.5 * sin(s * 3.14159), b = 0.5 + 0.5 * sin(s * 2.37 + 1.3 + w1.y * 2.4);',
+      '  vec3 col = mix(c0, c1, smoothstep(0.22, 0.78, a));',
+      '  col = mix(col, c2, smoothstep(0.35, 0.9, b) * 0.62);',
+      '  col = mix(col, c3, smoothstep(0.52, 0.86, w2.y * 0.6 + w3.x * 0.4) * (0.25 + 0.5 * a));     // venature scure dentro le fasce',
+      '  col *= 0.88 + 0.24 * w3.y;',
+      '  if (rt < 1.6) {',
+      '    float sp = rumore(vec3(cos(ang + (1.5 - rt) * 3.0 + t * 0.05), sin(ang + (1.5 - rt) * 3.0 + t * 0.05), rt) * 2.6 + seme).x;',
+      '    vec3 ct = mix(cT, cT * 1.5 + 0.1, smoothstep(0.35, 0.8, sp) * 0.6) * (0.75 + 0.25 * smoothstep(0.0, 0.7, rt));',
+      '    col = mix(col, ct, smoothstep(1.0, 0.82, rt));',
+      '    col = mix(col, c2 * 1.08, smoothstep(0.16, 0.0, abs(rt - 1.12)) * 0.55);             // il collare chiaro',
+      '  }',
+      '  col = mix(col, col * vec3(0.5, 0.46, 0.6), smoothstep(0.62, 0.98, abs(lat)));        // calotte ai poli piu\' scure',
+      '  float nl = dot(n, L), nv = clamp(dot(n, V), 0.0, 1.0);',
+      '  float luce = smoothstep(-0.14, 0.4, nl) * (0.6 + 0.4 * clamp(nl, 0.0, 1.0));',
+      '  OMBRA_ANELLI',
+      '  float lembo = mix(0.5, 1.0, pow(nv, 0.5));                                            // il bordo del disco e\' piu\' scuro',
+      '  vec3 c = col * tinta * luce * lembo + col * vec3(0.05, 0.05, 0.085);                // lato in ombra: non nero, un filo di blu',
+      '  // atmosfera: un velo di luce sul bordo, dal lato del sole (e un po\' oltre: la luce gira attorno)',
+      '  float fr = pow(1.0 - nv, 3.0);',
+      '  c += cA * fr * fa.w * (0.1 + 0.9 * smoothstep(-0.3, 0.25, nl));',
+      '  c = mix(c, c * vec3(1.12, 0.74, 0.55), smoothstep(0.34, -0.06, nl) * smoothstep(-0.2, 0.06, nl) * 0.7);   // tramonto lungo il confine dell\'ombra',
+      '  gl_FragColor = vec4(c, 1.0);',
+      '}'
+    ].join('\n');
+    // pianeta roccioso: mari scuri, grana, crateri di quattro grandezze (ognuno nella sua casella: una lettura per strato)
+    const FS_ROCCIA = [
+      FS_TESTA,
+      'void main(){',
+      '  vec3 n = normalize(vO), L = normalize(vL), V = normalize(vV);',
+      '  float seme = fa.z;',
+      '  vec2 m1 = rumore(n * fa.x + seme), m2 = rumore(n * fa.x * 2.6 + 3.1 + seme), m3 = rumore(n * 13.0 + seme), m4 = rumore(n * 37.0);',
+      '  float mari = smoothstep(0.47, 0.6, m1.x * 0.62 + m2.x * 0.38);',
+      '  vec3 col = mix(c0, c1, mari * 0.9);',
+      '  col *= 0.84 + 0.3 * (m3.x * 0.6 + m4.x * 0.4);',
+      '  vec3 nn = n; float sc = 2.6;',
+      '  for (int k = 0; k < 4; k++) {',
+      '    vec3 p = n * sc + float(k) * 7.3 + seme, ce = floor(p);',
+      '    vec4 h = texture2D(rum, (ce.xy + vec2(37.0, 17.0) * ce.z + 0.5) / 256.0);',
+      '    vec3 d = p - (ce + 0.5 + (h.rgb - 0.5) * 0.4); float rad = 0.13 + 0.17 * h.a, r = length(d) / rad;',
+      '    if (r < 1.4) {',
+      '      vec3 fuori = d - n * dot(d, n); fuori /= max(1e-4, length(fuori));',
+      '      // dentro la conca il terreno sale verso l\'orlo, fuori dall\'orlo scende',
+      '      float pend = r < 1.0 ? smoothstep(0.15, 0.95, r) * 1.15 : -smoothstep(1.4, 1.0, r) * 0.85;',
+      '      nn -= fuori * pend * fa.y;',
+      '      col = mix(col, c2, smoothstep(1.0, 0.55, r) * 0.38);                 // il fondo scuro',
+      '      col = mix(col, c3, smoothstep(1.4, 1.0, r) * step(1.0, r) * 0.3);    // l\'orlo e i detriti chiari',
+      '    }',
+      '    sc *= 2.15;',
+      '  }',
+      '  nn = normalize(nn);',
+      '  float nl = dot(n, L), nv = clamp(dot(n, V), 0.0, 1.0);',
+      '  float luce = smoothstep(-0.04, 0.16, nl) * pow(clamp(dot(nn, L) * 0.85 + 0.15, 0.0, 1.0), 0.8);',
+      '  float lembo = mix(0.78, 1.0, pow(nv, 0.5));',
+      '  // lato in ombra: la luce che torna dal borgo lo fa intravedere',
+      '  vec3 c = col * tinta * luce * lembo * 1.08 + col * vec3(0.07, 0.075, 0.12) * (0.6 + 0.4 * clamp(dot(nn, V), 0.0, 1.0));',
+      '  c += cA * pow(1.0 - nv, 3.0) * fa.w * (0.1 + 0.9 * smoothstep(-0.3, 0.25, nl));',
+      '  gl_FragColor = vec4(c, 1.0);',
+      '}'
+    ].join('\n');
+    // il guscio dell'atmosfera: luce che sfuma dal bordo del pianeta verso il buio (ks = quanto e' piu' grande del pianeta)
+    const FS_GUSCIO = [
+      'uniform vec3 cA; uniform float ks; uniform float forza;',
+      'varying vec3 vO; varying vec3 vL; varying vec3 vV;',
+      'void main(){',
+      '  vec3 n = normalize(vO), L = normalize(vL), V = normalize(vV);',
+      '  float cv = dot(n, V), b = ks * sqrt(max(0.0, 1.0 - cv * cv));           // a che distanza dal centro passa lo sguardo (1 = bordo del pianeta)',
+      '  if (b < 0.985) discard;',
+      '  float g = pow(clamp(1.0 - (b - 1.0) / (ks - 1.0), 0.0, 1.0), 2.6) * smoothstep(0.985, 1.0, b);',
+      '  vec3 bordo = normalize(n - V * cv);                                        // il punto del bordo piu\' vicino',
+      '  float sole = smoothstep(-0.45, 0.35, dot(bordo, L)), contro = smoothstep(0.2, -0.9, dot(V, L));   // controluce: l\'atmosfera si accende tutta',
+      '  gl_FragColor = vec4(cA * g * forza * (0.06 + sole * (0.8 + 0.5 * contro)), 1.0);',
+      '}'
+    ].join('\n');
+    const col3 = c => { const k = new T.Color(c); return new T.Vector3(k.r, k.g, k.b); };
     const pianeti = [], lune = [];
-    function pianeta(x, y, z, r, mat, vel, atmo) {
-      const p = new T.Mesh(new T.SphereGeometry(r, 32, 24), mat); p.position.set(x, y, z); p.castShadow = p.receiveShadow = false; p.userData.vivo = true; scene.add(p); pianeti.push([p, vel]);
-      if (atmo) { const a = new T.Sprite(new T.SpriteMaterial({ map: texAtmo, color: atmo, transparent: true, blending: T.AdditiveBlending, depthWrite: false, opacity: 0.8 })); const k = r * 2 / 0.69; a.scale.set(k, k, 1); p.add(a); }
-      return p;
+    B.Cosmo.pianeti = [];
+    /* o: { r, tipo: 'gas' | 'roccia', col: [4 colori], tempesta: [colore, x, y, z, grandezza], atmo: colore, forza: quanto si vede l'atmosfera,
+            fasce, mosso, seme, vel: giri, incl: [x, z] inclinazione dell'asse, seg: spicchi della sfera } */
+    function pianeta(x, y, z, o) {
+      const g = new T.Group(); g.position.set(x, y, z); if (o.incl) g.rotation.set(o.incl[0], 0, o.incl[1]); g.userData.vivo = true; scene.add(g);
+      const soleP = { value: new T.Vector3() }; soli.push({ g, u: soleP });
+      const tp = o.tempesta ? new T.Vector4(o.tempesta[1], o.tempesta[2], o.tempesta[3], 0).normalize().setW(o.tempesta[4]) : new T.Vector4(0, 0, 1, 0);
+      const mat = new T.ShaderMaterial({
+        uniforms: {
+          rum: { value: RUM.tex }, t: tempoP, sole: soleP, tinta: tintaP,
+          c0: { value: col3(o.col[0]) }, c1: { value: col3(o.col[1]) }, c2: { value: col3(o.col[2]) }, c3: { value: col3(o.col[3]) },
+          cT: { value: col3(o.tempesta ? o.tempesta[0] : '#000000') }, cA: { value: col3(o.atmo || '#000000') },
+          fa: { value: new T.Vector4(o.fasce, o.mosso, o.seme, o.atmo ? (o.forza || 1) : 0) }, tp: { value: tp }
+        },
+        vertexShader: VS_PIANETA, fragmentShader: (o.tipo === 'roccia' ? FS_ROCCIA : FS_GAS).replace('OMBRA_ANELLI', ''), fog: false
+      });
+      const seg = o.seg || 64, p = new T.Mesh(new T.SphereGeometry(o.r, seg, seg / 2), mat); p.castShadow = p.receiveShadow = false; g.add(p);
+      let guscio = null;
+      if (o.atmo && o.tipo !== 'roccia') {
+        const ks = 1.17;
+        guscio = new T.Mesh(new T.SphereGeometry(o.r * ks, 32, 16), new T.ShaderMaterial({
+          uniforms: { sole: soleP, cA: { value: col3(o.atmo) }, ks: { value: ks }, forza: { value: (o.forza || 1) * 0.62 } },
+          vertexShader: VS_PIANETA, fragmentShader: FS_GUSCIO, transparent: true, blending: T.AdditiveBlending, depthWrite: false, fog: false
+        }));
+        guscio.castShadow = guscio.receiveShadow = false; guscio.renderOrder = 1; g.add(guscio);
+      }
+      g.userData.sole = soleP;
+      pianeti.push([p, o.vel]); B.Cosmo.pianeti.push({ gruppo: g, sfera: p, guscio, r: o.r });
+      return g;
     }
     // una luna che gira attorno al suo pianeta (non e' figlia del pianeta: non ruota con lui)
     function luna(p, r, dist, vel, col, incl, nome) {
       const m = new T.Mesh(new T.IcosahedronGeometry(r, 2), M(col)); m.castShadow = m.receiveShadow = false; m.userData.vivo = true; nomina(m, nome); scene.add(m);
       lune.push({ m, p, dist, vel, incl, f: lune.length * 2.1 });
     }
-    const toon = map => new T.MeshToonMaterial({ map, gradientMap: gm });
     // il gigante a strisce, a nord-ovest
-    const giga = pianeta(CX - 80, -14, CZ - 120, 24, toon(texGas(['#e7b67a', '#d58e5c', '#f2d3a0', '#c97a52', '#e9c08c', '#b9683f'], 13, ['#b4472f', '#e08a5a'])), 0.05, 0xffc890);
-    giga.rotation.z = 0.25; nomina(giga, 'Il Gigante a strisce');
+    const giga = nomina(pianeta(CX - 80, -14, CZ - 120, {
+      r: 24, tipo: 'gas', col: ['#edb974', '#b4522b', '#f6dfae', '#74331f'], tempesta: ['#c2331c', 0.72, -0.34, 0.6, 0.2], atmo: '#ffb46e',
+      fasce: 6.5, mosso: 1, seme: 3.7, vel: 0.05, incl: [0.12, 0.25], seg: 96
+    }), 'Il Gigante a strisce');
     luna(giga, 2.1, 34, 0.11, '#cfc4b4', 0.3, 'Una luna del Gigante'); luna(giga, 1.3, 42, -0.07, '#9fb4c8', -0.5, 'Una luna del Gigante');
     // quello con gli anelli, a est
-    const anello = nomina(pianeta(CX + 112, -12, CZ - 40, 13, toon(texGas(['#9ec7e8', '#b9d8ef', '#88b2dc', '#cfe4f5', '#7aa6d4'], 9)), 0.08, 0xa8d4ff), 'Il pianeta con gli anelli');
+    const anello = nomina(pianeta(CX + 112, -12, CZ - 40, {
+      r: 13, tipo: 'gas', col: ['#3d8fd6', '#1c4c9c', '#93dcf2', '#15357a'], atmo: '#7cc9ff',
+      fasce: 4.5, mosso: 0.75, seme: 11.2, vel: 0.08
+    }), 'Il pianeta con gli anelli');
     {
       // anelli: piu' fasce di polvere con i vuoti in mezzo
       const [cv, x] = B.tela(256, 4);
@@ -531,25 +670,22 @@
       const ge = new T.RingGeometry(16, 30, 64, 1), uv = ge.attributes.uv, p = ge.attributes.position;
       for (let i = 0; i < uv.count; i++) { const rr = Math.hypot(p.getX(i), p.getY(i)); uv.setXY(i, (rr - 16) / 14, 0.5); }
       const ri = new T.Mesh(ge, new T.MeshBasicMaterial({ map: B.tex(cv), transparent: true, side: T.DoubleSide, depthWrite: false }));
-      ri.rotation.x = -PI / 2 + 0.45; ri.rotation.y = 0.3; ri.userData.vivo = true; anello.add(ri);
+      ri.rotation.x = -PI / 2 + 0.45; ri.rotation.y = 0.3; ri.renderOrder = 2; anello.add(ri);
     }
     // la luna piena di crateri, a sud-ovest
-    {
-      const [cv, x] = B.tela(512, 256); x.fillStyle = '#d9d4e6'; x.fillRect(0, 0, 512, 256);
-      for (let i = 0; i < 9; i++) { x.fillStyle = 'rgba(150,145,185,.42)'; x.beginPath(); x.ellipse(rnd(0, 512), rnd(50, 206), rnd(30, 70), rnd(18, 40), rnd(0, 3), 0, 7); x.fill(); }   // i "mari"
-      for (let i = 0; i < 70; i++) {
-        const px = rnd(0, 512), py = rnd(14, 242), r = i < 8 ? rnd(12, 20) : rnd(2.5, 9), lw = 1 / Math.max(0.35, Math.sin(PI * py / 256));
-        x.fillStyle = 'rgba(96,88,132,.5)'; x.beginPath(); x.ellipse(px, py, r * lw, r, 0, 0, 7); x.fill();                                   // ombra del bordo
-        x.fillStyle = 'rgba(190,184,214,.9)'; x.beginPath(); x.ellipse(px + r * 0.14 * lw, py + r * 0.16, r * 0.84 * lw, r * 0.84, 0, 0, 7); x.fill();   // fondo
-        x.strokeStyle = 'rgba(255,255,255,.55)'; x.lineWidth = Math.max(1, r * 0.14); x.beginPath(); x.ellipse(px, py, r * lw, r, 0, 2.2, 5.2); x.stroke();   // orlo in luce
-        if (i < 8) { x.fillStyle = 'rgba(235,232,246,.8)'; x.beginPath(); x.ellipse(px + r * 0.1 * lw, py + r * 0.1, r * 0.16 * lw, r * 0.16, 0, 0, 7); x.fill(); }   // picco al centro
-      }
-      nomina(pianeta(CX - 108, -20, CZ + 70, 8, toon(B.tex(cv)), 0.03, 0xd8dcff), 'La Luna del Borgo');
-    }
+    nomina(pianeta(CX - 108, -20, CZ + 70, {
+      r: 8, tipo: 'roccia', col: ['#d2cee4', '#8581ac', '#5d5884', '#f6f4ff'], atmo: '#b9c4ff', forza: 0.22,
+      fasce: 1.5, mosso: 1, seme: 5.3, vel: 0.03, incl: [0.2, -0.1]
+    }), 'La Luna del Borgo');
     // un piccolo pianeta rosa, lontano a sud-est, con la sua lunetta
-    const rosa = nomina(pianeta(CX + 95, -40, CZ + 105, 10, toon(texGas(['#f2a5c8', '#e58ab4', '#f7c4da', '#d977a6'], 8, ['#c9578f', '#f3b3d2'])), 0.06, 0xffb0d8), 'Il pianetino rosa');
+    const rosa = nomina(pianeta(CX + 95, -40, CZ + 105, {
+      r: 10, tipo: 'gas', col: ['#ec6aa4', '#a52c78', '#ffb9d6', '#6a2a86'], tempesta: ['#fff1f7', -0.5, 0.42, 0.75, 0.16], atmo: '#ff8ccb',
+      fasce: 5, mosso: 1.5, seme: 21.9, vel: 0.06, incl: [-0.15, 0.3]
+    }), 'Il pianetino rosa');
     luna(rosa, 1.5, 17, 0.16, '#e9d9f2', 0.45, 'La lunetta del pianetino rosa');
+    B.Cosmo.atmosfera('giorno');
     anim.push((t, dt) => {
+      tempoP.value = t % 3600;
       pianeti.forEach(q => { q[0].rotation.y = t * q[1]; });
       lune.forEach(q => { const a = q.f + t * q.vel, c = q.p.position; q.m.position.set(c.x + Math.cos(a) * q.dist, c.y + Math.sin(a) * q.dist * Math.sin(q.incl), c.z + Math.sin(a) * q.dist * Math.cos(q.incl)); q.m.rotation.y = a; });
     });
