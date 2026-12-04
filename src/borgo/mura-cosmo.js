@@ -4,7 +4,7 @@
    Mura: torri con il tetto di coppi agli angoli, torri merlate a meta' dei
    lati, merli, edera e la Porta del Borgo a sud (chiusa: fuori c'e' il vuoto).
    Sotto l'isola: rocce sospese con i cristalli che brillano.
-   Intorno: la volta del cosmo (nebulose e stelle disegnate), stelle che
+   Intorno: la volta del cosmo (nebulose, Via Lattea e stelle calcolate pixel per pixel), stelle che
    brillano, pianeti che ruotano (uno con gli anelli, una luna), la cometa con
    la coda, asteroidi che girano attorno all'isola e stelle cadenti.
    Lo chiama piazza.js (B3.costruisciMuraCosmo); la minimappa disegna le mura
@@ -323,56 +323,120 @@
     /* =================================================================
        IL COSMO
        ================================================================= */
-    /* ---------- la volta: nebulose, Via Lattea e stelle disegnate su una grande sfera ---------- */
+    /* ---------- la volta: lo spazio profondo calcolato pixel per pixel (niente disegno da ingrandire: resta nitido a ogni zoom) ----------
+       Una sola sfera, un solo materiale. Per ogni pixel si parte dalla direzione in cui si guarda (dal centro della sfera):
+       - nebulose e Via Lattea: rumore morbido a piu' ottave, con le strisce di polvere scura;
+       - stelle: il cielo e' diviso in caselle (a fasce di latitudine, tutte grandi uguali) e ogni casella ha la sua stella,
+         tonda e larga pochi pixel dello schermo comunque si guardi (camera del gioco, telescopio, zoom);
+         sette strati di caselle sempre piu' fitte: zoomando col telescopio compaiono stelle nuove invece di quadretti;
+       B.Cosmo.volta = la sfera (per le prove e per chi vuole regolarla). */
     (function volta() {
       // numeri casuali suoi: cambiare il disegno del cielo non sposta il resto del cosmo
       let sv = 60221; const rv = (a, b) => { sv = (sv * 16807) % 2147483647; return a + (sv / 2147483647) * (b - a); };
-      const W = 2048, H = 1024, [cv, x] = B.tela(W, H);
-      const g = x.createLinearGradient(0, 0, 0, H);
-      g.addColorStop(0, '#100b2c'); g.addColorStop(0.4, '#1b1240'); g.addColorStop(0.7, '#130d34'); g.addColorStop(1, '#060417');
-      x.fillStyle = g; x.fillRect(0, 0, W, H);
-      // vicino ai poli la sfera stringe il disegno: li' le forme si disegnano piu' larghe, cosi' restano tonde
-      const largo = py => 1 / Math.max(0.3, Math.sin(PI * Math.min(0.98, Math.max(0.02, py / H))));
-      // una macchia morbida; se tocca il bordo destro o sinistro si ripete dall'altra parte (niente riga di giunzione nel cielo)
-      const macchia = (px, py, rx, ry, rot, c0, c1) => {
-        [0, -W, W].forEach(dx => {
-          if (px + dx + rx * 1.1 < 0 || px + dx - rx * 1.1 > W) return;
-          const rg = x.createRadialGradient(0, 0, 0, 0, 0, 1); rg.addColorStop(0, c0); rg.addColorStop(1, c1);
-          x.save(); x.translate(px + dx, py); x.rotate(rot); x.scale(rx, ry); x.fillStyle = rg; x.beginPath(); x.arc(0, 0, 1, 0, 7); x.fill(); x.restore();
-        });
-      };
-      // nebulose: macchie morbide colorate
-      const neb = [['rgba(170,90,220,', 0.4], ['rgba(80,170,230,', 0.32], ['rgba(240,110,170,', 0.3], ['rgba(110,90,240,', 0.36], ['rgba(60,200,190,', 0.24]];
-      for (let i = 0; i < 52; i++) {
-        const n = neb[i % neb.length], py = rv(H * 0.08, H * 0.92), r = rv(80, 290);
-        macchia(rv(0, W), py, r * rv(1.2, 2.2) * largo(py), r, rv(-0.4, 0.4), n[0] + n[1] + ')', n[0] + '0)');
+      // il rumore: 256x256 numeri a caso. Nel verde c'e' il rosso spostato di (37,17), nell'alfa il blu spostato:
+      // cosi' una sola lettura da' due "fette" vicine e il rumore in 3D costa pochissimo
+      const N = 256, ca = new Uint8Array(N * N), cb = new Uint8Array(N * N), dati = new Uint8Array(N * N * 4);
+      for (let i = 0; i < N * N; i++) { ca[i] = Math.floor(rv(0, 256)); cb[i] = Math.floor(rv(0, 256)); }
+      for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+        const i = y * N + x, j = ((y + 17) & 255) * N + ((x + 37) & 255);
+        dati[i * 4] = ca[i]; dati[i * 4 + 1] = ca[j]; dati[i * 4 + 2] = cb[i]; dati[i * 4 + 3] = cb[j];
       }
-      // la Via Lattea: una fascia chiara che attraversa tutto il cielo, con le sue strisce di polvere scura
-      const viaY = u => H * (0.5 + 0.27 * Math.sin(u * PI * 2 + 0.9));
-      for (let i = 0; i < 150; i++) { const u = rv(0, 1), py = viaY(u) + rv(-34, 34), r = rv(30, 95); macchia(u * W, py, r * 1.9 * largo(py), r, rv(-0.5, 0.5), 'rgba(200,205,255,' + rv(0.05, 0.11).toFixed(3) + ')', 'rgba(170,180,255,0)'); }
-      for (let i = 0; i < 46; i++) { const u = rv(0, 1), py = viaY(u) + rv(-13, 13), r = rv(10, 30); macchia(u * W, py, r * 3.2 * largo(py), r, rv(-0.3, 0.3), 'rgba(8,5,26,' + rv(0.3, 0.55).toFixed(2) + ')', 'rgba(8,5,26,0)'); }
-      // stelle: bianche, azzurre, dorate, qualcuna arancio. Quelle piu' grosse sono tonde con un piccolo alone
-      const COL = ['255,255,255', '255,255,255', '255,255,255', '214,228,255', '190,212,255', '200,220,255', '255,244,214', '255,226,170', '255,200,160'];
-      const stella = (px, py, s, a) => {
-        const c = COL[Math.floor(rv(0, COL.length))], lw = largo(py);
-        if (s < 1.5) { x.fillStyle = 'rgba(' + c + ',' + a.toFixed(2) + ')'; x.fillRect(px, py, s * lw, s); return; }
-        x.fillStyle = 'rgba(' + c + ',' + (a * 0.22).toFixed(2) + ')'; x.beginPath(); x.ellipse(px, py, s * 1.7 * lw, s * 1.7, 0, 0, 7); x.fill();
-        x.fillStyle = 'rgba(' + c + ',' + a.toFixed(2) + ')'; x.beginPath(); x.ellipse(px, py, s * 0.62 * lw, s * 0.62, 0, 0, 7); x.fill();
-      };
-      for (let i = 0; i < 4200; i++) stella(rv(0, W), rv(0, H), rv(0, 1) > 0.94 ? rv(1.6, 2.6) : rv(0.7, 1.5), rv(0.25, 1));
-      for (let i = 0; i < 2600; i++) { const u = rv(0, 1), d = (rv(-1, 1) + rv(-1, 1) + rv(-1, 1)) * 30; stella(u * W, viaY(u) + d, rv(0.5, 1.3), rv(0.2, 0.85)); }   // polvere di stelle lungo la Via Lattea
-      for (let k = 0; k < 7; k++) { const cx = rv(0, W), cy = rv(H * 0.2, H * 0.8); for (let i = 0; i < 26; i++) { const a = rv(0, 7), d = rv(0, 1) * rv(0, 1) * 26; stella(cx + Math.cos(a) * d * largo(cy), cy + Math.sin(a) * d, rv(0.7, 1.9), rv(0.5, 1)); } }   // ammassi
-      // qualche stella grande con la croce di luce
-      for (let i = 0; i < 44; i++) {
-        const px = rv(20, W - 20), py = rv(H * 0.14, H * 0.9), r = rv(7, 17), lw = largo(py), c = COL[3 + i % 5];
-        macchia(px, py, r * lw, r, 0, 'rgba(' + c + ',1)', 'rgba(' + c + ',0)'); macchia(px, py, r * 0.3 * lw, r * 0.3, 0, 'rgba(255,255,255,1)', 'rgba(255,255,255,0.2)');
-        x.fillStyle = 'rgba(' + c + ',.5)'; x.fillRect(px - r * 1.7 * lw, py - 0.6, r * 3.4 * lw, 1.2); x.fillRect(px - 0.6 * lw, py - r * 1.7, 1.2 * lw, r * 3.4);
-        x.fillStyle = 'rgba(' + c + ',.22)'; x.save(); x.translate(px, py); x.scale(lw, 1); x.rotate(PI / 4); x.fillRect(-r * 0.8, -0.5, r * 1.6, 1); x.fillRect(-0.5, -r * 0.8, 1, r * 1.6); x.restore();
-      }
-      const t = B.tex(cv); t.encoding = T.sRGBEncoding;
-      const sfera = new T.Mesh(new T.SphereGeometry(165, 48, 32), new T.MeshBasicMaterial({ map: t, side: T.BackSide, depthWrite: false, fog: false }));
+      const rum = new T.DataTexture(dati, N, N, T.RGBAFormat); rum.wrapS = rum.wrapT = T.RepeatWrapping; rum.magFilter = rum.minFilter = T.LinearFilter; rum.generateMipmaps = false; rum.needsUpdate = true;
+      // la Via Lattea: una fascia inclinata che attraversa tutto il cielo; "cuore" e' la direzione del suo centro luminoso
+      const viaN = new T.Vector3(0.44, 0.66, -0.61).normalize(), viaC = new T.Vector3(-0.72, 0.05, -0.69); viaC.addScaledVector(viaN, -viaC.dot(viaN)).normalize();
+      const v3 = v => 'vec3(' + v.x.toFixed(5) + ', ' + v.y.toFixed(5) + ', ' + v.z.toFixed(5) + ')';
+      const RAGGIO = 165;
+      const mat = new T.ShaderMaterial({
+        uniforms: { rum: { value: rum }, t: { value: 0 }, pr: { value: 1 }, px: { value: 0.0006 } },
+        defines: { DERIVATE: '' }, extensions: { derivatives: true },
+        vertexShader: 'varying vec3 vP;\nvoid main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+        fragmentShader: [
+          'uniform sampler2D rum; uniform float t; uniform float pr; uniform float px;',
+          'varying vec3 vP;',
+          'const float PI = 3.14159265;',
+          'const mat3 GIRA = mat3(0.00, 0.80, 0.60, -0.80, 0.36, -0.48, -0.60, -0.48, 0.64);',
+          'const vec3 VIA_N = ' + v3(viaN) + '; const vec3 VIA_C = ' + v3(viaC) + ';',
+          // rumore morbido in 3D, due valori per volta (una sola lettura)
+          'vec2 rumore(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);',
+          '  vec4 c = texture2D(rum, (i.xy + vec2(37.0, 17.0) * i.z + f.xy + 0.5) / 256.0); return mix(c.rb, c.ga, f.z); }',
+          'vec2 nubi5(vec3 p){ vec2 s = vec2(0.0); float a = 0.5; for (int k = 0; k < 5; k++) { s += a * rumore(p); p = GIRA * p * 2.02 + vec3(11.7, 5.3, 8.1); a *= 0.5; } return s; }',
+          'vec2 nubi4(vec3 p){ vec2 s = vec2(0.0); float a = 0.5; for (int k = 0; k < 4; k++) { s += a * rumore(p); p = GIRA * p * 2.03 + vec3(3.1, 14.2, 6.7); a *= 0.5; } return s; }',
+          'void main(){',
+          '  vec3 d = normalize(vP);',
+          // ----- nebulose
+          '  vec3 q = d * 1.7 + vec3(4.1, 2.7, 6.3);',
+          '  vec2 w1 = rumore(q), w2 = rumore(GIRA * q * 2.1 + vec3(7.7, 1.3, 3.9));',
+          '  vec3 qq = d * 2.6 + 1.1 * (vec3(w1, w2.x) - 0.5) + vec3(1.7, 9.2, 5.5);',
+          '  vec2 f = nubi5(qq);',
+          '  vec2 g = nubi4(GIRA * qq * 3.1 + vec3(f.yx - 0.5, 0.0) * 0.9);',
+          '  vec3 col = mix(vec3(0.016, 0.013, 0.046), vec3(0.036, 0.026, 0.092), smoothstep(0.25, 0.75, w1.y * 0.6 + f.y * 0.5));',
+          '  float zona = smoothstep(0.32, 0.62, w2.y * 0.55 + w1.x * 0.45);',
+          '  float neb = smoothstep(0.40, 0.80, f.x); neb *= (0.45 + 1.1 * g.y) * zona;',
+          '  float tinta = w1.y * 0.65 + f.y * 0.6;',
+          '  vec3 cn = mix(vec3(0.46, 0.13, 0.56), vec3(0.11, 0.25, 0.66), smoothstep(0.34, 0.56, tinta)); cn = mix(cn, vec3(0.05, 0.40, 0.44), smoothstep(0.60, 0.82, tinta));',
+          '  col += cn * neb * 0.82 + vec3(0.62, 0.20, 0.34) * neb * smoothstep(0.62, 0.92, f.x) * 0.5;',
+          // ----- Via Lattea: fascia chiara, cuore caldo, strisce di polvere scura
+          '  float la = dot(d, VIA_N) + 0.11 * (f.y - 0.5) + 0.05 * (g.y - 0.5);',
+          '  float cuore = smoothstep(-0.35, 1.0, dot(d, VIA_C));',
+          '  float lw = 0.12 + 0.13 * cuore * cuore;',
+          '  float fascia = exp(-la * la / (lw * lw));',
+          '  float polv = smoothstep(0.40, 0.74, g.x * 0.75 + f.x * 0.25) * exp(-la * la / (lw * lw * 0.34));',
+          '  float lum = fascia * (0.20 + 0.50 * cuore) * (0.55 + 0.9 * f.x);',
+          '  col *= 1.0 - 0.55 * polv;',
+          '  col += mix(vec3(0.46, 0.53, 0.86), vec3(1.0, 0.82, 0.60), cuore * fascia) * lum * (1.0 - 0.88 * polv) + vec3(0.11, 0.035, 0.02) * polv * lum;',
+          // ----- stelle
+          '  float lat = asin(clamp(d.y, -1.0, 1.0)), lon = atan(d.z, d.x), cl = max(length(d.xz), 0.0001);',
+          '  #ifdef DERIVATE',
+          // quanto cielo c'e' in un pixel, in orizzontale e in verticale: le stelle restano tonde sullo schermo anche se la volta e' vista di sbieco
+          '  vec3 est = vec3(-d.z, 0.0, d.x) / cl, nord = vec3(-d.y * d.x, cl * cl, -d.y * d.z) / cl, gx = dFdx(vP), gy = dFdy(vP); float il = 1.0 / length(vP);',
+          '  float ja = dot(gx, est) * il, jb = dot(gy, est) * il, jc = dot(gx, nord) * il, jd = dot(gy, nord) * il;',
+          '  #else',
+          '  float ja = px, jb = 0.0, jc = 0.0, jd = px;',
+          '  #endif',
+          '  float det = ja * jd - jb * jc, idet = (det < 0.0 ? -1.0 : 1.0) / max(abs(det), 1e-13);',
+          '  float pf = max(sqrt(0.5 * (ja * ja + jb * jb + jc * jc + jd * jd)), 1e-7);',
+          '  float fitte = 0.7 + 1.7 * fascia * (1.0 - 0.75 * polv);',
+          '  vec3 st = vec3(0.0); float R = 14.0, clat = cos(lat), x01 = lon / (2.0 * PI) + 0.5, y01 = lat / PI + 0.5;',
+          '  for (int k = 0; k < 7; k++) {',
+          '    float c = PI / R, cpx = c / (pf * pr);',                                   // lato di una casella, in pixel "veri" del telefono
+          '    float y = y01 * R, r = min(floor(y), R - 1.0), fy = y - r;',
+          '    float n = max(1.0, floor(2.0 * R * cos((r + 0.5) * c - 0.5 * PI)));',
+          '    float x = x01 * n, co = min(floor(x), n - 1.0), fx = x - co;',
+          '    vec4 h = texture2D(rum, (vec2(co, r) + float(k) * vec2(53.0, 91.0) + 0.5) / 256.0);',
+          '    vec2 j = 0.25 + 0.5 * h.rg, o = vec2(fx - j.x, fy - j.y);',
+          '    vec2 e = vec2(o.x * (2.0 * PI / n) * clat, o.y * c);',               // distanza dalla stella, in cielo
+          '    vec2 p = vec2(jd * e.x - jb * e.y, ja * e.y - jc * e.x) * idet;',   // ... e in pixel dello schermo
+          '    float u = h.a, m = u * u * u, rr = length(p) / pr;',
+          '    float grande = m * m * smoothstep(40.0, 130.0, cpx);',
+          '    float s = 0.55 + 0.6 * m + 1.1 * grande;',
+          '    float luce = exp(-rr * rr / (2.0 * s * s)) + (0.10 * m + 0.25 * grande) * exp(-rr / (2.4 * s));',
+          '    vec2 ap = abs(p) / (pr * s); luce += 0.55 * grande * smoothstep(0.80, 0.97, u) * exp(-min(ap.x, ap.y) * 2.4 - max(ap.x, ap.y) * 0.17);',   // la croce di luce delle piu' grosse
+          '    float lim = 0.17 * cpx, vivo = smoothstep(13.0, 26.0, cpx) * (1.0 - smoothstep(0.55 * lim, lim, rr)) * step(max(abs(o.x), abs(o.y)), 0.25) * step(0.42, h.b);',
+          '    float cu = fract(h.g * 9.7 + h.b * 5.3);',
+          '    vec3 tc = mix(mix(vec3(1.0, 0.68, 0.46), vec3(1.0, 0.95, 0.84), smoothstep(0.0, 0.35, cu)), vec3(0.68, 0.80, 1.0), smoothstep(0.55, 1.0, cu));',
+          '    float brilla = 1.0 + 0.22 * sin(t * (1.2 + 2.8 * h.g) + 40.0 * h.r);',
+          '    st += tc * (luce * (0.16 + 1.5 * m * m) * vivo * brilla * (1.25 - 0.07 * float(k)));',
+          '    R *= 2.5;',
+          '  }',
+          '  col += st * fitte;',
+          '  gl_FragColor = vec4(col, 1.0);',
+          '}'
+        ].join('\n'),
+        side: T.BackSide, depthWrite: false, fog: false
+      });
+      const sfera = new T.Mesh(new T.SphereGeometry(RAGGIO, 32, 16), mat), dim = new T.Vector2();
       sfera.position.set(CX, -10, CZ); sfera.renderOrder = -10; sfera.userData.vivo = true; sfera.castShadow = sfera.receiveShadow = false;
-      scene.add(sfera);
+      let visto = false;
+      sfera.onBeforeRender = (r, sc, cam) => {
+        if (!visto) {   // telefoni vecchissimi senza le "derivate": le stelle si calcolano in modo piu' semplice
+          visto = true;
+          if (!(r.capabilities.isWebGL2 || r.extensions.has('OES_standard_derivatives'))) { delete mat.defines.DERIVATE; mat.extensions.derivatives = false; mat.needsUpdate = true; }
+        }
+        r.getDrawingBufferSize(dim); mat.uniforms.pr.value = r.getPixelRatio();
+        mat.uniforms.px.value = (cam.isOrthographicCamera ? (cam.top - cam.bottom) / cam.zoom / RAGGIO : 2 * Math.tan(cam.fov * PI / 360) / cam.zoom) / Math.max(1, dim.y);
+      };
+      scene.add(sfera); B.Cosmo.volta = sfera;
+      anim.push(t => { mat.uniforms.t.value = t % 3600; });
     })();
     seme = 978559054;   // (il seme che c'era qui prima del cielo nuovo: tutto il resto del cosmo resta dov'era)
 
