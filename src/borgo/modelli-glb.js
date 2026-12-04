@@ -22,7 +22,7 @@
     if (!T.GLTFLoader) { stato[nome] = 'errore'; return (file[nome] = Promise.reject(new Error('GLTFLoader mancante'))); }
     loader = loader || new T.GLTFLoader();
     stato[nome] = 'attesa';
-    file[nome] = new Promise((ok, ko) => loader.load(BASE + nome, g => { stato[nome] = 'ok'; ok(g.scene); }, undefined, e => { stato[nome] = 'errore'; console.warn('Modello non caricato: ' + nome, e && e.message); ko(e); }));
+    file[nome] = new Promise((ok, ko) => loader.load(BASE + nome, g => { stato[nome] = 'ok'; g.scene.animations = g.animations || []; ok(g.scene); }, undefined, e => { stato[nome] = 'errore'; console.warn('Modello non caricato: ' + nome, e && e.message); ko(e); }));
     return file[nome];
   }
 

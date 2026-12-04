@@ -2,7 +2,8 @@
    IL GUFO, guardiano del borgo (3/12/2026, Boris: un agente che modera il
    mondo e gestisce le richieste dei giocatori, con Gemma gratis).
    - In piazza: un gufo pirata su un palo vicino alla Fontana. Toccalo per parlargli.
-     Il modello e' modelli/gufo-pirata.glb (fatto in Blender, ~19.000 triangoli);
+     Il modello e' modelli/gufo-pirata.glb (fatto in Blender, ~19.000 triangoli, con ossa e
+     5 animazioni: riposo, saluto, parla, dorme, cammina);
      finche' non arriva (o se manca) si vede il gufo semplice disegnato da codice.
    - Chiedi: domande sul borgo, idee e problemi per chi crea il gioco.
    - Segnala: un giocatore o una cosa che non va (la leggono i moderatori).
@@ -76,24 +77,45 @@
   function modello(g) {
     if (!B.Modelli) return;
     B.Modelli.carica('gufo-pirata.glb').then(scena => {
-      const m = scena.clone(true), k = 0.42;          // nel file e' alto ~3,5 con i piedi a y 0,31
+      // con le ossa (animazioni di Blender) si usa la scena originale: clone() rompe lo scheletro; il gufo e' uno solo
+      const animato = scena.animations && scena.animations.length > 0;
+      const m = animato ? scena : scena.clone(true), k = 0.42;   // nel file e' alto ~3,5 con i piedi a y 0,31
       m.scale.setScalar(k); m.position.y = 1.56 - 0.31 * k;
       // stesso stile cartone del borgo (luce a 4 toni), la texture cotta in Blender resta
       const gm = B.M('#fff').gradientMap;
       m.traverse(o => { if (!o.isMesh) return; o.castShadow = true; o.receiveShadow = true; const v = o.material; if (v.map) { v.map.encoding = T.LinearEncoding; v.map.anisotropy = 4; v.map.needsUpdate = true; } o.material = new T.MeshToonMaterial({ color: v.color ? v.color.clone() : new T.Color(0xffffff), map: v.map || null, gradientMap: gm }); });
       g.add(m); S.modello = m; S.corpo.visible = false; S.testa = null; S.occhi = null;
+      if (animato) {
+        S.mixer = new T.AnimationMixer(m); S.azioni = {};
+        scena.animations.forEach(c => { S.azioni[c.name] = S.mixer.clipAction(c); });
+        suona('riposo');
+      }
     }).catch(() => { /* resta il gufo semplice */ });
   }
+  // animazioni del gufo di Blender: riposo, saluto, parla, dorme, cammina
+  function suona(nome) {
+    const a = S.azioni && S.azioni[nome]; if (!a || S.inCorso === nome) return;
+    a.reset().setEffectiveWeight(1).fadeIn(0.3).play();
+    if (S.inCorso && S.azioni[S.inCorso]) S.azioni[S.inCorso].fadeOut(0.3);
+    S.inCorso = nome;
+  }
+  // un movimento per qualche secondo (saluto quando lo tocchi, parla quando risponde), poi torna al riposo
+  function mossa(nome, secondi) { S.mossa = nome; S.mossaFino = Date.now() + secondi * 1000; }
   // si guarda intorno, sbatte le palpebre, dorme quando ha finito l'energia del giorno
-  function anima(t) {
+  function anima(t, dt) {
     if (!S.g) return;
     const d = dati(), dorme = d && d.sveglio === false;
+    if (S.mixer) {
+      const ora = S.mossa && Date.now() < S.mossaFino ? S.mossa : (dorme ? 'dorme' : 'riposo');
+      suona(ora);
+      S.mixer.update(Math.min(0.1, dt > 0 ? dt : 1 / 60));
+    }
     if (S.testa) S.testa.rotation.y = dorme ? 0 : Math.sin(t * 0.5) * 0.5 + Math.sin(t * 1.7) * 0.1;
     if (S.testa) S.testa.rotation.z = dorme ? 0.25 : 0;
     const blink = dorme ? 0.08 : (t % 4 < 0.12 ? 0.1 : 1);
     if (S.occhi) S.occhi.forEach(o => o.scale.y = blink);
     // il modello di Blender non ha ossa: si gira piano e respira; dormendo si piega di lato
-    if (S.modello) { S.modello.rotation.y = dorme ? 0 : Math.sin(t * 0.45) * 0.35; S.modello.rotation.z = dorme ? 0.18 : Math.sin(t * 1.3) * 0.025; S.modello.scale.y = 0.42 * (1 + Math.sin(t * 2.2) * 0.012); }
+    if (S.modello && !S.mixer) { S.modello.rotation.y = dorme ? 0 : Math.sin(t * 0.45) * 0.35; S.modello.rotation.z = dorme ? 0.18 : Math.sin(t * 1.3) * 0.025; S.modello.scale.y = 0.42 * (1 + Math.sin(t * 2.2) * 0.012); }
     if (dorme && !S.zzz) { S.zzz = B.etichetta('Zzz', { sfondo: '#cfd8ff', altezza: 0.3 }); S.zzz.position.set(0.4, 3.0, 0); S.g.add(S.zzz); }
     if (!dorme && S.zzz) { S.g.remove(S.zzz); S.zzz = null; }
     if (S.zzz) S.zzz.position.y = 3.0 + Math.sin(t * 2) * 0.05;
@@ -103,6 +125,7 @@
     if (!S.g) return;
     if (S.bolla) { S.g.remove(S.bolla); S.bolla.material.map.dispose(); S.bolla.material.dispose(); }
     S.bolla = B.fumetto(testo); S.bolla.position.y = 2.95; S.g.add(S.bolla); S.bollaFino = Date.now() + 9000;
+    mossa('parla', Math.min(8, 2 + String(testo || '').length / 40));
   }
 
   /* ---------- il pannello ---------- */
@@ -112,6 +135,7 @@
     el.style.cssText = 'position:absolute;left:50%;top:calc(70px + env(safe-area-inset-top));transform:translateX(-50%);width:min(440px,94vw);max-height:76vh;overflow:auto;z-index:60;background:#1d1f2b;color:#fff;border:2px solid #e0a83a;border-radius:16px;padding:12px 14px;font-family:sans-serif;box-sizing:border-box';
     ['pointerdown', 'touchstart', 'wheel'].forEach(ev => el.addEventListener(ev, e => e.stopPropagation(), { passive: true }));
     (document.getElementById('app') || document.body).appendChild(el); S.pannello = el;
+    mossa('saluto', 2);
     disegna();
     chiama({ azione: 'moderatore' }).then(r => { if (r && r.ok && r.moderatore !== S.sonoMod) { S.sonoMod = !!r.moderatore; disegna(); } }).catch(() => { });
   }
