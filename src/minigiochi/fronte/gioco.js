@@ -43,7 +43,7 @@
     grid = RG.griglia(mp, mp.id === 'ultima' ? 1.5 : 1, 0.45);
     mini = scen.minimappa(512);
     camFps = new T.PerspectiveCamera(75, 2, 0.05, 420); camFps.rotation.order = 'YXZ'; scena.add(camFps);
-    vista = { g: new T.Group(), m: null, id: '' }; camFps.add(vista.g);
+    vista = { g: new T.Group(), m: null, id: '', fatte: {}, oy: 0, op: 0, yaw: 0, pitch: 0 }; camFps.add(vista.g);
     vista.luce = new T.PointLight(0xffd59a, 0, 6); camFps.add(vista.luce); vista.luce.position.set(0.2, -0.1, -0.8);
     fx = FX.crea(scena); vista.lampo = fx.lampoArma();   // fiammate, scie, colpi sui muri, esplosioni: una chiamata sola
   }
@@ -306,7 +306,13 @@
   /* ---------- l'arma in mano (prima persona) ---------- */
   function aggVista(subito) {
     const w = io && (io.armi[io.ai] || io.armi[0]); if (!w || !vista) return;
-    if (vista.id !== w.id) { if (vista.m) vista.g.remove(vista.m.root); vista.m = AR.inMano(w.id); vista.g.add(vista.m.root); vista.id = w.id; vista.m.root.add(vista.lampo); vista.lampo.position.set(0, 0.012, vista.m.bocca - 0.04); }
+    if (vista.id !== w.id) {
+      // ogni arma si costruisce una volta sola per partita, con le maniche del colore della mia squadra
+      if (vista.m) vista.g.remove(vista.m.root);
+      const tm = modo.squadre ? RG.SQUADRE[io.team] : null, k = w.id + (tm ? io.team : '');
+      vista.m = vista.fatte[k] || (vista.fatte[k] = AR.inMano(w.id, { manica: tm ? new T.Color(0x3a3d33).lerp(new T.Color(tm.colore), 0.42).multiplyScalar(0.62) : 0x4b5137 }));
+      vista.g.add(vista.m.root); vista.id = w.id; vista.m.root.add(vista.lampo); vista.lampo.position.set(0, 0.012, vista.m.bocca - 0.04);
+    }
     if (subito) tCambio = 0.3;
   }
   function camPrimaPersona(dt, t) {
@@ -319,10 +325,14 @@
     const ric = w.arma.progresso(), cambio = tCambio > 0 ? Math.sin(Math.min(1, tCambio / 0.45) * PI) : 0, cal = vista.calcio > 0 ? Math.sin(vista.calcio / 0.3 * PI) : 0;
     const k = ps.s, r = vista.m.root;
     r.scale.setScalar(k);
+    // l'arma respira e resta un filo indietro quando giro lo sguardo (quasi niente mentre miro)
+    const molla = Math.min(1, dt * 9), fermo = 1 - mirK * 0.85;
+    const kv = 0.022 / Math.max(dt, 0.008); vista.oy += (clamp(angDiff(vista.yaw, io.yaw) * kv, -0.09, 0.09) - vista.oy) * molla; vista.op += (clamp((io.pitch - vista.pitch) * kv, -0.07, 0.07) - vista.op) * molla; vista.yaw = io.yaw; vista.pitch = io.pitch;
+    const rx_ = Math.sin(t * 1.5) * 0.0035 * fermo, ry_ = Math.sin(t * 0.85 + 1) * 0.003 * fermo;
     const miraY = -ps.mira * k - 0.004;
-    r.position.set(ps.x * (1 - mirK) - corsa * 0.05 + cal * -0.1, ps.y + (miraY - ps.y) * mirK - corsa * 0.05 + passo * 0.012 * (1 - mirK) - cambio * 0.3 - (ric > 0 ? Math.sin(ric * PI) * 0.06 : 0), ps.z + 0.08 * mirK + vista.rinc * 0.05 + cal * -0.2);
-    r.rotation.set(-vista.rinc * 0.05 + cal * 0.5 + (ric > 0 ? Math.sin(ric * PI) * 0.35 : 0), corsa * 0.55 + cal * 0.6, corsa * 0.15 + (ric > 0 ? Math.sin(ric * PI) * 0.25 : 0));
+    r.position.set(ps.x * (1 - mirK) - corsa * 0.05 + cal * -0.1 + ry_ - vista.oy * 0.25 * fermo, ps.y + (miraY - ps.y) * mirK - corsa * 0.05 + passo * 0.012 * (1 - mirK) - cambio * 0.3 - (ric > 0 ? Math.sin(ric * PI) * 0.06 : 0) + rx_ + vista.op * 0.2 * fermo, ps.z + 0.08 * mirK + vista.rinc * 0.05 + cal * -0.2);
     vista.m.anim(t, dt, { colpo: tFlash > 0.049, ric });
+    r.rotation.set(-vista.rinc * 0.05 + cal * 0.5 + (ric > 0 ? Math.sin(ric * PI) * 0.35 : 0) + rx_ * 2 - vista.op * 0.5 * fermo, corsa * 0.55 + cal * 0.6 + vista.oy * 0.6 * fermo, r.rotation.z + corsa * 0.15 + (ric > 0 ? Math.sin(ric * PI) * 0.25 : 0) + vista.oy * 0.5 * fermo);
     tFlash -= dt; vista.lampo.visible = tFlash > 0; vista.luce.intensity = tFlash > 0 ? 1.4 : 0;
     if (vista.lampo.visible) { vista.lampo.rotation.z = Math.random() * PI; const sc = 1.25 + Math.random() * 0.7; vista.lampo.scale.set(sc, sc, sc * (0.8 + Math.random() * 0.6)); }
     // col fucile di precisione e il mirino pieno si guarda nel cannocchiale
@@ -558,8 +568,8 @@
     bottino.forEach(o => { const k = o.tipo === 'arma' ? o.arma : o.tipo; conta[k] = (conta[k] || 0) + 1; });
     const forma = k => {
       const g = new T.Group();
-      if (RG.ARMI[k]) { const sg = AR.sagoma(k); sg.rotation.y = PI / 2; g.add(sg); }
-      else if (k === 'corazza') { g.add(B.mesh(new T.BoxGeometry(0.5, 0.55, 0.25), B.M('#3c6bb0'), { cast: false })); g.add(B.mesh(new T.BoxGeometry(0.52, 0.08, 0.27), B.M('#ffd36a'), { y: 0.1, cast: false })); }
+      if (RG.ARMI[k]) { const ga = AR.geoSagoma(k).clone(); ga.rotateY(PI / 2); return ga; }
+      if (k === 'corazza') { g.add(B.mesh(new T.BoxGeometry(0.5, 0.55, 0.25), B.M('#3c6bb0'), { cast: false })); g.add(B.mesh(new T.BoxGeometry(0.52, 0.08, 0.27), B.M('#ffd36a'), { y: 0.1, cast: false })); }
       else if (k === 'fiala') { g.add(B.mesh(new T.CylinderGeometry(0.12, 0.15, 0.32, 10), B.M('#7dffb0'), { cast: false })); g.add(B.mesh(new T.CylinderGeometry(0.05, 0.05, 0.12, 8), B.M('#8a5a36'), { y: 0.21, cast: false })); }
       else g.add(B.mesh(new T.SphereGeometry(0.14, 10, 8), B.M('#3d4a32'), { cast: false }));
       const geo = AR.fondi(g); g.traverse(m => { if (m.geometry) m.geometry.dispose(); }); return geo;
@@ -1163,6 +1173,7 @@ body.fr-attivo #fr-hud{display:block}
   F.esci = function () {
     F.attivo = false; gara = 0; stato = 'menu'; if (C) C.mostra(false); document.body.classList.remove('fr-attivo');
     liberaScena(); if (menuScena) { butta(menuScena); if (menuScen.libera) menuScen.libera(); menuScena = null; menuScen = null; }   // anche la scena del menu: si rifa' al prossimo ingresso
+    AR.libera(); FX.liberaTexture();
     io = null; ui.pausa.hidden = true; ui.imp.hidden = true; ui.azione.style.display = 'none';
     try { screen.orientation.unlock(); } catch (e) { } orienta();
   };
