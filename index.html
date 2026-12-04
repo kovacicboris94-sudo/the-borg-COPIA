@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="utf-8">
-  <meta name="versione" content="e83e27464c81">
+  <meta name="versione" content="c268b2996e05">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
@@ -9176,6 +9176,52 @@ window.CONFIG = {
   B.Cosmo = { oggetti: [] };
   const nomina = (obj, nome) => { obj.userData.nome = nome; B.Cosmo.oggetti.push({ obj, nome }); return obj; };
 
+  /* ---------- la forma di un asteroide: un sasso irregolare a facce piatte, con bozzi e crateri ----------
+     Lo spostamento dipende solo dalla direzione del vertice: i vertici doppi restano attaccati (niente crepe).
+     Restituisce { geo, linea }: geo ha il colore per vertice (crateri scuri, bordi chiari; con lava = braci accese),
+     linea ha le normali "a palla" per il contorno scuro. det = dettaglio dell'icosaedro (1 = 80 triangoli, 3 = 320, 5 = 720). */
+  function geoAsteroide(seed, det, lava) {
+    let s = (seed * 7919 + 17) % 2147483647; const r = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
+    for (let i = 0; i < 4; i++) r();
+    const ge = new T.IcosahedronGeometry(1, det === undefined ? 3 : det), p = ge.attributes.position, n = p.count;
+    const f = [0, 0, 0, 0, 0, 0].map(() => r() * 6.283), al = [0.82 + r() * 0.34, 0.68 + r() * 0.26, 0.8 + r() * 0.34];
+    const crateri = [];
+    for (let i = 0, nc = det === 0 ? 0 : 3 + Math.floor(r() * 3); i < nc; i++) {
+      const u = r() * 2 - 1, a = r() * 6.283, q = Math.sqrt(1 - u * u);
+      crateri.push({ x: q * Math.cos(a), y: u, z: q * Math.sin(a), amp: 0.34 + r() * 0.3, prof: 0.15 + r() * 0.12 });
+    }
+    const col = new Float32Array(n * 3), nor = new Float32Array(n * 3), v = new T.Vector3();
+    let faccia = 0;
+    for (let j = 0; j < n; j++) {
+      if (j % 3 === 0) faccia = (r() - 0.5) * 0.2;   // ogni faccia ha una sfumatura sua: il sasso resta leggibile anche in ombra
+      v.fromBufferAttribute(p, j).normalize();
+      let h = 1 + 0.2 * Math.sin(v.x * 2.1 + f[0]) * Math.cos(v.y * 1.7 + f[1]) + 0.14 * Math.sin(v.z * 2.6 + f[2] + v.x * 1.3)
+        + 0.07 * Math.sin(v.x * 5.3 + f[3]) * Math.sin(v.y * 4.7 + f[4]) * Math.sin(v.z * 5.9 + f[5]);
+      const grana = Math.sin(v.x * 9.1 + f[1]) * Math.sin(v.y * 8.3 + f[2]) * Math.sin(v.z * 7.7 + f[0]);
+      let ombra = 0, bordo = 0;
+      for (const c of crateri) {
+        const q = Math.acos(Math.max(-1, Math.min(1, v.x * c.x + v.y * c.y + v.z * c.z))) / c.amp;
+        if (q < 1) { h -= c.prof * (1 - q * q); ombra = Math.max(ombra, (1 - q * q) * 0.34 + 0.12); }
+        else if (q < 1.4) { const k = 1 - (q - 1) / 0.4; h += c.prof * 0.4 * k; bordo = Math.max(bordo, k); }
+      }
+      nor.set([v.x, v.y, v.z], j * 3);
+      p.setXYZ(j, v.x * h * al[0], v.y * h * al[1], v.z * h * al[2]);
+      if (lava) {   // sasso infuocato: creste scure, solchi e crateri incandescenti
+        const k = Math.max(0, Math.min(1, (0.93 - h) * 3 + grana * 0.7 + ombra * 2.2 + faccia));
+        col.set(k < 0.5 ? [0.2 + k * 1.6, 0.1 + k * 0.6, 0.09 + k * 0.06] : [1, 0.4 + (k - 0.5) * 1.1, 0.12 + (k - 0.5) * 0.9], j * 3);
+      } else {
+        const chiazza = Math.sin(v.x * 1.9 + f[4]) * Math.sin(v.y * 2.3 + f[5]) + Math.sin(v.z * 3.1 + f[3]) * 0.5 > 0.25 ? 0.14 : 0;   // chiazze piu' scure, come i "mari" della luna
+        const k = Math.max(0.28, Math.min(1, 0.8 + faccia + (h - 1) * 0.8 + grana * 0.1 - chiazza - ombra * 1.25 + bordo * 0.3));
+        col.set([k, k * (0.96 + bordo * 0.04), k * (1.06 - bordo * 0.14 + ombra * 0.2)], j * 3);   // crateri freddi e scuri, bordi chiari e caldi
+      }
+    }
+    ge.setAttribute('color', new T.BufferAttribute(col, 3));
+    ge.computeVertexNormals(); ge.computeBoundingSphere();
+    const linea = new T.BufferGeometry(); linea.setAttribute('position', p); linea.setAttribute('normal', new T.BufferAttribute(nor, 3)); linea.boundingSphere = ge.boundingSphere;
+    return { geo: ge, linea };
+  }
+  B.Cosmo.geoAsteroide = geoAsteroide;
+
   B.costruisciMuraCosmo = function (o) {
     const { scene, ostacoli, anim, fadeVoci, edifici } = o;
     const ostBox = (cx, cz, w, d) => ostacoli.push({ t: 'b', x0: cx - w / 2, x1: cx + w / 2, z0: cz - d / 2, z1: cz + d / 2 });
@@ -9421,19 +9467,95 @@ window.CONFIG = {
       });
     })();
 
-    /* ---------- asteroidi che girano attorno all'isola ---------- */
-    const asteroidi = [];
+    /* ---------- asteroidi e meteoriti attorno all'isola ----------
+       Sassi veri (bozzi, crateri, contorno), una nuvola di detriti e tre meteoriti infuocati con la scia.
+       Gli asteroidi condividono 4 forme; i detriti sono 8 mesh in tutto. Niente luci vere. */
+    const TINTE = ['#8b7d8a', '#75687a', '#988a8c', '#8c7767', '#a08672', '#6f6672'];
+    const matBordoA = B.PM.matLinea(0.02);
+    const asteroidi = [], forme = [0, 1, 2, 3].map(k => geoAsteroide(11 + k * 5, 3)), formeGrandi = [0, 1, 2].map(k => geoAsteroide(11 + k * 5, 5));   // i piu' grossi hanno piu' facce
+    // qualche asteroide porta un ciuffo di cristalli, come quelli sotto l'isola
+    const geoCiuffo = (() => {
+      const parti = [[0, 0.5, 0, 0.16, 0.55, 0], [0.16, 0.36, 0.05, 0.11, 0.36, 0.5], [-0.13, 0.33, -0.08, 0.1, 0.3, -0.45], [0.02, 0.3, 0.17, 0.08, 0.24, 0.3]], ar = [];
+      parti.forEach(q => { const ge = new T.OctahedronGeometry(1, 0); ge.scale(q[3], q[4], q[3]); ge.rotateZ(-q[5]); ge.scale(1.5, 1.5, 1.5); ge.translate(q[0] * 1.5, q[1] * 1.5 + 0.55, q[2] * 1.5); ar.push(...ge.attributes.position.array); });
+      const ge = new T.BufferGeometry(); ge.setAttribute('position', new T.Float32BufferAttribute(ar, 3)); ge.computeVertexNormals(); ge.computeBoundingSphere(); return ge;
+    })();
+    const matCiuffi = ['#7fe3ff', '#c39bff', '#ff9bd8'].map(c => new T.MeshBasicMaterial({ color: c }));
     for (let i = 0; i < 22; i++) {
-      const ge = new T.DodecahedronGeometry(rnd(1.2, 3.4), 0), p = ge.attributes.position;
-      for (let k = 0; k < p.count; k++) p.setXYZ(k, p.getX(k) * rnd(0.8, 1.2), p.getY(k) * rnd(0.7, 1.1), p.getZ(k) * rnd(0.8, 1.2));
-      ge.computeVertexNormals();
-      const a = mesh(ge, M(roccia[i % 3]), { l: 0.05, cast: false }); a.userData.vivo = true; nomina(a, 'Un asteroide'); scene.add(a);
+      const R = rnd(1.2, 3.4); for (let k = 0; k < 324; k++) rnd(0, 1);   // (numeri "bruciati": il resto del cosmo resta uguale a prima per tutti)
+      const fo = R > 2.1 ? formeGrandi[i % formeGrandi.length] : forme[i % forme.length], a = new T.Mesh(fo.geo, M(TINTE[i % TINTE.length], { vertexColors: true }));
+      a.scale.set(R * (0.85 + (i * 7 % 5) * 0.07), R * (0.8 + (i * 3 % 4) * 0.08), R * (0.9 + (i * 5 % 3) * 0.08));
+      a.add(new T.Mesh(fo.linea, matBordoA));
+      if (i % 4 === 1) { const c = new T.Mesh(geoCiuffo, matCiuffi[(i >> 2) % 3]); c.rotation.set(i * 1.3, i * 0.7, i * 2.1); a.add(c); }
+      a.traverse(q => { q.castShadow = q.receiveShadow = false; });
+      a.userData.vivo = true; nomina(a, 'Un asteroide'); scene.add(a);
       asteroidi.push({ m: a, r: rnd(78, 100), an: rnd(0, PI * 2), v: rnd(0.01, 0.03) * (i % 2 ? 1 : -1), y: rnd(-28, -6), f: rnd(0, 6), rot: rnd(0.2, 0.6) });
     }
     anim.push(t => asteroidi.forEach(q => {
       const an = q.an + t * q.v; q.m.position.set(CX + Math.cos(an) * q.r, q.y + Math.sin(t * 0.5 + q.f) * 1.2, CZ + Math.sin(an) * q.r * 0.9);
-      q.m.rotation.set(t * q.rot * 0.7, t * q.rot, 0);
+      q.m.rotation.set(t * q.rot * 0.7, t * q.rot, q.f);
     }));
+    // detriti: due anelli di sassolini che girano piano in versi opposti. Ogni anello e' fatto di 4 spicchi gia' uniti
+    // (una mesh per spicchio: quelli fuori dallo schermo non si disegnano, e a ogni fotogramma gira solo il gruppo)
+    {
+      let sd = 4711; const rd = (a, b) => { sd = (sd * 16807) % 2147483647; return a + (sd / 2147483647) * (b - a); };
+      const sasso = geoAsteroide(3, 1).geo, np = sasso.attributes.position.count, matDetriti = M('#ffffff', { vertexColors: true });
+      const m4 = new T.Matrix4(), pos = new T.Vector3(), qu = new T.Quaternion(), eu = new T.Euler(), sc = new T.Vector3(), tinta = new T.Color();
+      [1, -1].forEach(verso => {
+        const g = new T.Group(); g.position.set(CX, 0, CZ); g.userData.vivo = true; nomina(g, 'Una scia di detriti'); scene.add(g);
+        const N = 44, spicchi = [[], [], [], []];
+        for (let i = 0; i < N; i++) {
+          // a grappoli: i sassolini si raccolgono in piccoli sciami
+          const an = (Math.floor(rd(0, 9)) / 9 * PI * 2 + rd(-0.3, 0.3) + (verso > 0 ? 0.35 : 0) + PI * 4) % (PI * 2), r = rd(76, 112), k = rd(0.22, 0.75) * (rd(0, 1) > 0.9 ? 1.6 : 1);
+          pos.set(Math.cos(an) * r, rd(-34, 2), Math.sin(an) * r); qu.setFromEuler(eu.set(rd(0, 6), rd(0, 6), rd(0, 6))); sc.set(k * rd(0.8, 1.3), k * rd(0.7, 1.1), k);
+          const ge = sasso.clone().applyMatrix4(m4.compose(pos, qu, sc)), c = ge.attributes.color; tinta.set(TINTE[i % TINTE.length]);
+          for (let j = 0; j < np; j++) c.setXYZ(j, c.getX(j) * tinta.r, c.getY(j) * tinta.g, c.getZ(j) * tinta.b);
+          spicchi[Math.min(3, Math.floor(an / (PI / 2)))].push(ge);
+        }
+        spicchi.forEach(lista => {
+          if (!lista.length) return;
+          const ge = new T.BufferGeometry();
+          ['position', 'normal', 'color'].forEach(n => { const ar = new Float32Array(lista.length * np * 3); lista.forEach((q, i) => ar.set(q.attributes[n].array, i * np * 3)); ge.setAttribute(n, new T.BufferAttribute(ar, 3)); });
+          ge.computeBoundingSphere(); lista.forEach(q => q.dispose());
+          const m = new T.Mesh(ge, matDetriti); m.castShadow = m.receiveShadow = false; g.add(m);
+        });
+        anim.push(t => { g.rotation.y = t * 0.012 * verso; });
+      });
+    }
+    // meteoriti infuocati: un sasso incandescente, l'alone e la scia di fuoco (niente luci vere)
+    {
+      const [cv, x] = B.tela(128, 32), lg = x.createLinearGradient(0, 0, 128, 0);
+      lg.addColorStop(0, 'rgba(255,60,20,0)'); lg.addColorStop(0.4, 'rgba(255,80,25,.22)'); lg.addColorStop(0.8, 'rgba(255,130,40,.55)'); lg.addColorStop(1, 'rgba(255,200,110,.9)');
+      x.fillStyle = lg; x.fillRect(0, 0, 128, 32);
+      // la scia si assottiglia verso la coda e sfuma ai bordi
+      x.globalCompositeOperation = 'destination-in';
+      const vg = x.createLinearGradient(0, 0, 0, 32); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(0.5, 'rgba(0,0,0,1)'); vg.addColorStop(1, 'rgba(0,0,0,0)');
+      x.fillStyle = vg; x.fillRect(0, 0, 128, 32); x.globalCompositeOperation = 'source-over';
+      const matScia = new T.MeshBasicMaterial({ map: B.tex(cv), transparent: true, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide, fog: false });
+      const matAlone = new T.SpriteMaterial({ map: B.texAlone('rgba(255,170,90,0.95)'), blending: T.AdditiveBlending, depthWrite: false, transparent: true });
+      const matBrace = new T.MeshBasicMaterial({ vertexColors: true });
+      // la scia: due piani incrociati, stretti in coda (un triangolo allungato per piano)
+      const L = 20, geoScia = new T.BufferGeometry(), ps = [], uv = [];
+      for (let k = 0; k < 2; k++) { const a = k * PI / 2, sy = Math.cos(a), sz = Math.sin(a); [[-L, 0.2, 0], [-0.1, 1.0, 1], [-0.1, -1.0, 1], [-L, -0.2, 0]].forEach(q => { ps.push(q[0], q[1] * sy, q[1] * sz); uv.push(q[2], q[1] > 0 ? 1 : 0); }); }
+      geoScia.setAttribute('position', new T.Float32BufferAttribute(ps, 3)); geoScia.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); geoScia.setIndex([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7]); geoScia.computeBoundingSphere();
+      const infuocati = [], asse = new T.Vector3(1, 0, 0), v = new T.Vector3(), d = new T.Vector3();
+      [[96, -16, 0.5, 0.085, 0.38, 1.9], [108, -30, 2.7, -0.06, -0.3, 2.4], [88, -8, 4.6, 0.07, 0.22, 1.5]].forEach((c, i) => {
+        const g = new T.Group(); g.userData.vivo = true; nomina(g, 'Un meteorite infuocato'); scene.add(g);
+        const sasso = new T.Mesh(geoAsteroide(40 + i, 2, true).geo, matBrace); sasso.scale.setScalar(c[5]); g.add(sasso);
+        const alone = new T.Sprite(matAlone); alone.scale.set(c[5] * 6.5, c[5] * 6.5, 1); g.add(alone);
+        const scia = new T.Mesh(geoScia, matScia); scia.scale.set(c[5] * 0.8, c[5] * 0.8, c[5] * 0.8); g.add(scia);
+        g.traverse(q => { q.castShadow = q.receiveShadow = false; });
+        infuocati.push({ g, sasso, alone, scia, r: c[0], y: c[1], f: c[2], v: c[3], inc: c[4], s: c[5] });
+      });
+      anim.push(t => infuocati.forEach(q => {
+        // orbita inclinata e un po' schiacciata; la scia guarda sempre indietro
+        const pos = an => v.set(CX + Math.cos(an) * q.r, q.y + Math.sin(an + q.f) * q.r * q.inc * 0.5, CZ + Math.sin(an) * q.r * 0.92);
+        const an = q.f + t * q.v; pos(an); q.g.position.copy(v); pos(an + 0.01 * Math.sign(q.v)); d.copy(v).sub(q.g.position).normalize();
+        q.g.quaternion.setFromUnitVectors(asse, d);
+        q.sasso.rotation.set(t * 1.3, t * 0.9, 0);
+        const tr = 1 + Math.sin(t * 9 + q.f) * 0.08 + Math.sin(t * 23 + q.f * 3) * 0.05;   // il fuoco tremola
+        q.alone.scale.set(q.s * 6.5 * tr, q.s * 6.5 * tr, 1); q.scia.scale.x = q.s * 0.8 * (1 + Math.sin(t * 6 + q.f) * 0.1);
+      }));
+    }
 
     /* ---------- in alto: la galassia a spirale (si vede bene dal telescopio della torre) ---------- */
     (function galassia() {
