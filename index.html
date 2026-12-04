@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="utf-8">
-  <meta name="versione" content="e437e35688c4">
+  <meta name="versione" content="f02ccfc9e382">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
@@ -7440,24 +7440,34 @@ window.CONFIG = {
   }
 
   /* ---------------------------------------------------------------
-     ALBERI: tronco curvo con radici, chioma fatta di tanti ciuffi con sfumatura (scura sotto, chiara sopra).
-     Le chiome si costruiscono una volta sola per tipo e si riusano: stessi triangoli per tutti gli alberi.
+     ALBERI: tronco curvo che si allarga alle radici e si divide in rami veri, chioma a tre grandi masse
+     fatta di ciuffi con sfumatura (scura sotto, chiara sopra) e ciuffetti di fiori o foglie nuove in cima.
+     Vicino al portale della Cripta: alberi morti, storti e spogli.
+     Chiome e tronchi si costruiscono una volta sola per tipo e si riusano: stessi triangoli per tutti gli alberi.
      --------------------------------------------------------------- */
   const PALETTE = {
-    ciliegio: { basso: [0.83, 0.42, 0.58], alto: [1.0, 0.86, 0.92], tinte: [[1, 0.62, 0.77], [0.97, 0.72, 0.84], [0.93, 0.55, 0.7]] },
-    verde: { basso: [0.2, 0.42, 0.24], alto: [0.62, 0.84, 0.42], tinte: [[0.36, 0.62, 0.3], [0.44, 0.7, 0.34], [0.3, 0.55, 0.28]] }
+    ciliegio: { basso: [0.76, 0.34, 0.52], alto: [1.0, 0.86, 0.92], tinte: [[1, 0.6, 0.76], [0.97, 0.72, 0.84], [0.92, 0.52, 0.69]], fiore: [[1, 0.9, 0.94], [1, 0.8, 0.89], [1, 0.9, 0.84]], corteccia: [0.56, 0.36, 0.3] },
+    verde: { basso: [0.16, 0.37, 0.22], alto: [0.62, 0.84, 0.42], tinte: [[0.36, 0.62, 0.3], [0.44, 0.7, 0.34], [0.28, 0.53, 0.28]], fiore: [[0.74, 0.9, 0.44], [0.6, 0.84, 0.4], [0.86, 0.92, 0.5]], corteccia: [0.58, 0.42, 0.3] }
   };
+  // ogni variante ha una sfumatura sua (ciliegi: rosa, rosa chiaro, rosa carico; verdi: verde, verde giallo, verde bosco)
+  const NUANCE = { ciliegio: [[1, 1, 1], [1.02, 1.1, 1.06], [1, 0.9, 0.97]], verde: [[1, 1, 1], [1.12, 1.04, 0.82], [0.86, 0.96, 1.02]] };
+  const semeLocale = s0 => () => { s0 = (s0 * 16807) % 2147483647; return s0 / 2147483647; };
+  // la linea del tronco: dove passa il centro a ogni altezza (la usano tronco, rami e chioma: cosi' combaciano)
+  const lineaTronco = (variante, y) => { const f = variante * 1.7; return [Math.sin(y * 0.9 + f) * 0.17 - Math.sin(f) * 0.17, Math.cos(y * 0.7 + f) * 0.11 - Math.cos(f) * 0.11]; };
+  // le tre masse della chioma (e la cima): centro e grandezza. I rami del tronco puntano qui
+  function masseChioma(tipo, variante) {
+    const r = semeLocale(variante * 131 + (tipo === 'verde' ? 71 : 29)), c = lineaTronco(variante, 3.5), a0 = r() * PI * 2, R = tipo === 'verde' ? 1.12 : 1.02, m = [];
+    for (let i = 0; i < 3; i++) { const a = a0 + i * PI * 2 / 3 + (r() - 0.5) * 0.5, d = R * (0.85 + r() * 0.3); m.push({ x: c[0] + Math.cos(a) * d, y: 3.85 + i * 0.28 + r() * 0.25, z: c[1] + Math.sin(a) * d, s: 1.02 + r() * 0.2, a }); }
+    m.push({ x: c[0] + (r() - 0.5) * 0.3, y: 5.05 + r() * 0.2, z: c[1] + (r() - 0.5) * 0.3, s: 1.08, a: 0 });   // la cima
+    return m;
+  }
   const cacheChiome = {};
   function geoChioma(tipo, variante) {
     const k = tipo + variante; if (cacheChiome[k]) return cacheChiome[k];
-    const P = PALETTE[tipo], parti = [];
-    const cesp = variante >= 10, nc = cesp ? 6 : tipo === 'verde' ? 17 : 15, R = cesp ? 1.1 : tipo === 'verde' ? 1.75 : 1.6;   // variante >= 10: cespuglio (pochi ciuffi)
-    let s0 = variante * 97 + 13; const r = () => { s0 = (s0 * 16807) % 2147483647; return s0 / 2147483647; };
-    for (let i = 0; i < nc; i++) {
-      // ciuffi distribuiti su una cupola, piu' grandi in alto, qualcuno che "pende" in basso
-      const a = cesp ? i / nc * PI * 2 + r() * 0.5 : r() * PI * 2, u = cesp ? (i ? 0.7 : 0) : r(), rr = R * Math.sqrt(u) * (i < 3 && !cesp ? 0.3 : 1), y = 3.6 + (1 - u) * (cesp ? 0.6 : 1.4) + (i < 3 && !cesp ? 0.9 : 0) + (r() - 0.5) * 0.4;
-      const rad = (tipo === 'verde' ? 0.85 : 0.8) + r() * 0.45 - (u > 0.8 ? 0.15 : 0);
-      const ge = new T.IcosahedronGeometry(rad, 1), cx = Math.cos(a) * rr, cz = Math.sin(a) * rr;
+    const P = PALETTE[tipo], parti = [], cesp = variante >= 10;   // variante >= 10: cespuglio (pochi ciuffi)
+    const r = semeLocale(variante * 97 + 13), nu = cesp ? [1, 1, 1] : NUANCE[tipo][variante % 3];
+    const ciuffo = (cx, y, cz, rad, i) => {
+      const ge = new T.IcosahedronGeometry(rad, 1);
       // rigonfiamenti morbidi: lo spostamento dipende dalla direzione, cosi' i vertici doppi restano attaccati (niente crepe)
       const p = ge.attributes.position, s1 = r() * 6, s2 = r() * 6;
       for (let j = 0; j < p.count; j++) {
@@ -7466,42 +7476,135 @@ window.CONFIG = {
         p.setXYZ(j, X * rad * f, Y * rad * f * 0.86, Z * rad * f);
       }
       ge.translate(cx, y, cz);
-      parti.push({ ge, tinta: P.tinte[i % P.tinte.length], c: new T.Vector3(cx, y, cz) });
+      parti.push({ ge, tinta: P.tinte[i % P.tinte.length], c: new T.Vector3(cx, y, cz), rad });
+    };
+    if (cesp) {
+      for (let i = 0; i < 6; i++) {
+        const a = i / 6 * PI * 2 + r() * 0.5, u = i ? 0.7 : 0, rr = 1.1 * Math.sqrt(u), y = 3.6 + (1 - u) * 0.6 + (r() - 0.5) * 0.4;
+        ciuffo(Math.cos(a) * rr, y, Math.sin(a) * rr, 0.85 + r() * 0.45, i);
+      }
+    } else {
+      // ogni massa: un ciuffo grande e tre piu' piccoli attorno, un po' piu' in basso e in fuori (la chioma "pende" ai bordi)
+      masseChioma(tipo, variante).forEach((m, q) => {
+        ciuffo(m.x, m.y, m.z, m.s, q);
+        for (let i = 0, n = q === 3 ? 2 : 3; i < n; i++) {
+          const a = (q === 3 ? r() * PI * 2 : m.a + (i - 1) * 1.05 + (r() - 0.5) * 0.4), d = m.s * (0.62 + r() * 0.22);
+          ciuffo(m.x + Math.cos(a) * d, m.y - 0.28 - r() * 0.3 + (q === 3 ? 0.2 : 0), m.z + Math.sin(a) * d, m.s * (0.56 + r() * 0.2), q + i + 1);
+        }
+      });
+    }
+    const nCiuffi = parti.length;
+    // ciuffetti in cima: fiori chiari sui ciliegi, foglie nuove sugli alberi verdi (pochi triangoli, niente contorno)
+    if (!cesp) for (let i = 0; i < 22; i++) {
+      const q = parti[Math.floor(r() * nCiuffi)], u = r() * 0.95 - 0.1, a = r() * PI * 2, h = Math.sqrt(1 - u * u), rad = 0.15 + r() * 0.13;
+      const ge = new T.IcosahedronGeometry(rad, 0), c = new T.Vector3(q.c.x + Math.cos(a) * h * q.rad * 0.98, q.c.y + u * q.rad * 0.84, q.c.z + Math.sin(a) * h * q.rad * 0.98);
+      ge.scale(1, 0.7, 1); ge.rotateY(r() * 3); ge.translate(c.x, c.y, c.z);
+      parti.push({ ge, fiore: P.fiore[i % P.fiore.length], c: q.c, rad });
     }
     // unisco i ciuffi in una geometria sola, con il colore per vertice.
     // Normali "a nuvola" (dal centro di ogni ciuffo): luce morbida a bande, come nei disegni animati
     let nv = 0; parti.forEach(q => { nv += q.ge.attributes.position.count; });
     const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), col = new Float32Array(nv * 3); let o = 0;
     let yMin = 1e9, yMax = -1e9; parti.forEach(q => { const p = q.ge.attributes.position; for (let j = 0; j < p.count; j++) { yMin = Math.min(yMin, p.getY(j)); yMax = Math.max(yMax, p.getY(j)); } });
-    const v = new T.Vector3(), cc = new T.Vector3((0), (yMin + yMax) / 2, 0);
-    parti.forEach(q => {
-      const p = q.ge.attributes.position;
+    const v = new T.Vector3(), w = new T.Vector3(), cc = new T.Vector3((0), (yMin + yMax) / 2, 0);
+    let nvCiuffi = 0;
+    parti.forEach((q, qi) => {
+      const p = q.ge.attributes.position; if (qi < nCiuffi) nvCiuffi += p.count;
       for (let j = 0; j < p.count; j++) {
         pos.set([p.getX(j), p.getY(j), p.getZ(j)], (o + j) * 3);
         // meta' normale del ciuffo, meta' normale della chioma intera: i ciuffi si fondono in una massa unica
         v.set(p.getX(j), p.getY(j), p.getZ(j)).sub(q.c).normalize();
-        const w = new T.Vector3(p.getX(j), p.getY(j), p.getZ(j)).sub(cc).normalize();
-        v.multiplyScalar(0.55).addScaledVector(w, 0.45).normalize();
+        w.set(p.getX(j), p.getY(j), p.getZ(j)).sub(cc).normalize();
+        v.multiplyScalar(0.55).addScaledVector(w, 0.45); if (q.fiore) v.y += 0.7;   // i ciuffetti guardano in su: restano chiari
+        v.normalize();
         nor.set([v.x, v.y, v.z], (o + j) * 3);
         const h = (p.getY(j) - yMin) / (yMax - yMin), luce = Math.max(0, v.y) * 0.25;
-        for (let c = 0; c < 3; c++) col[(o + j) * 3 + c] = Math.min(1, (P.basso[c] * (1 - h) + P.alto[c] * h) * 0.55 + q.tinta[c] * 0.45 + luce * 0.3);
+        for (let c = 0; c < 3; c++) col[(o + j) * 3 + c] = q.fiore ? Math.min(1, q.fiore[c] * nu[c] * (0.86 + h * 0.14)) : Math.min(1, ((P.basso[c] * (1 - h) + P.alto[c] * h) * 0.55 + q.tinta[c] * 0.45 + luce * 0.3) * nu[c]);
       }
       o += p.count;
     });
     const out = new T.BufferGeometry();
     out.setAttribute('position', new T.BufferAttribute(pos, 3)); out.setAttribute('normal', new T.BufferAttribute(nor, 3)); out.setAttribute('color', new T.BufferAttribute(col, 3));
     out.computeBoundingSphere();
-    // contorno: normali dal centro di ogni ciuffo (cosi' il bordo nero resta pulito)
-    const linea = out.clone(); { const pp = linea.attributes.position, nn = linea.attributes.normal; let k = 0; parti.forEach(q => { const n = q.ge.attributes.position.count; for (let j = 0; j < n; j++, k++) { v.set(pp.getX(k), pp.getY(k), pp.getZ(k)).sub(q.c).normalize(); nn.setXYZ(k, v.x, v.y, v.z); } }); }
+    // contorno: solo i ciuffi grandi, con le normali dal centro di ogni ciuffo (cosi' il bordo nero resta pulito)
+    const linea = new T.BufferGeometry(); linea.setAttribute('position', new T.BufferAttribute(pos.slice(0, nvCiuffi * 3), 3)); linea.setAttribute('normal', new T.BufferAttribute(new Float32Array(nvCiuffi * 3), 3)); linea.boundingSphere = out.boundingSphere;
+    { const pp = linea.attributes.position, nn = linea.attributes.normal; let k = 0; parti.slice(0, nCiuffi).forEach(q => { const n = q.ge.attributes.position.count; for (let j = 0; j < n; j++, k++) { v.set(pp.getX(k), pp.getY(k), pp.getZ(k)).sub(q.c).normalize(); nn.setXYZ(k, v.x, v.y, v.z); } }); }
+    parti.forEach(q => q.ge.dispose());
     return (cacheChiome[k] = { geo: out, linea });
   }
+  /* Un ramo: tubo che segue una linea di punti [x, y, z] con un raggio per punto (si assottiglia), chiuso in punta.
+     Aggiunge i suoi triangoli a "racc" { pos, nor, col, idx }; colore(u, a) -> [r, g, b] (u = 0 alla base, 1 in punta). */
+  function ramo(racc, punti, raggi, lati, colore) {
+    const n = punti.length, P = punti.map(q => new T.Vector3(q[0], q[1], q[2])), t = new T.Vector3(), nn = new T.Vector3(), bb = new T.Vector3(), base = racc.pos.length / 3;
+    t.copy(P[1]).sub(P[0]).normalize(); nn.set(Math.abs(t.y) > 0.9 ? 1 : 0, Math.abs(t.y) > 0.9 ? 0 : 1, 0); nn.addScaledVector(t, -nn.dot(t)).normalize();
+    for (let i = 0; i < n; i++) {
+      t.copy(P[Math.min(n - 1, i + 1)]).sub(P[Math.max(0, i - 1)]).normalize();
+      nn.addScaledVector(t, -nn.dot(t)).normalize(); bb.crossVectors(t, nn);   // la sezione segue la curva senza attorcigliarsi
+      for (let k = 0; k < lati; k++) {
+        const a = k / lati * PI * 2, cx = Math.cos(a), sx = Math.sin(a), nx = nn.x * cx + bb.x * sx, ny = nn.y * cx + bb.y * sx, nz = nn.z * cx + bb.z * sx;
+        racc.pos.push(P[i].x + nx * raggi[i], P[i].y + ny * raggi[i], P[i].z + nz * raggi[i]); racc.nor.push(nx, ny, nz);
+        const c = colore(i / (n - 1), a); racc.col.push(c[0], c[1], c[2]);
+        if (i < n - 1) { const k2 = (k + 1) % lati, q = base + i * lati; racc.idx.push(q + k, q + k2, q + lati + k, q + k2, q + lati + k2, q + lati + k); }
+      }
+    }
+    // tappo in punta
+    const c = colore(1, 0), ult = base + (n - 1) * lati, cima = racc.pos.length / 3;
+    racc.pos.push(P[n - 1].x + t.x * raggi[n - 1] * 0.6, P[n - 1].y + t.y * raggi[n - 1] * 0.6, P[n - 1].z + t.z * raggi[n - 1] * 0.6); racc.nor.push(t.x, t.y, t.z); racc.col.push(c[0], c[1], c[2]);
+    for (let k = 0; k < lati; k++) racc.idx.push(ult + k, ult + (k + 1) % lati, cima);
+  }
+  const raccolta = () => ({ pos: [], nor: [], col: [], idx: [] });
+  function geoRaccolta(racc) {
+    const ge = new T.BufferGeometry();
+    ge.setAttribute('position', new T.Float32BufferAttribute(racc.pos, 3)); ge.setAttribute('normal', new T.Float32BufferAttribute(racc.nor, 3)); ge.setAttribute('color', new T.Float32BufferAttribute(racc.col, 3));
+    ge.setIndex(racc.idx); ge.computeBoundingSphere(); return ge;
+  }
+  // tronco, radici e rami in una geometria sola (una per tipo e variante)
   const cacheTronchi = {};
-  function geoTronco(variante) {
-    if (cacheTronchi[variante]) return cacheTronchi[variante];
-    const ge = new T.CylinderGeometry(0.2, 0.4, 3.3, 9, 8), p = ge.attributes.position, f = variante * 1.7;
-    for (let i = 0; i < p.count; i++) { const y = p.getY(i) + 1.65; p.setX(i, p.getX(i) + Math.sin(y * 0.9 + f) * 0.16); p.setZ(i, p.getZ(i) + Math.cos(y * 0.7 + f) * 0.1); }
-    ge.translate(0, 1.65, 0); ge.computeVertexNormals();
-    return (cacheTronchi[variante] = ge);
+  function geoTronco(tipo, variante) {
+    const k = tipo + variante; if (cacheTronchi[k]) return cacheTronchi[k];
+    const r = semeLocale(variante * 53 + 7), racc = raccolta(), B0 = PALETTE[tipo].corteccia;
+    // corteccia: piu' scura al piede e nelle venature, piu' chiara in alto
+    const cort = lum => (u, a) => { const v = lum * (0.82 + u * 0.3) * (1 + Math.sin(a * 3 + u * 9) * 0.1); return [B0[0] * v, B0[1] * v, B0[2] * v]; };
+    // (il primo tratto e' dritto e parte appena sotto terra: il piede non resta mai sollevato da un lato)
+    const ys = [-0.14, 0.02, 0.16, 0.42, 0.95, 1.6, 2.3, 2.9, 3.5, 4.1], rs = [0.6, 0.56, 0.42, 0.32, 0.275, 0.25, 0.23, 0.21, 0.17, 0.09];
+    ramo(racc, ys.map(y => { const c = lineaTronco(variante, Math.max(0, y)); return [c[0], y, c[1]]; }), rs, 9, cort(1));
+    // radici che escono dal piede e spariscono nel selciato
+    for (let i = 0; i < 5; i++) { const a = i / 5 * PI * 2 + variante + r() * 0.5, d = 0.62 + r() * 0.25, ca = Math.cos(a), sa = Math.sin(a); ramo(racc, [[ca * 0.2, 0.36, sa * 0.2], [ca * d * 0.62, 0.13, sa * d * 0.62], [ca * d, -0.05, sa * d]], [0.17, 0.12, 0.05], 5, cort(0.9)); }
+    // un ramo per ogni massa della chioma: parte dal tronco, piega e sale dentro le foglie
+    masseChioma(tipo, variante).slice(0, 3).forEach((m, i) => {
+      const y0 = 2.45 + i * 0.3, c = lineaTronco(variante, y0), ex = m.x * 0.82, ez = m.z * 0.82, ey = m.y - 0.15;
+      ramo(racc, [[c[0], y0, c[1]], [c[0] + (ex - c[0]) * 0.45, y0 + (ey - y0) * 0.3, c[1] + (ez - c[1]) * 0.45], [c[0] + (ex - c[0]) * 0.8, y0 + (ey - y0) * 0.72, c[1] + (ez - c[1]) * 0.8], [ex, ey, ez]], [0.15, 0.115, 0.08, 0.04], 6, cort(1.05));
+    });
+    // petali caduti attorno ai ciliegi: piccoli rombi piatti sul selciato, dentro la stessa geometria (nessun disegno in piu')
+    if (tipo === 'ciliegio') for (let i = 0; i < 26; i++) {
+      const a = r() * PI * 2, d = 0.5 + Math.sqrt(r()) * 2.1, x = Math.cos(a) * d, z = Math.sin(a) * d, s = 0.07 + r() * 0.06, b = r() * 3, c = Math.cos(b) * s, q = Math.sin(b) * s, o = racc.pos.length / 3, t = i % 3 ? [0.98, 0.68, 0.8] : [1, 0.85, 0.9];
+      racc.pos.push(x - c * 1.5, 0.03, z - q * 1.5, x - q, 0.03, z + c, x + c * 1.5, 0.03, z + q * 1.5, x + q, 0.03, z - c); racc.idx.push(o, o + 1, o + 2, o, o + 2, o + 3);
+      for (let k = 0; k < 4; k++) { racc.nor.push(0, 1, 0); racc.col.push(t[0], t[1], t[2]); }
+    }
+    return (cacheTronchi[k] = geoRaccolta(racc));
+  }
+  // albero morto: tronco storto e spezzato, rami a zig-zag con i loro rametti, tutto in una geometria
+  const cacheMorti = {};
+  function geoAlberoMorto(variante) {
+    if (cacheMorti[variante]) return cacheMorti[variante];
+    const r = semeLocale(variante * 211 + 5), racc = raccolta();
+    // legno bruciato: quasi nero in basso, grigio-viola dove prende luce
+    const legno = (u, a) => { const v = 0.82 + u * 0.5 + Math.sin(a * 2 + u * 7) * 0.14; return [0.2 * v, 0.155 * v, 0.19 * v]; };
+    const pieg = r() * 6, tr = y => [Math.sin(y * 1.3 + pieg) * 0.3 - Math.sin(pieg) * 0.3 + y * 0.07, y, Math.cos(y * 1.1 + pieg) * 0.22 - Math.cos(pieg) * 0.22];
+    ramo(racc, [[0, -0.14, 0], [0, 0.02, 0]].concat([0.18, 0.5, 1.1, 1.8, 2.5, 3.1, 3.5].map(tr)), [0.64, 0.6, 0.44, 0.34, 0.3, 0.27, 0.22, 0.17, 0.11], 8, legno);   // piede dritto, appena sotto terra
+    for (let i = 0; i < 5; i++) { const a = i / 5 * PI * 2 + r(), d = 0.7 + r() * 0.35, ca = Math.cos(a), sa = Math.sin(a); ramo(racc, [[ca * 0.22, 0.4, sa * 0.22], [ca * d * 0.6, 0.16, sa * d * 0.6], [ca * d, -0.05, sa * d]], [0.2, 0.13, 0.05], 5, legno); }
+    const nr = 5;
+    for (let i = 0; i < nr; i++) {
+      const y0 = 1.7 + i * 0.42 + r() * 0.15, p0 = tr(Math.min(3.45, y0)), a = i * 2.4 + r() * 0.8, L = 1.5 + r() * 0.9 - i * 0.12, ca = Math.cos(a), sa = Math.sin(a), su = 0.5 + r() * 0.5;
+      // tre tratti: esce, piega (di lato e in su), finisce a uncino
+      const p1 = [p0[0] + ca * L * 0.4, p0[1] + L * 0.22 * su, p0[2] + sa * L * 0.4];
+      const a2 = a + (r() - 0.5) * 1.3, p2 = [p1[0] + Math.cos(a2) * L * 0.38, p1[1] + L * 0.3 * su + 0.1, p1[2] + Math.sin(a2) * L * 0.38];
+      const a3 = a2 + (r() - 0.5) * 1.5, p3 = [p2[0] + Math.cos(a3) * L * 0.3, p2[1] + L * (r() > 0.4 ? 0.34 : -0.12), p2[2] + Math.sin(a3) * L * 0.3];
+      ramo(racc, [p0, p1, p2, p3], [0.14, 0.1, 0.065, 0.02], 5, legno);
+      // rametti secchi
+      [p1, p2].forEach((q, j) => { const b = a + (j ? -1 : 1) * (0.9 + r() * 0.6), l = 0.45 + r() * 0.4; ramo(racc, [q, [q[0] + Math.cos(b) * l * 0.55, q[1] + l * 0.4, q[2] + Math.sin(b) * l * 0.55], [q[0] + Math.cos(b + 0.5) * l, q[1] + l * 0.95, q[2] + Math.sin(b + 0.5) * l]], [0.05, 0.035, 0.012], 4, legno); });
+    }
+    return (cacheMorti[variante] = geoRaccolta(racc));
   }
   // cespuglio per le aiuole: 7 ciuffi verdi, stessa tecnica delle chiome (geometria condivisa)
   const cacheCesp = {};
@@ -7517,17 +7620,18 @@ window.CONFIG = {
     m.castShadow = false; m.receiveShadow = true; m.add(new T.Mesh(c.linea, matLinea(0.022)));
     return m;
   }
+  // tipo: 'ciliegio', 'verde' oppure 'morto' (gli alberi spogli vicino al portale della Cripta)
   function albero(tipo, variante) {
-    const g = new T.Group(), corteccia = M(tipo === 'verde' ? '#6a4a34' : '#6b4630');
-    const tr = new T.Mesh(geoTronco(variante % 3), corteccia); tr.castShadow = true; tr.receiveShadow = true; tr.add(new T.Mesh(tr.geometry, matLinea(0.03))); g.add(tr);
-    // radici
-    for (let i = 0; i < 4; i++) { const a = i / 4 * PI * 2 + variante, rd = mesh(new T.ConeGeometry(0.16, 0.9, 5), corteccia, { l: 0.02, cast: false }); rd.position.set(Math.cos(a) * 0.36, 0.12, Math.sin(a) * 0.36); rd.rotation.set(Math.sin(a) * 1.25, 0, -Math.cos(a) * 1.25); g.add(rd); }
-    // rami principali
-    [[-1, 0.5], [1, -0.4], [0.2, 1]].forEach(b => { const r = mesh(new T.CylinderGeometry(0.07, 0.15, 1.6, 7), corteccia, { x: b[0] * 0.45, y: 3.2, z: b[1] * 0.25, l: 0.02 }); r.rotation.z = -b[0] * 0.7; r.rotation.x = b[1] * 0.5; g.add(r); });
-    const ch = geoChioma(tipo, variante % 3), mat = M('#ffffff', { vertexColors: true });
+    const g = new T.Group(), v3 = ((variante % 3) + 3) % 3, mat = M('#ffffff', { vertexColors: true });
+    if (tipo === 'morto') {
+      const tr = new T.Mesh(geoAlberoMorto(v3), mat); tr.castShadow = true; tr.receiveShadow = true; tr.add(new T.Mesh(tr.geometry, matLinea(0.028))); g.add(tr);
+      return g;
+    }
+    const tr = new T.Mesh(geoTronco(tipo, v3), mat); tr.castShadow = true; tr.receiveShadow = true; tr.add(new T.Mesh(tr.geometry, matLinea(0.03))); g.add(tr);
+    const ch = geoChioma(tipo, v3);
     const c = new T.Mesh(ch.geo, mat); c.castShadow = true; c.receiveShadow = true; c.add(new T.Mesh(ch.linea, matLinea(0.035))); g.add(c);
-    // ciuffo d'erba e fiorellini alla base
-    for (let i = 0; i < 5; i++) { const a = rnd(0, PI * 2), d = rnd(0.45, 0.8), e = mesh(new T.IcosahedronGeometry(rnd(0.12, 0.2), 0), M(i % 2 ? '#5fa045' : '#4f8a3a'), { cast: false }); e.position.set(Math.cos(a) * d, 0.05, Math.sin(a) * d); e.scale.y = 0.6; g.add(e); }
+    // ciuffi d'erba alla base
+    for (let i = 0; i < 5; i++) { const a = rnd(0, PI * 2), d = rnd(0.5, 0.85), e = mesh(new T.IcosahedronGeometry(rnd(0.12, 0.2), 0), M(i % 2 ? '#5fa045' : '#4f8a3a'), { cast: false }); e.position.set(Math.cos(a) * d, 0.05, Math.sin(a) * d); e.scale.y = 0.6; g.add(e); }
     return g;
   }
 
@@ -8790,11 +8894,7 @@ window.CONFIG = {
       // vicino al portale della Cripta gli alberi sono morti: rami neri e storti, niente fiori
       const PC = B.PORTALE_CRIPTA;
       if (PC && Math.hypot(x - PC.x, z - PC.z) < 13) {
-        const legno = M('#2b2126'); g.add(mesh(new T.CylinderGeometry(0.2, 0.42, 2.9, 7), legno, { y: 1.45, l: 0.03 })).rotation.z = 0.08;
-        [[-1, 0.4, 0.9], [1, -0.3, 1.0], [0.3, 1, 0.8], [-0.4, -1, 0.7], [0.9, 0.6, 0.6]].forEach((b, i) => {
-          const r = mesh(new T.CylinderGeometry(0.03, 0.12, 1.7 * b[2], 6), legno, { x: b[0] * 0.5, y: 2.9 + i * 0.12, z: b[1] * 0.4, l: 0.02 }); r.rotation.z = -b[0] * 0.9; r.rotation.x = b[1] * 0.7; g.add(r);
-          const p = mesh(new T.CylinderGeometry(0.01, 0.05, 0.7, 5), legno, { x: b[0] * 1.1, y: 3.7 + i * 0.1, z: b[1] * 0.85, l: 0.015 }); p.rotation.z = b[0] * 0.6; g.add(p);
-        });
+        const al = B.PM.albero('morto', nAlberi++); al.rotation.y = rnd(0, PI * 2); g.add(al);
         ostCer(x, z, 0.5 * s); return;
       }
       // tronco curvo con radici e chioma piena (B3.PM.albero): ciliegi al centro, alberi verdi lungo i bordi

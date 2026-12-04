@@ -231,11 +231,7 @@
       // vicino al portale della Cripta gli alberi sono morti: rami neri e storti, niente fiori
       const PC = B.PORTALE_CRIPTA;
       if (PC && Math.hypot(x - PC.x, z - PC.z) < 13) {
-        const legno = M('#2b2126'); g.add(mesh(new T.CylinderGeometry(0.2, 0.42, 2.9, 7), legno, { y: 1.45, l: 0.03 })).rotation.z = 0.08;
-        [[-1, 0.4, 0.9], [1, -0.3, 1.0], [0.3, 1, 0.8], [-0.4, -1, 0.7], [0.9, 0.6, 0.6]].forEach((b, i) => {
-          const r = mesh(new T.CylinderGeometry(0.03, 0.12, 1.7 * b[2], 6), legno, { x: b[0] * 0.5, y: 2.9 + i * 0.12, z: b[1] * 0.4, l: 0.02 }); r.rotation.z = -b[0] * 0.9; r.rotation.x = b[1] * 0.7; g.add(r);
-          const p = mesh(new T.CylinderGeometry(0.01, 0.05, 0.7, 5), legno, { x: b[0] * 1.1, y: 3.7 + i * 0.1, z: b[1] * 0.85, l: 0.015 }); p.rotation.z = b[0] * 0.6; g.add(p);
-        });
+        const al = B.PM.albero('morto', nAlberi++); al.rotation.y = rnd(0, PI * 2); g.add(al);
         ostCer(x, z, 0.5 * s); return;
       }
       // tronco curvo con radici e chioma piena (B3.PM.albero): ciliegi al centro, alberi verdi lungo i bordi
