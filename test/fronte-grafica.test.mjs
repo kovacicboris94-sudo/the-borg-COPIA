@@ -24,7 +24,7 @@ const mondo = {
 mondo.window = mondo; mondo.self = mondo; mondo.globalThis = mondo;
 vm.createContext(mondo);
 const carica = f => vm.runInContext(readFileSync(f, 'utf8'), mondo, { filename: f });
-['src/librerie/three.js', 'src/borgo/base.js', 'src/minigiochi/fronte/regole.js', 'src/minigiochi/fronte/texture.js', 'src/minigiochi/fronte/scenario.js'].forEach(carica);
+['src/librerie/three.js', 'src/borgo/base.js', 'src/minigiochi/fronte/regole.js', 'src/minigiochi/fronte/texture.js', 'src/minigiochi/fronte/scenario.js', 'src/minigiochi/fronte/armi.js', 'src/minigiochi/fronte/effetti.js', 'src/minigiochi/fronte/soldato.js'].forEach(carica);
 const B = mondo.B3, T = mondo.THREE, RG = B.FronteRegole, SC = B.FronteScenario, TX = B.FronteTex;
 
 /* ---------- attrezzi ---------- */
@@ -139,6 +139,63 @@ prova('il gioco libera la scena e le texture della mappa quando si cambia mappa'
 prova('uscendo dal Fronte si butta anche la scena del menu', /F\.esci = function \(\) \{[\s\S]{0,500}liberaScena\(\)[\s\S]{0,200}butta\(menuScena\)/.test(sorgGioco));
 prova('cielo e polvere si muovono a ogni fotogramma, prima di disegnare', /scen\.anim\(t, dt, camFps\)[\s\S]{0,120}renderer\.render\(scena, camFps\)/.test(sorgGioco));
 prova('la pagina carica le texture prima dello scenario', (() => { const p = readFileSync('src/pagina.html', 'utf8'); return p.indexOf('fronte/texture.js') > p.indexOf('fronte/regole.js') && p.indexOf('fronte/texture.js') < p.indexOf('fronte/scenario.js'); })());
+
+/* ---------- fase 2: armi in mano, effetti, soldati, bottino, schermo di gioco ---------- */
+console.log('Armi in mano');
+const AR = B.FronteArmi, FX = B.FronteEffetti, FS = B.FronteSoldato;
+const maglie = r => { const l = []; r.traverse(o => { if (o.isMesh) l.push(o); }); return l; };
+const triDi = l => l.reduce((n, m) => n + (m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count) / 3, 0);
+for (const id of Object.keys(RG.ARMI)) {
+  const m = AR.inMano(id, { manica: 0x335577 }), l = maglie(m.root), arma = l.filter(o => o.name === 'fronte:arma');
+  prova(id + ': al massimo 5 pezzi da disegnare (' + l.length + ') e 6500 triangoli (' + Math.round(triDi(l)) + ')', l.length >= 2 && l.length <= 5 && triDi(l) <= 6500);
+  prova(id + ': trama, riflesso e colori su ogni punto, numeri validi', arma.length >= 2 && arma.every(o => o.geometry.attributes.peso && o.geometry.attributes.lucido && o.geometry.attributes.color && o.geometry.attributes.peso.count === o.geometry.attributes.position.count) && numeriVeri(m.root));
+  m.anim(1, 0.016, { colpo: true, ric: 0.4 }); m.anim(1.1, 0.016, { colpo: false, ric: 0 }); m.root.updateMatrixWorld(true);
+  prova(id + ': bocca davanti, posa per la mira, i pezzi si muovono senza rompersi', m.bocca < 0 && m.posa && m.posa.mira > 0 && m.root.children.every(c => Number.isFinite(c.position.y + c.rotation.x)));
+  const gs = AR.geoSagoma(id);
+  prova(id + ': in mano agli altri e a terra e\' una maglia sola e leggera (' + gs.attributes.position.count / 3 + ' triangoli)', gs.attributes.position.count / 3 <= 1300 && AR.geoSagoma(id) === gs && maglie(AR.sagoma(id)).length === 1);
+}
+prova('le maniche prendono il colore della squadra', (() => { const g = maglie(AR.inMano('falco', { manica: 0xff0000 }).root)[0].geometry.attributes.color; for (let i = 0; i < g.count; i++) if (g.getX(i) === 1 && g.getY(i) === 0 && g.getZ(i) === 0) return true; return false; })());
+
+console.log('Effetti');
+{
+  const sc = new T.Scene(), fx = FX.crea(sc), cam = new T.PerspectiveCamera(75, 2, 0.05, 400); cam.position.set(0, 1.6, 0);
+  prova('tutti gli effetti stanno in una maglia sola', sc.children.length === 1 && sc.children[0].name === 'fronte:effetti' && sc.children[0].material.depthWrite === false);
+  for (let i = 0; i < 300; i++) { fx.scia(0, 1.5, 0, 20, 1.5, i % 9, i % 2); fx.impatto(5, 1 + (i % 5) * 0.2, i % 7, -1, 0, 0, Object.keys(FX.SUP)[i % 10]); fx.bossolo(0, 1.4, 0, 2, 2, 0); fx.lampo(3, 1.5, 3, 0, 0, 1); if (i % 30 === 0) fx.botto(8, 0.5, 2, 3.3); fx.scintille(4, 0, 4, 3, '#ff5a4a'); }
+  prova('i posti si riusano: mai piu\' particelle dei posti (' + fx.conta() + '/' + fx.posti + ')', fx.conta() <= fx.posti && fx.conta() > 300);
+  let vivi = 0; for (let i = 0; i < 20; i++) vivi = fx.aggiorna(0.05, cam);
+  prova('dopo un secondo restano fumo e segni, numeri validi', vivi > 20 && numeriVeri(sc));
+  for (let i = 0; i < 700; i++) vivi = fx.aggiorna(0.05, cam);
+  prova('dopo mezzo minuto non resta niente', vivi === 0 && fx.conta() === 0);
+  const lista = RG.strutture(RG.MAPPE.borgo), casa = lista.find(q => q.tipo === 'casa'), su = FX.superficie(lista, RG.MAPPE.borgo, casa.x0, 1.5, casa.z, 1, 0, 0), giu = FX.superficie(lista, RG.MAPPE.borgo, 0, 0.02, 0, 0, -1, 0);
+  prova('il colpo sul muro sa da che parte guarda il muro e di cosa e\' fatto', su.nx === -1 && su.nz === 0 && su.sup === 'calce' && giu.ny === 1 && giu.sup === 'terra');
+  prova('ogni tipo di struttura ha la sua superficie', lista.every(q => FX.DI[q.tipo] && FX.SUP[FX.DI[q.tipo]]) && RG.strutture(RG.MAPPE.cava).every(q => FX.DI[q.tipo]));
+  const fl = fx.lampoArma(); prova('la fiammata della mia arma e\' una maglia sola a strati', fl.isMesh && fl.geometry.attributes.position.count === 24 && fl.visible === false);
+  fx.libera(); prova('gli effetti si tolgono dalla scena', sc.children.length === 0);
+}
+
+console.log('Soldati');
+{
+  const av = FS.crea({ look: {}, squadra: RG.SQUADRE[0], arma: 'falco' }), l = maglie(av.root);
+  prova('un soldato sono 5 pezzi (corpo, braccia, due gambe, arma): ' + l.length + ', ' + Math.round(triDi(l)) + ' triangoli', l.length === 5 && triDi(l) <= 3600);
+  prova('alto come la sagoma delle regole (1,8 m)', (() => { av.root.updateMatrixWorld(true); const b = new T.Box3().setFromObject(av.root); return b.max.y > 1.7 && b.max.y < 1.9 && b.min.y > -0.05 && b.max.x - b.min.x < 0.8; })());
+  prova('porta il colore della squadra (fascia e toppa)', (() => { const c = new T.Color(RG.SQUADRE[0].colore), g = l.find(o => /braccia/.test(o.name)).geometry.attributes.color; for (let i = 0; i < g.count; i++) if (Math.abs(g.getX(i) - c.r) + Math.abs(g.getY(i) - c.g) + Math.abs(g.getZ(i) - c.b) < 0.01) return true; return false; })());
+  let buono = true; for (const alt of [1.8, 1.3, 0.6]) { av.root.rotation.set(0, 0, 0); av.root.position.set(0, 0, 0); av.aggiorna(0.016, { vel: 4, alt, pitch: 0.3 }, 2); av.root.updateMatrixWorld(true); buono = buono && numeriVeri(av.root) && Number.isFinite(av.parti.sopra.rotation.x + av.parti.gambaD.rotation.x + av.root.position.y); }
+  prova('in piedi, accovacciato e a terra si muove senza rompersi', buono);
+  av.arma('aquila'); prova('cambiando arma resta un solo fucile in mano', maglie(av.root).length === 5);
+  const sc = new T.Scene(), om = FS.ombre(sc, 24); om.metti(0, 1, 2, 1); om.fine(1);
+  prova('le ombre di tutti i soldati sono un colpo solo', sc.children.length === 1 && sc.children[0].isInstancedMesh && sc.children[0].count === 1);
+}
+
+console.log('Gioco: bottino a gruppi, schermo, niente nomi di altri giochi');
+{
+  const sorgTutto = ['gioco', 'armi', 'effetti', 'soldato', 'scenario', 'texture'].map(f => readFileSync('src/minigiochi/fronte/' + f + '.js', 'utf8')).join('\n'), pag = readFileSync('src/pagina.html', 'utf8');
+  prova('il bottino di Ultima Luce si disegna a gruppi', /function gruppiBottino\(\)[\s\S]{0,600}InstancedMesh/.test(sorgGioco) && !/o\.g\.visible/.test(sorgGioco));
+  prova('gli effetti si aggiornano a ogni fotogramma e si liberano con la scena', /fx\.aggiorna\(dt, camFps\)/.test(sorgGioco) && /fx\.libera\(\)/.test(sorgGioco));
+  prova('lo schermo di gioco ha ancora tutti i suoi pezzi', ['fr-top', 'fr-radar', 'fr-feed', 'fr-btn', 'fr-mir', 'fr-hit', 'fr-nome', 'fr-dirs', 'fr-anns', 'fr-punti', 'fr-grande', 'fr-morte', 'fr-vita', 'fr-azione', 'fr-scope', 'fr-serie', 'fr-rosso', 'fr-menu', 'fr-fine', 'fr-pausa', 'fr-imp'].every(c => sorgGioco.includes('class="' + c) || sorgGioco.includes(' ' + c + '"') || sorgGioco.includes('pann ' + c)));
+  prova('i tasti condivisi con la Cripta si ritoccano solo dentro il Fronte', !/\n\.cf[ .{]/.test(sorgGioco) && /#fr-hud \.cf \.cf-t/.test(sorgGioco));
+  prova('la pagina carica armi, effetti e soldati prima del gioco', pag.indexOf('fronte/armi.js') < pag.indexOf('fronte/effetti.js') && pag.indexOf('fronte/effetti.js') < pag.indexOf('fronte/soldato.js') && pag.indexOf('fronte/soldato.js') < pag.indexOf('fronte/gioco.js'));
+  prova('nessun nome di altri sparatutto nel Fronte', !/call of duty|\bcod\b|warzone|nuketown|modern warfare|black ops|\bak-?47\b|\bm4a1\b|destiny/i.test(sorgTutto));
+}
 
 console.log('\n' + ok + ' prove riuscite, ' + ko + ' fallite');
 if (ko) process.exit(1);

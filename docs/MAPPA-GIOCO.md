@@ -46,7 +46,7 @@ Dimensioni tra parentesi: file grandi da leggere a pezzi (Grep + offset).
 - `chat/filtro.js` filtro della chat (parolacce, dati personali). Prova: `test/filtro.test.mjs`.
 - `negozi/` Laugh Tale Collectibles (insegna + interno) e negozio TCG.
 - `online/amici.js` gioco con gli amici (PeerJS, oppure Nakama con `?server=`). Client Nakama: `server/client/nakama-stanza.js` (incluso da lì).
-- `minigiochi/` uno per cartella, di solito `gioco.js` + regole/modelli: `go-kart`, `paintball`, `nascondino`, `fronte` (Fronte della Cometa: `regole.js` regole e mappe, `texture.js` superfici disegnate da codice, `scenario.js` il campo in 3D con poche forme unite, `armi.js`, `gioco.js` 108K), `cripta` (raid, `gioco.js` 362K), `belinverse` (carte + tavolo), `borg-bubble`, `scacchi` (`motore.js` = regole). `comandi-fps.js` = comandi condivisi degli sparatutto.
+- `minigiochi/` uno per cartella, di solito `gioco.js` + regole/modelli: `go-kart`, `paintball`, `nascondino`, `fronte` (Fronte della Cometa: `regole.js` regole e mappe, `texture.js` superfici disegnate da codice, `scenario.js` il campo in 3D con poche forme unite, `armi.js` armi in mano con le braccia + suoni, `effetti.js` fiammate, scie, fori ed esplosioni in una maglia sola, `soldato.js` l'aspetto da soldato degli abitanti (solo qui dentro), `gioco.js` 125K), `cripta` (raid, `gioco.js` 362K), `belinverse` (carte + tavolo), `borg-bubble`, `scacchi` (`motore.js` = regole). `comandi-fps.js` = comandi condivisi degli sparatutto.
 - `stile.css` stile dell'interfaccia.
 - `librerie/` e `dati/`: codice di terzi e immagini in base64, **non si leggono**.
 
