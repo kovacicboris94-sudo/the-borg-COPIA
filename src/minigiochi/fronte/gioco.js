@@ -794,7 +794,7 @@
     if (modo.id === 'ultima') { preparaUltima(); const part = RG.partenzeUltima(mp, soldati.length, o.seme); soldati.forEach((s, i) => { s.armi = [armaDi(s.io ? (sel.secondaria || 'm9') : RG.SECONDARIE[Math.floor(Math.random() * RG.SECONDARIE.length)], 0)]; s.ai = 0; s.granate = 0; s.scudo = 0; nasci(s, part[i % part.length]); s.y = 26 + Math.random() * 6; s.cade = true; cambiaSagoma(s); }); }
     else if (modo.id === 'sigillo') { nuovoRoundSigillo(); soldati.forEach(s => nasci(s)); }
     else soldati.forEach(s => nasci(s));
-    aggVista(true); hud.classList.remove('menu'); ui.fine.style.display = 'none'; ui.morte.style.display = 'none'; ui.azione.style.display = 'none'; ui.pausa.hidden = true; ui.arm.hidden = true; hudK = ''; ui.feed.innerHTML = ''; ui.ann.innerHTML = ''; aggSerieHud();
+    aggVista(true); hud.classList.remove('menu'); ui.fine.style.display = 'none'; ui.morte.style.display = 'none'; ui.azione.style.display = 'none'; ui.pausa.hidden = true; ui.arm.hidden = true; ui.menu.style.visibility = ''; hudK = ''; ui.feed.innerHTML = ''; ui.ann.innerHTML = ''; aggSerieHud();
     hud.classList.toggle('ultima', modo.id === 'ultima');
     stato = 'conto'; tStato = 3.4; semOld = -1;
     tGara = modo.id === 'ultima' ? 0 : modo.tempo;
@@ -959,8 +959,8 @@
   let armeriaDa = null, armaVista = null, fotoRT = null, fotoScena = null, fotoCam = null;
   const fotoArma = {}, fotoDaFare = [];
   const scelteDi = ci => RG.armiClasse(ci, (sel.prim || {})[ci], sel.secondaria);
-  function apriArmeria(da) { armeriaDa = da; armaVista = null; ui.pausa.hidden = true; ui.arm.hidden = false; if (C) C.libera(); disegnaArmeria(); }
-  function chiudiArmeria() { ui.arm.hidden = true; const da = armeriaDa; armeriaDa = null; if (da === 'pausa') apriPausa(); else disegnaMenu(); }
+  function apriArmeria(da) { armeriaDa = da; armaVista = null; ui.pausa.hidden = true; ui.menu.style.visibility = 'hidden'; ui.arm.hidden = false; if (C) C.libera(); disegnaArmeria(); }
+  function chiudiArmeria() { ui.arm.hidden = true; ui.menu.style.visibility = ''; const da = armeriaDa; armeriaDa = null; if (da === 'pausa') apriPausa(); else disegnaMenu(); }
   const barra = (nome, v) => '<div class="bar"><em>' + nome + '</em><u><i style="width:' + v + '%"></i></u><b>' + v + '</b></div>';
   function disegnaArmeria() {
     const ci = clamp(sel.classe | 0, 0, RG.CLASSI.length - 1), c = RG.CLASSI[ci], [p, s2] = scelteDi(ci);
