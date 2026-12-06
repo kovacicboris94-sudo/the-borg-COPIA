@@ -25,18 +25,48 @@
   ];
 
   /* ---------- armi ----------
+     Armi vere (nomi militari, nessuna marca), con i numeri di gioco tarati sui loro dati reali.
      Per i comandi condivisi (comandi-fps.js): cd (secondi tra un colpo e l'altro), cap (caricatore), ris (scorta),
      tRic (ricarica), disp/dispMira (dispersione dal fianco e col mirino), rinc (rinculo), zoom.
-     Danno: pieno fino a 'vicino' metri, poi scende fino a 'min' a 'lontano' metri. pallini > 1 = pompa. vel = velocita' del soldato. */
+     Danno: pieno fino a 'vicino' metri, poi scende fino a 'min' a 'lontano' metri. pallini > 1 = pompa. vel = velocita' del soldato.
+     ruolo: 'primaria' o 'secondaria'. scheda: i dati veri dell'arma (mostrati nel menu). */
   const ARMI = {
-    falco: { nome: 'Falco', tipo: 'Fucile d\'assalto', danno: 26, min: 18, vicino: 28, lontano: 60, cd: 0.1, cap: 30, ris: 150, tRic: 2.0, disp: 0.032, dispMira: 0.006, rinc: 0.016, zoom: 1.5, vel: 1, suono: 'medio' },
-    vespa: { nome: 'Vespa', tipo: 'Mitraglietta', danno: 22, min: 12, vicino: 12, lontano: 32, cd: 0.068, cap: 32, ris: 160, tRic: 1.7, disp: 0.042, dispMira: 0.014, rinc: 0.012, zoom: 1.3, vel: 1.08, suono: 'leggero' },
-    bufera: { nome: 'Bufera', tipo: 'Fucile a pompa', danno: 17, min: 0, vicino: 7, lontano: 18, pallini: 8, cono: 0.075, cd: 0.85, cap: 6, ris: 36, tRic: 2.6, disp: 0.03, dispMira: 0.02, rinc: 0.06, zoom: 1.2, vel: 1, suono: 'pompa' },
-    aquila: { nome: 'Aquila', tipo: 'Fucile di precisione', danno: 105, min: 90, vicino: 80, lontano: 200, cd: 1.25, cap: 5, ris: 25, tRic: 2.8, disp: 0.12, dispMira: 0, rinc: 0.09, zoom: 4, vel: 0.9, suono: 'pesante' },
-    tuono: { nome: 'Tuono', tipo: 'Mitragliatrice', danno: 27, min: 20, vicino: 30, lontano: 70, cd: 0.092, cap: 75, ris: 150, tRic: 4.4, disp: 0.045, dispMira: 0.012, rinc: 0.014, zoom: 1.4, vel: 0.88, suono: 'pesante' },
-    saetta: { nome: 'Saetta', tipo: 'Fucile a raffica', danno: 31, min: 22, vicino: 32, lontano: 70, raffica: 3, cd: 0.058, pausa: 0.32, cap: 24, ris: 120, tRic: 2.1, disp: 0.026, dispMira: 0.004, rinc: 0.014, zoom: 1.6, vel: 1, suono: 'medio' },
-    grillo: { nome: 'Grillo', tipo: 'Pistola', danno: 31, min: 18, vicino: 12, lontano: 35, cd: 0.17, cap: 12, ris: 60, tRic: 1.3, disp: 0.03, dispMira: 0.01, rinc: 0.03, zoom: 1.25, vel: 1.05, suono: 'leggero' }
+    // --- primarie ---
+    akm: { nome: 'AKM', tipo: 'Fucile d\'assalto', ruolo: 'primaria', danno: 33, min: 26, vicino: 30, lontano: 75, cd: 0.1, cap: 30, ris: 150, tRic: 2.3, disp: 0.036, dispMira: 0.008, rinc: 0.024, zoom: 1.5, vel: 0.96, suono: 'fucile',
+      scheda: { paese: 'Unione Sovietica', anno: 1959, calibro: '7,62×39 mm', colpi: 30, cadenza: '600 colpi/min', peso: '3,1 kg', lunghezza: '88 cm', nota: 'Forte a ogni distanza, ma il rinculo e\' duro' } },
+    m4a1: { nome: 'M4A1', tipo: 'Fucile d\'assalto', ruolo: 'primaria', danno: 26, min: 19, vicino: 26, lontano: 60, cd: 0.075, cap: 30, ris: 150, tRic: 1.9, disp: 0.03, dispMira: 0.005, rinc: 0.013, zoom: 1.5, vel: 1, suono: 'medio',
+      scheda: { paese: 'Stati Uniti', anno: 1994, calibro: '5,56×45 mm', colpi: 30, cadenza: '800 colpi/min', peso: '3,0 kg', lunghezza: '84 cm', nota: 'Preciso e facile da tenere: l\'arma per tutti' } },
+    famas: { nome: 'FAMAS F1', tipo: 'Fucile d\'assalto', ruolo: 'primaria', danno: 23, min: 16, vicino: 22, lontano: 50, cd: 0.06, cap: 25, ris: 125, tRic: 2.4, disp: 0.034, dispMira: 0.007, rinc: 0.016, zoom: 1.45, vel: 1.02, suono: 'medio',
+      scheda: { paese: 'Francia', anno: 1978, calibro: '5,56×45 mm', colpi: 25, cadenza: '1000 colpi/min', peso: '3,6 kg', lunghezza: '76 cm', nota: 'Il piu\' veloce dei fucili, ma finisce presto i colpi' } },
+    m16a4: { nome: 'M16A4', tipo: 'Fucile a raffica', ruolo: 'primaria', danno: 34, min: 26, vicino: 40, lontano: 90, raffica: 3, cd: 0.06, pausa: 0.34, cap: 30, ris: 120, tRic: 2.2, disp: 0.03, dispMira: 0.003, rinc: 0.012, zoom: 1.7, vel: 0.96, suono: 'medio',
+      scheda: { paese: 'Stati Uniti', anno: 1998, calibro: '5,56×45 mm', colpi: 30, cadenza: 'raffica da 3', peso: '3,6 kg', lunghezza: '100 cm', nota: 'Una raffica giusta elimina: il re della media distanza' } },
+    mp5: { nome: 'MP5', tipo: 'Mitraglietta', ruolo: 'primaria', danno: 25, min: 14, vicino: 13, lontano: 32, cd: 0.075, cap: 30, ris: 150, tRic: 1.8, disp: 0.036, dispMira: 0.012, rinc: 0.01, zoom: 1.3, vel: 1.08, suono: 'leggero',
+      scheda: { paese: 'Germania Ovest', anno: 1966, calibro: '9×19 mm', colpi: 30, cadenza: '800 colpi/min', peso: '2,9 kg', lunghezza: '70 cm', nota: 'Svelta e stabile: la migliore tra le case' } },
+    uzi: { nome: 'Uzi', tipo: 'Mitraglietta', ruolo: 'primaria', danno: 34, min: 10, vicino: 7, lontano: 20, cd: 0.1, cap: 32, ris: 160, tRic: 1.6, disp: 0.042, dispMira: 0.018, rinc: 0.009, zoom: 1.25, vel: 1.12, suono: 'leggero',
+      scheda: { paese: 'Israele', anno: 1954, calibro: '9×19 mm', colpi: 32, cadenza: '600 colpi/min', peso: '3,5 kg', lunghezza: '65 cm', nota: 'Tre colpi da vicinissimo, quasi niente da lontano' } },
+    m1014: { nome: 'M1014', tipo: 'Fucile a pompa', ruolo: 'primaria', danno: 15, min: 0, vicino: 6, lontano: 16, pallini: 8, cono: 0.08, cd: 0.3, cap: 7, ris: 42, tRic: 3.0, disp: 0.03, dispMira: 0.02, rinc: 0.06, zoom: 1.2, vel: 1, suono: 'calibro12',
+      scheda: { paese: 'Italia (per gli Stati Uniti)', anno: 1999, calibro: 'calibro 12', colpi: 7, cadenza: 'semiautomatico', peso: '3,8 kg', lunghezza: '101 cm', nota: 'Un colpo elimina da vicino, oltre i 15 metri non serve' } },
+    svd: { nome: 'SVD Dragunov', tipo: 'Fucile di precisione', ruolo: 'primaria', danno: 80, min: 70, vicino: 60, lontano: 200, cd: 0.4, cap: 10, ris: 40, tRic: 2.6, disp: 0.1, dispMira: 0, rinc: 0.05, zoom: 3.5, vel: 0.92, suono: 'cecchino',
+      scheda: { paese: 'Unione Sovietica', anno: 1963, calibro: '7,62×54R mm', colpi: 10, cadenza: 'semiautomatico', peso: '4,3 kg', lunghezza: '122 cm', nota: 'Elimina con un colpo alla testa e spara di seguito' } },
+    m24: { nome: 'M24', tipo: 'Fucile di precisione', ruolo: 'primaria', danno: 110, min: 100, vicino: 90, lontano: 250, cd: 1.3, cap: 5, ris: 25, tRic: 3.0, disp: 0.13, dispMira: 0, rinc: 0.1, zoom: 5, vel: 0.88, suono: 'otturatore',
+      scheda: { paese: 'Stati Uniti', anno: 1988, calibro: '7,62×51 mm', colpi: 5, cadenza: 'otturatore a mano', peso: '5,4 kg', lunghezza: '109 cm', nota: 'Un colpo, un avversario, a qualsiasi distanza' } },
+    m249: { nome: 'M249', tipo: 'Mitragliatrice leggera', ruolo: 'primaria', danno: 28, min: 22, vicino: 32, lontano: 75, cd: 0.08, cap: 100, ris: 200, tRic: 5.5, disp: 0.05, dispMira: 0.013, rinc: 0.015, zoom: 1.4, vel: 0.84, suono: 'mitraglia',
+      scheda: { paese: 'Belgio (per gli Stati Uniti)', anno: 1984, calibro: '5,56×45 mm', colpi: 100, cadenza: '750 colpi/min', peso: '7,5 kg', lunghezza: '104 cm', nota: 'Cento colpi senza fermarsi, ma pesa e ricarica piano' } },
+    // --- secondarie ---
+    m9: { nome: 'M9', tipo: 'Pistola', ruolo: 'secondaria', danno: 28, min: 18, vicino: 14, lontano: 35, cd: 0.13, cap: 15, ris: 75, tRic: 1.4, disp: 0.03, dispMira: 0.01, rinc: 0.025, zoom: 1.25, vel: 1.05, suono: 'pistola',
+      scheda: { paese: 'Italia (per gli Stati Uniti)', anno: 1985, calibro: '9×19 mm', colpi: 15, cadenza: 'semiautomatica', peso: '0,95 kg', lunghezza: '22 cm', nota: 'Tanti colpi nel caricatore: la pistola piu\' completa' } },
+    m1911: { nome: 'M1911', tipo: 'Pistola', ruolo: 'secondaria', danno: 40, min: 22, vicino: 12, lontano: 30, cd: 0.2, cap: 7, ris: 42, tRic: 1.5, disp: 0.03, dispMira: 0.01, rinc: 0.04, zoom: 1.25, vel: 1.04, suono: 'pistolaGrossa',
+      scheda: { paese: 'Stati Uniti', anno: 1911, calibro: '.45 ACP', colpi: 7, cadenza: 'semiautomatica', peso: '1,1 kg', lunghezza: '22 cm', nota: 'Pochi colpi ma pesanti: tre bastano da vicino' } },
+    makarov: { nome: 'Makarov PM', tipo: 'Pistola', ruolo: 'secondaria', danno: 30, min: 15, vicino: 10, lontano: 28, cd: 0.14, cap: 8, ris: 48, tRic: 1.1, disp: 0.03, dispMira: 0.011, rinc: 0.022, zoom: 1.2, vel: 1.1, suono: 'pistola',
+      scheda: { paese: 'Unione Sovietica', anno: 1951, calibro: '9×18 mm', colpi: 8, cadenza: 'semiautomatica', peso: '0,73 kg', lunghezza: '16 cm', nota: 'Piccola e leggera: si ricarica in un attimo' } },
+    skorpion: { nome: 'Skorpion vz. 61', tipo: 'Pistola mitragliatrice', ruolo: 'secondaria', danno: 18, min: 9, vicino: 8, lontano: 22, cd: 0.07, cap: 20, ris: 100, tRic: 1.6, disp: 0.045, dispMira: 0.02, rinc: 0.012, zoom: 1.2, vel: 1.06, suono: 'leggero',
+      scheda: { paese: 'Cecoslovacchia', anno: 1961, calibro: '7,65 mm (.32 ACP)', colpi: 20, cadenza: '850 colpi/min', peso: '1,3 kg', lunghezza: '27 cm', nota: 'Spara a raffica continua: una piccola mitraglietta' } },
+    nagant: { nome: 'Nagant M1895', tipo: 'Revolver', ruolo: 'secondaria', danno: 50, min: 28, vicino: 14, lontano: 40, cd: 0.4, cap: 7, ris: 35, tRic: 3.2, disp: 0.028, dispMira: 0.008, rinc: 0.06, zoom: 1.3, vel: 1.04, suono: 'revolver',
+      scheda: { paese: 'Russia', anno: 1895, calibro: '7,62×38R mm', colpi: 7, cadenza: 'a tamburo', peso: '0,8 kg', lunghezza: '23 cm', nota: 'Due colpi eliminano, ma ricaricare il tamburo e\' lento' } }
   };
+  const PRIMARIE = Object.keys(ARMI).filter(k => ARMI[k].ruolo === 'primaria');
+  const SECONDARIE = Object.keys(ARMI).filter(k => ARMI[k].ruolo === 'secondaria');
+  const secondaria = id => !!(ARMI[id] && ARMI[id].ruolo === 'secondaria');
   const TESTA = 1.5;            // moltiplicatore del colpo alla testa
   const VITA = 100, RIGENERA = { attesa: 4, vel: 30 };   // la vita torna dopo 4 secondi senza colpi
   const CALCIO = { danno: 100, gittata: 1.7, attesa: 1.0 };   // colpo col calcio dell'arma: elimina da vicino
@@ -50,15 +80,45 @@
     return Math.max(0, Math.round(d));
   }
 
-  /* ---------- classi (equipaggiamento di partenza) ---------- */
+  /* ---------- classi: ognuna sceglie tra le sue armi primarie, la pistola si sceglie tra tutte ----------
+     armi = equipaggiamento di partenza se non si sceglie niente (primaria, secondaria) */
   const CLASSI = [
-    { id: 'assalto', nome: 'Assaltatore', armi: ['falco', 'grillo'], desc: 'Fucile d\'assalto: va bene a ogni distanza' },
-    { id: 'incursore', nome: 'Incursore', armi: ['vespa', 'grillo'], desc: 'Mitraglietta e passo svelto: da vicino' },
-    { id: 'guastatore', nome: 'Guastatore', armi: ['bufera', 'grillo'], desc: 'Fucile a pompa: nei vicoli e dietro gli angoli' },
-    { id: 'tiratore', nome: 'Tiratore', armi: ['aquila', 'grillo'], desc: 'Fucile di precisione: un colpo, un avversario' },
-    { id: 'mitragliere', nome: 'Mitragliere', armi: ['tuono', 'grillo'], desc: 'Caricatore enorme, passo pesante' },
-    { id: 'raffica', nome: 'Pattugliatore', armi: ['saetta', 'grillo'], desc: 'Raffiche da tre colpi, precise da lontano' }
+    { id: 'assalto', nome: 'Assaltatore', armi: ['m4a1', 'm9'], primarie: ['m4a1', 'akm', 'famas'], desc: 'Fucile d\'assalto: va bene a ogni distanza' },
+    { id: 'incursore', nome: 'Incursore', armi: ['mp5', 'makarov'], primarie: ['mp5', 'uzi'], desc: 'Mitraglietta e passo svelto: da vicino' },
+    { id: 'guastatore', nome: 'Guastatore', armi: ['m1014', 'm1911'], primarie: ['m1014'], desc: 'Fucile a pompa: nei vicoli e dietro gli angoli' },
+    { id: 'tiratore', nome: 'Tiratore', armi: ['m24', 'm9'], primarie: ['m24', 'svd'], desc: 'Fucile di precisione: un colpo, un avversario' },
+    { id: 'mitragliere', nome: 'Mitragliere', armi: ['m249', 'm1911'], primarie: ['m249'], desc: 'Caricatore enorme, passo pesante' },
+    { id: 'raffica', nome: 'Pattugliatore', armi: ['m16a4', 'skorpion'], primarie: ['m16a4'], desc: 'Raffiche da tre colpi, precise da lontano' }
   ];
+  /* le armi di una classe con le scelte del giocatore (indici o id), sempre valide */
+  function armiClasse(classe, primaria, sec) {
+    const c = CLASSI[clamp(classe | 0, 0, CLASSI.length - 1)];
+    const p = c.primarie.includes(primaria) ? primaria : c.armi[0];
+    const s2 = secondaria(sec) ? sec : c.armi[1];
+    return [p, s2];
+  }
+
+  /* ---------- statistiche per il menu: barre da 0 a 100 e colpi per eliminare ---------- */
+  const tra = (v, a, b) => Math.round(clamp((v - a) / (b - a), 0, 1) * 100);
+  function colpiPer(id, dist) {
+    const a = ARMI[id]; if (!a) return Infinity;
+    const d = danno(id, dist, false) * (a.pallini || 1);
+    return d > 0 ? Math.ceil(VITA / d) : Infinity;
+  }
+  function statistiche(id) {
+    const a = ARMI[id]; if (!a) return null;
+    const rpm = a.raffica ? 60 * a.raffica / ((a.raffica - 1) * a.cd + a.pausa) : 60 / a.cd;
+    const perColpo = a.danno * (a.pallini || 1);
+    return {
+      danno: tra(perColpo, 0, 120),
+      gittata: Math.round(100 * Math.sqrt(clamp(a.lontano / 250, 0, 1))),
+      cadenza: tra(rpm, 0, 1000),
+      precisione: Math.round(0.4 * tra(0.14 - a.disp, 0, 0.12) + 0.6 * tra(0.02 - a.dispMira, 0, 0.02)),
+      mobilita: tra(a.vel, 0.8, 1.15),
+      controllo: tra(0.11 - a.rinc, 0, 0.105),
+      rpm: Math.round(rpm), vicino: colpiPer(id, 1), lontano: colpiPer(id, a.lontano)
+    };
+  }
 
   /* rarita' delle armi trovate in Ultima Luce (stessi colori della Cripta) */
   const RARITA = [
@@ -271,7 +331,7 @@
   const distBox = (s, x, z) => { const cx = clamp(x, s.x0, s.x1), cz = clamp(z, s.z0, s.z1); return Math.hypot(x - cx, z - cz); };
 
   /* bottino sparso nella valle: soprattutto nei villaggi, qualcosa nei boschi */
-  const ARMI_BOTTINO = ['falco', 'vespa', 'bufera', 'aquila', 'tuono', 'saetta', 'grillo'];
+  const ARMI_BOTTINO = Object.keys(ARMI);
   function bottinoUltima(mp) {
     const R = caso(mp.seme ^ 0x7a3c11), out = [], lista = mp.lista;
     const pezzo = (x, z) => {
@@ -467,7 +527,7 @@
   ];
 
   B.FronteRegole = {
-    caso, SQUADRE, ARMI, TESTA, VITA, RIGENERA, CALCIO, danno, CLASSI, RARITA, SERIE, serieNuove,
+    caso, SQUADRE, ARMI, PRIMARIE, SECONDARIE, secondaria, TESTA, VITA, RIGENERA, CALCIO, danno, CLASSI, armiClasse, statistiche, colpiPer, RARITA, SERIE, serieNuove,
     MODALITA, ORDINE, limiteScontro, esitoScontro, DOMINIO, aggLampione, puntiDominio, esitoDominio,
     SIGILLO, attaccaNelRound, esitoSigillo, fineSigillo,
     MAPPE, ELENCO_MAPPE, rinascite, strutture, ULTIMA, mappaUltima, bottinoUltima, partenzeUltima, cerchiZona, zona, fuoriZona,

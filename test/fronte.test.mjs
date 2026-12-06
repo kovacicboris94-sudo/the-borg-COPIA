@@ -16,11 +16,26 @@ for (const [id, a] of Object.entries(F.ARMI)) {
   ok(F.danno(id, 5, true) > F.danno(id, 5, false), id + ': la testa fa piu\' danno');
   ok(F.danno(id, 5, false, 3) > F.danno(id, 5, false, 0), id + ': leggendaria piu\' forte di comune');
 }
-ok(F.danno('aquila', 40, false) >= F.VITA, 'il fucile di precisione elimina con un colpo al corpo');
-ok(F.danno('falco', 10, false) * 4 >= F.VITA && F.danno('falco', 10, false) * 3 < F.VITA, 'il Falco elimina con 4 colpi da vicino');
-ok(F.danno('bufera', 3, false) * F.ARMI.bufera.pallini >= F.VITA, 'la pompa da vicino elimina con un colpo pieno');
-eq(F.danno('bufera', 30, false), 0, 'la pompa da lontano non fa niente');
-eq(F.danno('niente', 3, false), 0);
+ok(F.danno('m24', 40, false) >= F.VITA, 'l\'M24 elimina con un colpo al corpo');
+ok(F.danno('svd', 40, true) >= F.VITA && F.danno('svd', 40, false) < F.VITA, 'la SVD elimina con un colpo alla testa, due al corpo');
+ok(F.danno('m4a1', 10, false) * 4 >= F.VITA && F.danno('m4a1', 10, false) * 3 < F.VITA, 'l\'M4A1 elimina con 4 colpi da vicino');
+ok(F.danno('m16a4', 10, false) * 3 >= F.VITA, 'una raffica dell\'M16A4 elimina da vicino');
+ok(F.danno('m1014', 3, false) * F.ARMI.m1014.pallini >= F.VITA, 'la pompa da vicino elimina con un colpo pieno');
+eq(F.danno('m1014', 30, false), 0, 'la pompa da lontano non fa niente');
+// armi vere: 10 primarie e 5 secondarie, ognuna diversa
+eq(F.PRIMARIE.length, 10, '10 armi primarie'); eq(F.SECONDARIE.length, 5, '5 armi secondarie');
+for (const [id, a] of Object.entries(F.ARMI)) {
+  ok(a.scheda && a.scheda.calibro && a.scheda.colpi === a.cap, id + ': scheda vera con calibro e caricatore uguale al gioco');
+  const st = F.statistiche(id);
+  ['danno', 'gittata', 'cadenza', 'precisione', 'mobilita', 'controllo'].forEach(k => ok(st[k] >= 0 && st[k] <= 100, id + ': barra ' + k + ' tra 0 e 100'));
+}
+const firme = new Set(Object.keys(F.ARMI).map(id => JSON.stringify(F.statistiche(id)))); eq(firme.size, 15, 'nessuna arma ha le stesse statistiche di un\'altra');
+ok(F.colpiPer('uzi', 1) <= F.colpiPer('m4a1', 1) && F.colpiPer('uzi', 40) > F.colpiPer('m4a1', 40), 'l\'Uzi vince da vicino, l\'M4A1 da lontano');
+ok(F.statistiche('m249').mobilita < F.statistiche('mp5').mobilita, 'la mitragliatrice pesa piu\' della mitraglietta');
+ok(F.statistiche('famas').cadenza > F.statistiche('akm').cadenza && F.statistiche('akm').danno > F.statistiche('famas').danno, 'FAMAS piu\' veloce, AKM piu\' forte');
+F.CLASSI.forEach(c => { ok(c.primarie.includes(c.armi[0]) && F.secondaria(c.armi[1]), c.nome + ': partenza valida'); c.primarie.forEach(a => ok(F.ARMI[a] && F.ARMI[a].ruolo === 'primaria', c.nome + ': ' + a + ' e\' primaria')); });
+eq(F.PRIMARIE.filter(id => !F.CLASSI.some(c => c.primarie.includes(id))).length, 0, 'ogni primaria sta in una classe');
+eq(F.armiClasse(0, 'akm', 'nagant'), ['akm', 'nagant']); eq(F.armiClasse(0, 'm24', 'akm'), ['m4a1', 'm9'], 'scelte non valide: si torna alla partenza della classe');
 F.CLASSI.forEach(c => c.armi.forEach(a => ok(F.ARMI[a], c.nome + ': arma ' + a + ' esiste')));
 
 // --- serie di eliminazioni ---

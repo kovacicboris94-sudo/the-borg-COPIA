@@ -236,12 +236,12 @@ export const nascondino = {
    Scegli la classe, poi in tre fasi in zone diverse della mappa scegli cosa fa la tua squadra.
    ===================================================================== */
 const CLASSI = [
-  { id: 'assalto', nome: 'Assaltatore', desc: 'fucile d\'assalto Falco, va bene a ogni distanza', buone: ['piazza', 'spiazzo', 'vicoli', 'gallerie', 'campanile', 'cresta'], k: 0.15 },
-  { id: 'incursore', nome: 'Incursore', desc: 'mitraglietta Vespa e passo svelto, da vicino', buone: ['vicoli', 'gallerie'], k: 0.45 },
-  { id: 'guastatore', nome: 'Guastatore', desc: 'fucile a pompa Bufera, nei vicoli e dietro gli angoli', buone: ['vicoli', 'gallerie'], k: 0.55 },
-  { id: 'tiratore', nome: 'Tiratore', desc: 'fucile di precisione Aquila, un colpo un avversario', buone: ['campanile', 'cresta'], k: 0.6 },
-  { id: 'mitragliere', nome: 'Mitragliere', desc: 'mitragliatrice Tuono, caricatore enorme, passo pesante', buone: ['piazza', 'spiazzo'], k: 0.45 },
-  { id: 'raffica', nome: 'Pattugliatore', desc: 'fucile a raffica Saetta, preciso da lontano', buone: ['piazza', 'spiazzo', 'campanile', 'cresta'], k: 0.3 }
+  { id: 'assalto', nome: 'Assaltatore', desc: 'fucile d\'assalto M4A1, AKM o FAMAS, va bene a ogni distanza', buone: ['piazza', 'spiazzo', 'vicoli', 'gallerie', 'campanile', 'cresta'], k: 0.15 },
+  { id: 'incursore', nome: 'Incursore', desc: 'mitraglietta MP5 o Uzi e passo svelto, da vicino', buone: ['vicoli', 'gallerie'], k: 0.45 },
+  { id: 'guastatore', nome: 'Guastatore', desc: 'fucile a pompa M1014, nei vicoli e dietro gli angoli', buone: ['vicoli', 'gallerie'], k: 0.55 },
+  { id: 'tiratore', nome: 'Tiratore', desc: 'fucile di precisione M24 o SVD Dragunov, un colpo un avversario', buone: ['campanile', 'cresta'], k: 0.6 },
+  { id: 'mitragliere', nome: 'Mitragliere', desc: 'mitragliatrice leggera M249, caricatore enorme, passo pesante', buone: ['piazza', 'spiazzo'], k: 0.45 },
+  { id: 'raffica', nome: 'Pattugliatore', desc: 'fucile a raffica M16A4, preciso da lontano', buone: ['piazza', 'spiazzo', 'campanile', 'cresta'], k: 0.3 }
 ];
 const MAPPE_F = [
   { nome: 'Borgo Vecchio', desc: 'vicoli, case di pietra e un campanile', zone: [['vicoli', 'i vicoli stretti tra le case di pietra'], ['piazza', 'la piazzetta aperta'], ['campanile', 'il campanile e i tetti, si vede lontano']] },
