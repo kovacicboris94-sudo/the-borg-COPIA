@@ -163,6 +163,33 @@
     motG.gain.setTargetAtTime(0.05 + giri * 0.07 + (gas ? 0.02 : 0), t, 0.06);
   };
 
+  /* ---------- motore della barca (r = 0..1 velocita'; r < 0 = spento) ----------
+     Fuoribordo lontano, basso e morbido (4/12/2026: quello del kart era fastidioso sulla barca):
+     un brontolio grave che pulsa piano, filtrato in basso, piu' il fruscio dell'acqua sotto lo scafo.
+     Volume basso: si sente, ma non copre la musica e gli effetti. */
+  let bar = null;
+  A.motoreBarca = (r, turbo) => {
+    if (!ctx) return;
+    if (r < 0) { if (bar) { const b = bar; bar = null; b.g.gain.setTargetAtTime(0, ctx.currentTime, 0.15); setTimeout(() => { try { b.o.stop(); b.o2.stop(); b.lfo.stop(); b.n.stop(); b.g.disconnect(); } catch (e) { } }, 800); } return; }
+    if (!bar) {
+      if (!rumore) { rumore = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate); const d = rumore.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+      const g = ctx.createGain(), o = ctx.createOscillator(), o2 = ctx.createOscillator(), og = ctx.createGain(), lp = ctx.createBiquadFilter();
+      const lfo = ctx.createOscillator(), lfoG = ctx.createGain(), n = ctx.createBufferSource(), nf = ctx.createBiquadFilter(), ng = ctx.createGain();
+      o.type = 'triangle'; o2.type = 'sine'; og.gain.value = 0.6; lp.type = 'lowpass'; lp.Q.value = 0.4;
+      lfo.type = 'sine'; lfoG.gain.value = 0.25; lfo.connect(lfoG); lfoG.connect(og.gain);          // il "pot-pot-pot" del fuoribordo, dolce
+      n.buffer = rumore; n.loop = true; nf.type = 'bandpass'; nf.Q.value = 0.5; ng.gain.value = 0.18;  // l'acqua che scorre
+      o.connect(og); o2.connect(og); og.connect(lp); lp.connect(g); n.connect(nf); nf.connect(ng); ng.connect(g);
+      g.gain.value = 0; g.connect(effG);
+      o.start(); o2.start(); lfo.start(); n.start(); bar = { g, o, o2, lp, lfo, n, nf, ng };
+    }
+    const t = ctx.currentTime, v = Math.max(0, Math.min(1, r)), fr = 48 + v * 42 + (turbo ? 10 : 0);
+    bar.o.frequency.setTargetAtTime(fr, t, 0.35); bar.o2.frequency.setTargetAtTime(fr * 2, t, 0.35);
+    bar.lfo.frequency.setTargetAtTime(6 + v * 10, t, 0.35);
+    bar.lp.frequency.setTargetAtTime(260 + v * 340 + (turbo ? 120 : 0), t, 0.3);
+    bar.nf.frequency.setTargetAtTime(700 + v * 900, t, 0.3); bar.ng.gain.setTargetAtTime(0.06 + v * 0.22, t, 0.3);
+    bar.g.gain.setTargetAtTime(0.035 + v * 0.04 + (turbo ? 0.015 : 0), t, 0.25);
+  };
+
   /* ---------- effetti del paintball ---------- */
   let bufRumore = null;
   A.sfx = (tipo, vol) => {
