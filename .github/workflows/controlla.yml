@@ -37,6 +37,7 @@ jobs:
       - run: node test/mura.test.mjs
       - run: node test/acqua.test.mjs
       - run: node test/barca.test.mjs
+      - run: node test/stile-moderno.test.mjs
       - run: bash server/test/produzione.test.sh
       - name: Controlla la configurazione del server online
         run: |

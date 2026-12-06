@@ -15,7 +15,7 @@ window.CONFIG = {
     giacche:   ['#1f2a5c', '#7a2b3a', '#2d6a62', '#6a4aa8', '#c8803a', '#3f6fb8', '#2b2730', '#b3363f', '#4f8a3a', '#e8e2d6', '#f29bb8', '#2f3d73'],
     dettagli:  ['#e3a63a', '#e8e2d6', '#e05a6d', '#7ad7ff', '#9be0a8', '#2a1a2e'],
     pantaloni: ['#2b2030', '#3e3a5c', '#5a4636', '#8a8f9c', '#e8e2d6', '#7a3f4d'],
-    stivali:   ['#6b4326', '#2a2a30', '#e8e2d6', '#a63f55', '#3f6fb8'],
+    stivali:   ['#f2efe9', '#2a2a30', '#c9c3d6', '#a63f55', '#3f6fb8'],   // stile moderno: sneakers (la prima bianca)
     corpi:     ['Maschio', 'Femmina'],
     visi:      ['Dolce', 'Deciso'],
     barbe:     ['Nessuna', 'Baffi', 'Pizzetto', 'Barba'],
@@ -23,7 +23,8 @@ window.CONFIG = {
     abiti:     ['Giacca', 'Felpa', 'Maglia', 'Cappotto', 'Tuta', 'Vestito', 'Giubbotto', 'Uniforme', 'Maglietta', 'Giacca di pelle', 'Camicia a quadri', 'Cavaliere'],
     accessori: ['Molletta luna', 'Nessuno', 'Occhiali', 'Berretto', 'Sciarpa', 'Cuffie', 'Fiocco', 'Orecchie gatto', 'Cappello strega', 'Corona', 'Fascia', 'Ali', 'Cappellino', 'Cappello cowboy'],
     // l'avatar originale approvato: capelli castano scuro, giacca blu notte con dettagli ambra
-    lookIniziale: { pelle: 0, stile: 0, capelli: 0, occhi: 0, giacca: 0, dettagli: 0, abito: 0, pantaloni: 0, stivali: 0, accessorio: 0 }
+    // stile moderno (dicembre 2026): felpa nera, pantaloni scuri, sneakers bianche
+    lookIniziale: { pelle: 0, stile: 0, capelli: 0, occhi: 0, giacca: 6, dettagli: 1, abito: 1, pantaloni: 0, stivali: 0, accessorio: 1 }
   },
 
   /* ---------- Utenti dimostrativi (NON sono utenti reali) ---------- */

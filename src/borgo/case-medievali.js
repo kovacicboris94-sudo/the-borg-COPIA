@@ -138,7 +138,7 @@
     if (!MT[k]) { MT[k] = new T.MeshToonMaterial({ map: fn(), gradientMap: M('#fff').gradientMap }); MT[k].userData.tile = tile; }
     return MT[k];
   }
-  const BORDO = new T.MeshBasicMaterial({ color: B.COLORE_LINEA === undefined ? 0x2a1a2e : B.COLORE_LINEA, side: T.BackSide });   // contorno scuro (come lineaBox di base.js)
+  const BORDO = new T.MeshBasicMaterial({ color: B.COLORE_LINEA === undefined ? 0x2a1a2e : B.COLORE_LINEA, side: T.BackSide, visible: !!B.CFG.contorni });   // contorno scuro (come lineaBox di base.js)
   let _vetro = null, _luce = null;
   const vetro = () => { if (!_vetro) { _vetro = B.Mluce('#ffc060', 0.95); const t = texVetro(); _vetro.map = t; _vetro.emissiveMap = t; } return _vetro; };
   const luce = () => _luce || (_luce = B.Mluce('#ffc062', 1));

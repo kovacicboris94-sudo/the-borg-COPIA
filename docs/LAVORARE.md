@@ -16,6 +16,7 @@
 | dettagli grafici della piazza e del cosmo (alberi, panchine, lampioni, asteroidi, stelle, volta dello spazio, galassia, pianeti con anelli e lune) | `dettagli.test.mjs` |
 | mura, torri, Porta del Borgo e bordo di roccia dell'isola (ingombri per le collisioni e misure della minimappa uguali a prima, tetto di chiamate di disegno e triangoli, texture al massimo 1024 e condivise) | `mura.test.mjs` |
 | acqua del laghetto e della fontana | `acqua.test.mjs` |
+| stile moderno del borgo (negozi, case, mura, ingresso THE BORG, fontana, arredo, avatar con le sneakers: ingombri uguali alle mura di pietra, tetto di triangoli) | `stile-moderno.test.mjs` |
 | grafica del Fronte della Cometa (terreno, cielo, edifici, coperture: ingombri uguali alle regole, tetto di chiamate di disegno e triangoli, memoria liberata all'uscita) | `fronte-grafica.test.mjs` |
 | agenti (prima `cd agenti && npm ci`) | `agenti`, `giochi-agenti`, `vita`, `registro`, `terreni`, `interni`, `banca` |
 | server Nakama | `server/test/stanza.test.mjs`, `bash server/test/produzione.test.sh` |

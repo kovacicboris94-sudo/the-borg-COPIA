@@ -44,7 +44,7 @@
       uniforms: { t: { value: sp }, c: { value: new T.Color(COLORE_LINEA) } },
       vertexShader: 'uniform float t; void main(){ vec4 p = vec4(position + normal * t, 1.0);\n#ifdef USE_INSTANCING\n p = instanceMatrix * p;\n#endif\n gl_Position = projectionMatrix * modelViewMatrix * p; }',
       fragmentShader: 'uniform vec3 c; void main(){ gl_FragColor = vec4(c, 1.0); }',
-      side: T.BackSide
+      side: T.BackSide, visible: !!B.CFG.contorni   // stile moderno: contorni spenti
     }));
   }
 

@@ -7,6 +7,7 @@
   const T = window.THREE;
 
   const CFG = {
+    stile: 'moderno', contorni: false,   // dicembre 2026: il borgo lascia lo stile medievale (vedi src/borgo/stile-moderno.js)
     plaza: { x0: -54, x1: 54, z0: -12, z1: 72, w: 108, d: 84, cz: 30, ext: { x0: 27, x1: 43, z0: -2, z1: 10 } },
     velocita: 4.6,          // unita al secondo
     raggio: 0.36,           // ingombro dell'avatar per le collisioni
@@ -18,15 +19,17 @@
                   sole: 0xffe8be, soleInt: 0.86, soleDir: [-7.5, 15, 10.4], riempi: 0.16, riempiCol: 0xa8c4f0, lampioni: 0.0, finestre: 0.1, luceTerra: 0, nebbia: 0xd6e9f8 },
       tramonto: { nome: 'Tramonto', cieloAlto: '#33306e', cieloBasso: '#f09a5c', hemiCielo: 0x8f86c8, hemiTerra: 0x6a4038, hemi: 0.34,
                   sole: 0xff9a4e, soleInt: 0.78, soleDir: [-15, 8, 6.5], riempi: 0.14, riempiCol: 0x8a90e0, lampioni: 1.3, finestre: 1.0, luceTerra: 0.55, nebbia: 0xe7a77f },
-      notte:    { nome: 'Notte',    cieloAlto: '#070a26', cieloBasso: '#2a2b66', hemiCielo: 0x6274cc, hemiTerra: 0x2a2342, hemi: 0.46,
-                  sole: 0x9db2ff, soleInt: 0.36, soleDir: [8, 15, 9.5], riempi: 0.15, riempiCol: 0x7f90f0, lampioni: 2.3, finestre: 1.55, luceTerra: 1, nebbia: 0x20214e }
+      // notte viola dello stile moderno: cielo prugna, luce della luna lilla, riflessi viola dal basso
+      notte:    { nome: 'Notte',    cieloAlto: '#0b0622', cieloBasso: '#3a1d6e', hemiCielo: 0x7c64d8, hemiTerra: 0x2d1b4c, hemi: 0.5,
+                  sole: 0xb7a2ff, soleInt: 0.34, soleDir: [8, 15, 9.5], riempi: 0.17, riempiCol: 0x9a72f0, lampioni: 2.3, finestre: 1.55, luceTerra: 1, nebbia: 0x26164a }
     }
   };
 
   /* ---------- materiali "cartone animato" a 4 toni ---------- */
+  // stile moderno (dicembre 2026): passaggio morbido fra ombra e luce (prima 4 gradini netti da cartone)
   const gradiente = (() => {
-    const t = new T.DataTexture(Uint8Array.from([74, 142, 208, 255]), 4, 1, T.RedFormat);
-    t.minFilter = t.magFilter = T.NearestFilter; t.needsUpdate = true; return t;
+    const t = new T.DataTexture(Uint8Array.from([92, 128, 168, 206, 236, 255]), 6, 1, T.RedFormat);
+    t.minFilter = t.magFilter = T.LinearFilter; t.needsUpdate = true; return t;
   })();
   const cacheMat = {}, ricetta = new Map();   // ricetta: da un materiale di M() al colore con cui e' nato
   function M(colore, extra) {
@@ -48,12 +51,14 @@
       uniforms: { t: { value: sp }, c: { value: new T.Color(COLORE_LINEA) } },
       vertexShader: 'uniform float t; void main(){ gl_Position = projectionMatrix * modelViewMatrix * vec4(position + normal * t, 1.0); }',
       fragmentShader: 'uniform vec3 c; void main(){ gl_FragColor = vec4(c, 1.0); }',
-      side: T.BackSide
+      side: T.BackSide, visible: !!CFG.contorni
     });
   }
-  function linea(m, sp) { const o = new T.Mesh(m.geometry, matLinea(sp || 0.025)); m.add(o); return m; }
+  // stile moderno: niente contorni neri da fumetto (tornano con CFG.contorni = true)
+  function linea(m, sp) { if (!CFG.contorni) return m; const o = new T.Mesh(m.geometry, matLinea(sp || 0.025)); m.add(o); return m; }
   // per i parallelepipedi: scalare e' piu' pulito dei normali (niente buchi negli spigoli)
   function lineaBox(m, sp) {
+    if (!CFG.contorni) return m;
     const p = m.geometry.parameters, o = new T.Mesh(m.geometry, new T.MeshBasicMaterial({ color: COLORE_LINEA, side: T.BackSide }));
     o.scale.set((p.width + 2 * sp) / p.width, (p.height + 2 * sp) / p.height, (p.depth + 2 * sp) / p.depth);
     m.add(o); return m;
@@ -123,10 +128,12 @@
     neon: { fondo: '#1a1230', bordo: '#ff4fd8', filo: 'rgba(79,227,255,0.9)', testo: '#7ff3ff', contorno: '#ff4fd8', font: '"Trebuchet MS", sans-serif', alone: '#4fe3ff' },
     lavagna: { fondo: '#2f4a3a', bordo: '#8a5a35', filo: 'rgba(255,255,255,0.35)', testo: '#f4f1e6', contorno: '#2f4a3a', font: '"Comic Sans MS", "Chalkboard SE", cursive' },
     pastello: { fondo: '#fbefe0', bordo: '#e8a0b4', filo: 'rgba(120,180,200,0.7)', testo: '#c0507a', contorno: '#fff8ee', font: 'Georgia, serif' },
+    // stile moderno (dicembre 2026): pannello scuro, scritta bianca che si illumina, bordo viola
+    moderno: { fondo: '#17131f', bordo: '#8a5cff', filo: 'rgba(196,170,255,0.55)', testo: '#f6f1ff', contorno: '#2a1d4a', font: '"Montserrat", "Segoe UI", "Helvetica Neue", Arial, sans-serif', alone: '#a77bff' },
     nera: { fondo: '#141414', bordo: '#c8a25a', filo: 'rgba(200,162,90,0.8)', testo: '#e8c878', contorno: '#000', font: '"Didot", "Bodoni MT", Georgia, serif' }
   };
   function texInsegna(testo, w, h, stile) {
-    const S = STILI_INSEGNA[stile] || STILI_INSEGNA.legno;
+    const S = STILI_INSEGNA[stile] || STILI_INSEGNA[CFG.stile === 'moderno' ? 'moderno' : 'legno'];
     const [cv, x] = tela(w, h);
     rr(x, 3, 3, w - 6, h - 6, 14); x.fillStyle = S.fondo; x.fill(); x.lineWidth = 6; x.strokeStyle = S.bordo; x.stroke();
     x.strokeStyle = S.filo; x.lineWidth = 3; rr(x, 14, 14, w - 28, h - 28, 8); x.stroke();

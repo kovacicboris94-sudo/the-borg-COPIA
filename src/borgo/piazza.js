@@ -132,6 +132,13 @@
       };
       // le abitazioni (casa del giocatore, case di Ada e Teo, case e ville dei lotti) sono case medievali (src/borgo/case-medievali.js)
       if (o.abitazione && B.casaMedievale) { B.casaMedievale(g, o); return fine(); }
+      // stile moderno (src/borgo/stile-moderno.js): palazzo con vetrina, insegna illuminata e luci viola
+      if (B.Moderno) {
+        const IW = o.insegnaGiochi ? 5.7 : o.insegnaLtc ? 5.4 : o.insegnaScacchi ? 5.0 : 3.0, IH = o.insegnaGiochi ? 1.5 : o.insegnaLtc ? 0.98 : o.insegnaScacchi ? 1.0 : 0.72;
+        const mat = new T.MeshBasicMaterial({ map: o.insegnaGiochi ? B.texInsegnaGiochi(1024, 270) : o.insegnaLtc ? B.texInsegnaLTC(1024, 186) : o.insegnaScacchi && B.texInsegnaScacchi ? B.texInsegnaScacchi(1024, 205) : (o.insegnaTex || B.texInsegna(o.senzaNome ? '' : o.nome, 512, 123, o.insegnaStile)), transparent: true });
+        B.Moderno.negozio(g, o, { mat, IW: Math.min(IW, o.w - 0.2), IH: IH * Math.min(1, (o.w - 0.2) / IW) });
+        return fine();
+      }
       const zb = d / 2, zu = (d + 0.5) / 2;
       B.PM.basamento(g, w, d, 0.5);
       // muri a intonaco di calce (chiazze, crepe sottili), con il piede un po' piu' scuro
@@ -287,7 +294,7 @@
     function lampione(x, z, conLuce, y0) {
       y0 = y0 || 0;
       const g = new T.Group(); g.position.set(x, y0, z); scene.add(g);
-      g.add(modelloLampione());
+      g.add(B.Moderno ? B.Moderno.lampione() : modelloLampione());
       const alone = new T.Sprite(new T.SpriteMaterial({ map: B.texAlone(), transparent: true, blending: T.AdditiveBlending, depthWrite: false, opacity: 0 }));
       alone.scale.set(3.4, 3.4, 1); alone.position.y = 2.86; alone.renderOrder = 5; g.add(alone); aloni.push(alone);
       if (conLuce) { lampade.push({ x, y: y0 + 2.9, z }); }
@@ -305,8 +312,8 @@
     luci.posizioni = lampade.slice(0, NLUCI).map(q => ({ x: q.x, y: q.y, z: q.z }));
     // ghirlande di lanterne tra i lampioni
     // ghirlande di lanternine di carta tra i lampioni: tre colori, ognuna appesa alla corda col suo cappuccio e la nappina
-    const carta = [B.Mluce('#ffb347', 1), B.Mluce('#ff7fa8', 1), B.Mluce('#58d6bd', 1)], matCorda = M('#2c2431');
-    const geoCarta = new T.SphereGeometry(0.105, 8, 5); geoCarta.scale(1, 1.18, 1);
+    const carta = B.Moderno ? [B.Mluce('#ffd79a', 1.3), B.Mluce('#ffe6bd', 1.3), B.Mluce('#c9a8ff', 1.3)] : [B.Mluce('#ffb347', 1), B.Mluce('#ff7fa8', 1), B.Mluce('#58d6bd', 1)], matCorda = M('#2c2431');
+    const geoCarta = new T.SphereGeometry(B.Moderno ? 0.06 : 0.105, 8, 5); geoCarta.scale(1, 1.18, 1);
     const geoTappo = new T.CylinderGeometry(0.04, 0.055, 0.035, 6), geoFilo = new T.CylinderGeometry(0.008, 0.008, 0.1, 4), geoNappa = new T.ConeGeometry(0.022, 0.09, 5);
     function ghirlanda(a, b) {
       const pa = lamps[a], pb = lamps[b]; if (!pa || !pb) return;
@@ -315,7 +322,8 @@
       const corda = new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(pts), 24, 0.018, 4), matCorda); scene.add(corda);
       for (let i = 1; i < n; i++) {
         const u = i / n, x = pa.x + (pb.x - pa.x) * u, y = pa.y - 0.1 + (pb.y - pa.y) * u - Math.sin(u * PI) * 0.7, z = pa.z + (pb.z - pa.z) * u;
-        const bu = new T.Mesh(geoCarta, carta[i % 3]); bu.position.set(x, y - 0.24, z); scene.add(bu);
+        const bu = new T.Mesh(geoCarta, carta[i % 3]); bu.position.set(x, y - (B.Moderno ? 0.12 : 0.24), z); scene.add(bu);
+        if (B.Moderno) continue;   // lampadine: niente cappuccio e nappina
         scene.add(mesh(geoFilo, matCorda, { x, y: y - 0.05, z }));
         scene.add(mesh(geoTappo, matCorda, { x, y: y - 0.115, z }));
         const np = mesh(geoNappa, M('#e3a63a'), { x, y: y - 0.41, z }); np.rotation.x = PI; scene.add(np);
@@ -328,7 +336,7 @@
     // (le pozze di luce si creano dopo il belvedere, che aggiunge altri due lampioni)
     function panchina(x, z, rot, y0) {
       const g = new T.Group(); g.position.set(x, y0 || 0, z); g.rotation.y = rot; scene.add(g);
-      g.add(modelloPanchina());
+      g.add(B.Moderno ? B.Moderno.panchina() : modelloPanchina());
       const q = Math.abs(Math.sin(rot)) > 0.5; ostBox(x, z, q ? 0.9 : 2.1, q ? 2.1 : 0.9);
       // due posti a sedere per panchina (x locale -0.5 e +0.5)
       [-0.5, 0.5].forEach(lx => { const lz = 0.12, sx = x + lx * Math.cos(rot) + lz * Math.sin(rot), sz = z - lx * Math.sin(rot) + lz * Math.cos(rot); const st = { x: sx, z: sz, y: (y0 || 0) + 0.45, yt: y0 || 0, yaw: rot }; st.azione = { sedile: st, nome: 'Siediti' }; sedili.push(st); });
@@ -380,7 +388,7 @@
       const g = new T.Group(); g.position.set(x, 0, z); scene.add(g);
       g.add(mesh(new T.CylinderGeometry(0.06, 0.08, 3.9, 8), M('#2c2431'), { y: 1.95, l: 0.02 }));
       g.add(mesh(new T.BoxGeometry(1.1, 0.06, 0.06), M('#2c2431'), { x: 0.55, y: 3.7 }));
-      const st = new T.Mesh(new T.PlaneGeometry(0.95, 1.9, 1, 8), new T.MeshToonMaterial({ map: B.texStendardo(), side: T.DoubleSide, gradientMap: M('#fff').gradientMap }));
+      const st = new T.Mesh(new T.PlaneGeometry(0.95, 1.9, 1, 8), B.Moderno ? B.Moderno.matStendardo() : new T.MeshToonMaterial({ map: B.texStendardo(), side: T.DoubleSide, gradientMap: M('#fff').gradientMap }));
       st.position.set(0.55, 2.7, 0); st.castShadow = true; g.add(st);
       anim.push(t => { st.rotation.y = Math.sin(t * 1.3) * 0.12; });
       ostCer(x, z, 0.2);
@@ -399,7 +407,7 @@
     }
     (function belvedere() {
       const h = BEL.h, Wb = BEL.x1 - BEL.x0, Db = BEL.z1 - BEL.z0, zc = (BEL.z0 + BEL.z1) / 2;
-      const tp = B.PM.texSelciatoPietra('piazza'); tp.map.repeat.set(Wb / 6, Db / 6); tp.normal.repeat.set(Wb / 6, Db / 6);
+      const tp = B.Moderno ? B.Moderno.lastre() : B.PM.texSelciatoPietra('piazza'); tp.map.repeat.set(Wb / 6, Db / 6); tp.normal.repeat.set(Wb / 6, Db / 6);
       const top = new T.Mesh(new T.PlaneGeometry(Wb, Db), new T.MeshToonMaterial({ map: tp.map, normalMap: tp.normal, gradientMap: gm })); top.rotation.x = -PI / 2; top.position.set(0, h + 0.006, zc); top.receiveShadow = true; scene.add(top);
       scene.add(mesh(new T.BoxGeometry(Wb, h, Db), M('#c9b8ad'), { y: h / 2, z: zc, lb: 0.03 }));
       scene.add(mesh(new T.BoxGeometry(Wb + 0.2, 0.16, 0.3), M('#e0d2c8'), { y: h - 0.08, z: BEL.z0 - 0.05, lb: 0.015 }));
@@ -492,11 +500,15 @@
     })(-14.8, -1.4 + DZ);
     (function cartello(x, z) {
       const g = new T.Group(); g.position.set(x, 0, z); g.rotation.y = 0.6; scene.add(g);
-      g.add(mesh(new T.CylinderGeometry(0.07, 0.09, 2.6, 8), M('#5c3822'), { y: 1.3, l: 0.02 }));
+      const mod = !!B.Moderno;   // stile moderno: palo di metallo scuro e frecce scure con la scritta chiara e il bordo viola
+      g.add(mesh(new T.CylinderGeometry(mod ? 0.05 : 0.07, mod ? 0.06 : 0.09, 2.6, 8), M(mod ? '#2a2630' : '#5c3822'), { y: 1.3, l: 0.02 }));
       [['Caffetteria', 2.2, -1], ['Casa', 1.75, 1], ['Belvedere', 1.3, -1]].forEach(a => {
-        const [cv, ctx] = B.tela(256, 64); ctx.fillStyle = '#b8873a'; B.rr(ctx, 2, 2, 252, 60, 10); ctx.fill(); ctx.lineWidth = 4; ctx.strokeStyle = '#3a2216'; ctx.stroke();
-        ctx.font = 'bold 32px Georgia, serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#2b180f'; ctx.fillText(a[0], 128, 34);
+        const [cv, ctx] = B.tela(256, 64);
+        if (mod) { ctx.fillStyle = '#1d1826'; ctx.beginPath(); ctx.moveTo(4, 4); ctx.lineTo(226, 4); ctx.lineTo(252, 32); ctx.lineTo(226, 60); ctx.lineTo(4, 60); ctx.closePath(); ctx.fill(); ctx.lineWidth = 4; ctx.strokeStyle = '#9b74ff'; ctx.stroke(); ctx.font = '700 30px "Montserrat","Segoe UI",Arial,sans-serif'; ctx.fillStyle = '#f2ecff'; }
+        else { ctx.fillStyle = '#b8873a'; B.rr(ctx, 2, 2, 252, 60, 10); ctx.fill(); ctx.lineWidth = 4; ctx.strokeStyle = '#3a2216'; ctx.stroke(); ctx.font = 'bold 32px Georgia, serif'; ctx.fillStyle = '#2b180f'; }
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(a[0], mod ? 118 : 128, 34);
         const t = B.tex(cv), mp = new T.MeshToonMaterial({ map: t, gradientMap: gm });
+        if (mod) { mp.emissive = new T.Color('#ffffff'); mp.emissiveMap = t; mp.emissiveIntensity = 0.4; B.finestreMat.push(mp); }
         [0, 1].forEach(q => { const p = new T.Mesh(new T.PlaneGeometry(1.3, 0.34), mp); p.position.set(a[2] * 0.5, a[1], q ? -0.03 : 0.03); p.rotation.y = a[2] * 0.15 + (q ? PI : 0); g.add(p); });
       });
       ostCer(x, z, 0.25);
