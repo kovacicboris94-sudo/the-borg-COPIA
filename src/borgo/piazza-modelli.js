@@ -20,7 +20,7 @@
       uniforms: { t: { value: sp }, c: { value: new T.Color(COLORE_LINEA) } },
       vertexShader: 'uniform float t; void main(){ gl_Position = projectionMatrix * modelViewMatrix * vec4(position + normal * t, 1.0); }',
       fragmentShader: 'uniform vec3 c; void main(){ gl_FragColor = vec4(c, 1.0); }',
-      side: T.BackSide
+      side: T.BackSide, visible: !!B.CFG.contorni   // stile moderno: contorni spenti
     }));
   }
   // forma "girata" (tornio) a facce piatte, con il contorno calcolato sulla versione liscia (niente buchi negli spigoli)
@@ -299,7 +299,11 @@
      Vicino al portale della Cripta: alberi morti, storti e spogli.
      Chiome e tronchi si costruiscono una volta sola per tipo e si riusano: stessi triangoli per tutti gli alberi.
      --------------------------------------------------------------- */
-  const PALETTE = {
+  const PALETTE = B.CFG.stile === 'moderno' ? {
+    // stile moderno: alberi in fiore lilla e viola (come la piazza di sera della grafica nuova)
+    ciliegio: { basso: [0.34, 0.2, 0.58], alto: [0.88, 0.76, 1.0], tinte: [[0.62, 0.44, 0.95], [0.74, 0.58, 1.0], [0.52, 0.36, 0.86]], fiore: [[0.93, 0.86, 1], [0.84, 0.72, 1], [0.97, 0.9, 1]], corteccia: [0.4, 0.32, 0.3] },
+    verde: { basso: [0.16, 0.37, 0.22], alto: [0.62, 0.84, 0.42], tinte: [[0.36, 0.62, 0.3], [0.44, 0.7, 0.34], [0.28, 0.53, 0.28]], fiore: [[0.74, 0.9, 0.44], [0.6, 0.84, 0.4], [0.86, 0.92, 0.5]], corteccia: [0.58, 0.42, 0.3] }
+  } : {
     ciliegio: { basso: [0.76, 0.34, 0.52], alto: [1.0, 0.86, 0.92], tinte: [[1, 0.6, 0.76], [0.97, 0.72, 0.84], [0.92, 0.52, 0.69]], fiore: [[1, 0.9, 0.94], [1, 0.8, 0.89], [1, 0.9, 0.84]], corteccia: [0.56, 0.36, 0.3] },
     verde: { basso: [0.16, 0.37, 0.22], alto: [0.62, 0.84, 0.42], tinte: [[0.36, 0.62, 0.3], [0.44, 0.7, 0.34], [0.28, 0.53, 0.28]], fiore: [[0.74, 0.9, 0.44], [0.6, 0.84, 0.4], [0.86, 0.92, 0.5]], corteccia: [0.58, 0.42, 0.3] }
   };

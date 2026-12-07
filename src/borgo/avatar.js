@@ -7,6 +7,8 @@
   'use strict';
   const B = window.B3, T = B.T, M = B.M, mesh = B.mesh;
   const PI = Math.PI;
+  // stile moderno (dicembre 2026): sneakers con la suola alta, pantaloni lunghi dritti, niente accessori medievali (borsetta, spilla, nastri)
+  const MOD = B.CFG.stile === 'moderno';
 
   /* ----- colori ----- */
   function hexRgb(h) { const n = parseInt(h.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; }
@@ -282,6 +284,18 @@
       anca.add(mesh(new T.CylinderGeometry(0.115, 0.105, 0.22, 14), pant, { y: -0.11, l: 0.02 }));
       anca.add(mesh(new T.CylinderGeometry(0.124, 0.13, 0.05, 16), M(mixa(p.pantaloni, '#000000', 0.22)), { y: -0.215, l: 0.018 }));
       const gin = new T.Group(); gin.position.y = -0.24; anca.add(gin);
+      if (MOD) {
+        // pantalone lungo e dritto fino alla scarpa, e sneaker tonda con la suola alta chiara
+        gin.add(mesh(new T.CylinderGeometry(0.106, 0.112, 0.15, 14), pant, { y: -0.045 }));
+        gin.add(mesh(new T.CylinderGeometry(0.114, 0.114, 0.025, 14), M(mixa(p.pantaloni, '#000000', 0.18)), { y: -0.115 }));
+        const piede = new T.Group(); gin.add(piede);
+        const tom = mesh(new T.SphereGeometry(0.115, 16, 10), stiv, {}); tom.scale.set(0.98, 0.72, 1.45); tom.position.set(0, -0.175, 0.045); piede.add(tom);
+        const lin = mesh(new T.SphereGeometry(0.105, 14, 8, 0, PI * 2, 0, PI * 0.5), stivL, {}); lin.scale.set(0.9, 0.55, 0.9); lin.position.set(0, -0.12, 0.0); piede.add(lin);
+        const suolaS = mesh(new T.CylinderGeometry(0.122, 0.122, 0.06, 18), M('#f4f2ee'), { y: -0.235, z: 0.045 }); suolaS.scale.z = 1.5; piede.add(suolaS);
+        const riga = mesh(new T.CylinderGeometry(0.124, 0.124, 0.014, 18), M(mixa(p.stivali, '#000000', 0.35)), { y: -0.215, z: 0.045 }); riga.scale.z = 1.52; piede.add(riga);
+        piede.add(mesh(new T.BoxGeometry(0.07, 0.012, 0.06), M('#ffffff'), { y: -0.118, z: 0.11 }));
+        anca.userData.gin = gin; corpo.add(anca); return anca;
+      }
       gin.add(mesh(new T.CylinderGeometry(0.066, 0.062, 0.12, 10), pelle, { y: -0.03 }));
       const piede = new T.Group(); gin.add(piede);
       // stivaletto tondo: gambale, punta a cupola, suola scura e risvolto chiaro
@@ -394,24 +408,24 @@
       const em = new T.Mesh(new T.PlaneGeometry(0.2, 0.2), new T.MeshToonMaterial({ map: B.texLuna(), transparent: true, gradientMap: gm, emissive: new T.Color(p.trim), emissiveIntensity: 0.25 }));
       em.position.set(0, 0.28, 0.2); busto.add(em);
     }
-    if (ab === 0 || ab === 3) {                                  // cintura, fibbia, borsetta
+    if ((ab === 0 || ab === 3) && !MOD) {                        // cintura, fibbia, borsetta
       const cint = mesh(new T.CylinderGeometry(0.262, 0.262, 0.055, 18), M('#6b4326'), { y: 0.11, l: 0.015 }); cint.scale.z = 0.84; busto.add(cint);
       busto.add(mesh(new T.BoxGeometry(0.07, 0.06, 0.03), trim, { y: 0.11, z: 0.225 }));
     }
-    if (ab === 0) {
+    if (ab === 0 && !MOD) {
       const tasca = new T.Group(); tasca.position.set(0.29, 0.02, 0.02); busto.add(tasca);
       tasca.add(mesh(new T.BoxGeometry(0.09, 0.15, 0.13), M('#7a4e2d'), { lb: 0.012 }));
       tasca.add(mesh(new T.BoxGeometry(0.095, 0.05, 0.135), M('#5a3820'), { y: 0.06 }));
       const spilla = new T.Mesh(new T.TorusGeometry(0.04, 0.012, 8, 16, 4.6), M(p.trim, { emissive: new T.Color(p.trim), emissiveIntensity: 0.35 }));
       spilla.position.set(0.1, 0.38, 0.222); spilla.rotation.z = 0.8; busto.add(spilla);
     }
-    if (ab !== 2) {                                              // emblema sulla schiena
+    if (ab !== 2 && !MOD) {                                      // emblema sulla schiena
       const emb = new T.Mesh(new T.PlaneGeometry(0.28, 0.28), new T.MeshToonMaterial({ map: B.texLuna(), transparent: true, gradientMap: gm, emissive: new T.Color(p.trim), emissiveIntensity: 0.25 }));
       emb.position.set(0, 0.3, -0.225); emb.rotation.y = PI; busto.add(emb);
     }
 
     /* ---------- braccia ---------- */
-    const guanti = ab === 0 || ab === 3;
+    const guanti = (ab === 0 || ab === 3) && !MOD;
     function braccio(s) {
       const sp = new T.Group(); sp.position.set(s * 0.3, 0.47, 0); busto.add(sp);
       const manica = ab === 4 ? M(p.trim) : giacca;
@@ -434,11 +448,11 @@
       const m = new T.Mesh(new T.PlaneGeometry(0.075, 0.34, 1, 4), new T.MeshToonMaterial({ color: new T.Color(p.trim), side: T.DoubleSide, gradientMap: gm }));
       m.position.y = -0.17; m.castShadow = true; g.add(m); return g;
     }
-    const nL = ab === 0 ? nastro(1) : null, nR = ab === 0 ? nastro(-1) : null;
+    const nL = ab === 0 && !MOD ? nastro(1) : null, nR = ab === 0 && !MOD ? nastro(-1) : null;
 
     /* ---------- testa ---------- */
     const testa = new T.Group(); testa.position.y = 0.55 + 0.52 + 0.4; corpo.add(testa);
-    const kT = [1, 0.84, 1.2][p.prop] || 1; testa.scale.setScalar(kT);
+    const kT = ([1, 0.84, 1.2][p.prop] || 1) * (MOD ? 1.08 : 1); testa.scale.setScalar(kT);   // stile moderno: testa un filo piu' grande, da pupazzetto
     const cranio = mesh(new T.SphereGeometry(0.43, 32, 24), pelle, { l: 0.024 }); cranio.scale.set(1.0, 0.93, 0.96); testa.add(cranio);
     const faccia = new T.Mesh(new T.SphereGeometry(0.434, 48, 32), new T.MeshToonMaterial({ map: texFaccia(p), transparent: true, gradientMap: gm }));
     faccia.scale.set(1.0, 0.93, 0.96); testa.add(faccia);
@@ -812,6 +826,7 @@
 
   /* libera la memoria grafica di un avatar non piu' usato (materiali e texture condivisi restano) */
   function liberaAvatar(av) {
+    if (av.libera) { av.libera(); return; }          // avatar da modello 3D (avatar-chibi.js): mesh e texture sono in comune
     av.root.traverse(o => {
       if (o.geometry) o.geometry.dispose();
       const m = o.material; if (m && m !== MAT_OUT && !B.eCache(m)) m.dispose();
@@ -821,8 +836,9 @@
 
   /* unisce i pezzi fermi di ciascun gruppo (stesso materiale) in una sola mesh: molte meno chiamate di disegno.
      Le parti che si muovono sono i gruppi (braccia, gambe, testa...), quindi l'animazione resta uguale. */
-  const MAT_OUT = new T.MeshBasicMaterial({ color: 0x2a1a2e, side: T.BackSide });
+  const MAT_OUT = new T.MeshBasicMaterial({ color: 0x2a1a2e, side: T.BackSide, visible: !!B.CFG.contorni });   // stile moderno: contorni spenti
   function unisciAvatar(av) {
+    if (av.chibi) return av;                         // avatar da modello 3D: e' gia' una mesh sola
     const v1 = new T.Vector3();
     function raccogli(m, mat, out, ok) {            // la mesh e le sue mesh figlie (i contorni)
       if (!m.isMesh || !m.geometry || m.isInstancedMesh || m.isSkinnedMesh) { ok.v = false; return; }

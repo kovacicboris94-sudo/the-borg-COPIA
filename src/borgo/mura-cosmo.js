@@ -428,6 +428,13 @@
         const l = L / n, cx = (ax + bx) / 2, cz = (az + bz) / 2;
         const g = new T.Group(); g.position.set(cx, 0, cz); g.rotation.y = a; scene.add(g);
         const lato = (ox || oz) ? ((Math.cos(a) * ox - Math.sin(a) * oz) >= 0 ? 1 : -1) : 1;
+        // stile moderno (src/borgo/stile-moderno.js): al posto del muro di pietra, la fila di palazzi della citta' (stessi ingombri)
+        if (B.Moderno) {
+          B.Moderno.muro(g, L / n + (i === 0 ? 0.34 : 0) + (i === n - 1 ? 0.34 : 0), lato, Math.round(Math.abs(cx * 3.1 + cz * 7.7)));
+          fadeVoci.push({ g, x: cx, z: cz, w: Math.abs(bx - ax) + MURA.sp, d: Math.abs(bz - az) + MURA.sp, tipo: 'edificio' });
+          ostBox(cx, cz, Math.abs(bx - ax) + MURA.sp, Math.abs(bz - az) + MURA.sp);
+          continue;
+        }
         const R = Racc(), col = (top, k) => p => tempo(cx + p.x * ca + p.z * sa, p.y, cz - p.x * sa + p.z * ca, top, k);
         const za = -l / 2 - (i === 0 ? 0.34 : 0), zb = l / 2 + (i === n - 1 ? 0.34 : 0), lz = zb - za, us = passi(za, zb, 0.56);
         [1, -1].forEach(sg => {
@@ -462,6 +469,12 @@
     function torre(x, z, lato, alta, tetto, opz) {
       opz = opz || {};
       const g = new T.Group(); g.position.set(x, 0, z); scene.add(g);
+      if (B.Moderno) {   // stile moderno: torre di vetro e pietra con gli spigoli di luce (stessi ingombri)
+        B.Moderno.torre(g, lato, alta, tetto);
+        fadeVoci.push({ g, x, z, w: lato + 0.5, d: lato + 0.5, tipo: 'edificio' });
+        ostBox(x, z, lato + 0.5, lato + 0.5);
+        return g;
+      }
       const R = Racc(), Rl = Racc(), a = lato / 2, col = (top, k) => p => tempo(x + p.x, p.y, z + p.z, top, k), mondo = (p, dir) => dir ? [p.x, p.z] : [x + p.x, z + p.z];
       const y1 = alta * 0.45, y2 = alta * 0.75, vs = [0.9]; if (y1 - 0.45 > 2) vs.push(1.5); vs.push(y1 - 0.45, y1 + 0.45, y2 - 0.45, y2 + 0.45); if (alta - y2 - 0.45 > 1.2) vs.push(alta - 0.6); vs.push(alta);
       const us = passi(-a, -0.085, 0.8).concat(passi(0.085, a, 0.8)), iS = us.indexOf(-0.085), jS = [vs.indexOf(y1 - 0.45), vs.indexOf(y2 - 0.45)];
@@ -544,6 +557,15 @@
     (function porta() {
       const g = new T.Group(); g.position.set(PORTA.x, 0, s); scene.add(g);
       const LA = 4.4, HA = 6.2, P = PORTA.mezza, Y0 = 3.0, ZF = 1.1;
+      if (B.Moderno) {
+        // stile moderno: l'ingresso di THE BORG (arco di pietra chiara, scritta e cubo che si illuminano), torri moderne ai lati
+        B.Moderno.ingresso(g, 2 * P, LA);
+        [-1, 1].forEach(lato => torre(lato * (LA + 2.2), s, 4.4, 7.4, true));
+        ostBox(-(P + LA) / 2 - 0.0, s, LA - P, 2.2); ostBox((P + LA) / 2, s, LA - P, 2.2);
+        fadeVoci.push({ g, x: PORTA.x, z: s, w: LA * 2, d: 2.2, tipo: 'edificio' });
+        edifici.push({ g: new T.Group(), x: PORTA.x, z: s - 3, w: 0, d: 0, nome: 'Porta del Borgo', soloNome: true });
+        return;
+      }
       const R = Racc(), Rw = Racc(), Rl = Racc(), col = (top, k) => p => tempo(PORTA.x + p.x, p.y, s + p.z, top, k), mondo = (p, dir) => dir ? [p.x, p.z] : [PORTA.x + p.x, s + p.z];
       const arco = xx => Y0 + Math.sqrt(Math.max(0, P * P - xx * xx)), ou = rm(0, TU), ov = rm(0, TV);
       const NS = 14, xs = []; for (let k = 0; k <= NS; k++) xs.push(-P * Math.cos(k / NS * PI));
