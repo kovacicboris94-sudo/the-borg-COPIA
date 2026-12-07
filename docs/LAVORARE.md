@@ -11,6 +11,7 @@
 | Parte | Prova |
 |---|---|
 | chat | `filtro.test.mjs` |
+| tema 2030 dei menu (`src/tema-2030.css`: tutto sotto `html.t30`, solo colori e bordi, contrasto dei testi, copre chat/messaggi/pagine/pannelli/minigiochi, il foglio resta in fondo) | `tema-2030.test.mjs` |
 | minigiochi | `cripta`, `nascondino`, `fronte`, `scacchi`, `musica`, `barca` |
 | messa online | `sito.test.mjs` |
 | dettagli grafici della piazza e del cosmo (alberi, panchine, lampioni, asteroidi, stelle, volta dello spazio, galassia, pianeti con anelli e lune) | `dettagli.test.mjs` |
