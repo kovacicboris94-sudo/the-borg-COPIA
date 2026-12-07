@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="utf-8">
-  <meta name="versione" content="b04d022df83c">
+  <meta name="versione" content="b445e4dfcc7d">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
@@ -17949,7 +17949,7 @@ window.B3_LOGO = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAyAAAAC3CAIAAABl
     { id: 'nascondino', nome: 'Nascondino', attivo: () => !!(B.Nascondino && B.Nascondino.attivo), azioni: MUOVI.concat([['az', 'Tasto grande (trasformati / tocca)', 'e'], ['ruota', 'Ruota l\'oggetto', 'r']]) },
     { id: 'barca', nome: 'Corsa in barca', attivo: () => !!(B.Barca && B.Barca.attivo), azioni: [['sx', 'Sterza a sinistra', 'a'], ['dx', 'Sterza a destra', 'd'], ['turbo', 'Turbo', 'w'], ['lascia', 'Lascia la trappola', 's']] },
     { id: 'fps', nome: 'Sparatutto', attivo: () => !!((B.Raid && B.Raid.attivo) || (B.Fronte && B.Fronte.attivo) || (B.Paintball && B.Paintball.attivo)),
-      azioni: MUOVI.concat([['corsa', 'Scatto', 'shift'], ['salto', 'Salto', ' '], ['ricarica', 'Ricarica', 'r'], ['granata', 'Granata', 'g'], ['cambia', 'Cambia arma', 'q'], ['giu2', 'Accovacciati / scivolata', 'c'], ['terra', 'Sdraiati', 'z'], ['usa', 'Usa / apri', 'e']]) },
+      azioni: MUOVI.concat([['corsa', 'Scatto', 'shift'], ['salto', 'Salto', ' '], ['ricarica', 'Ricarica', 'r'], ['granata', 'Granata', 'g'], ['cambia', 'Cambia arma', 'q'], ['giu2', 'Accovacciati / scivolata', 'c'], ['terra', 'Sdraiati', 'z'], ['usa', 'Usa / apri / prendi', 'e'], ['mappa', 'Mappa grande (Zona Nova)', 'm']]) },
     { id: 'bubble', nome: 'Borg Bubble', attivo: () => !!(B.Bubble && B.Bubble.attivo), azioni: [['sx', 'Sinistra', 'a'], ['dx', 'Destra', 'd'], ['salto', 'Salto', 'w'], ['spara', 'Spara', 'x']] }
   ];
   const P = {}; PROFILI.forEach(p => { P[p.id] = p; });
