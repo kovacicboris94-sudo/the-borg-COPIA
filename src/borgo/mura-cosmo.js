@@ -1569,7 +1569,7 @@
     MURA,
     mappa(c) {
       const m = MURA, sp = m.sp;
-      c.fillStyle = '#9a8a82'; c.fillRect(m.o - sp, m.n - sp, m.e - m.o + sp * 2, m.s - m.n + sp * 2);
+      c.fillStyle = B.CFG && B.CFG.stile === 'moderno' ? '#4a3a6e' : '#9a8a82'; c.fillRect(m.o - sp, m.n - sp, m.e - m.o + sp * 2, m.s - m.n + sp * 2);
     }
   };
 })();

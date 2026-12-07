@@ -464,18 +464,21 @@
     const r = st.rect;
     if (est) {
       if (B.Mura) B.Mura.mappa(c);   // le mura attorno alla piazza
-      c.fillStyle = '#e3cfae'; const PX = B.CFG.plaza; c.fillRect(r.x0, r.z0, PX.x1 - r.x0, r.z1 - r.z0);;
-      c.fillStyle = '#8fcbc5'; c.beginPath(); c.arc(0, 30, 6.3, 0, 7); c.fill();
-      c.fillStyle = '#f1e7dc'; { const BL = B.BEL; c.fillRect(BL.x0, BL.z0, BL.x1 - BL.x0, BL.z1 - BL.z0); }
-      c.fillStyle = '#6f9a60'; [[-16.2, 33.2, 2.2, 1.2], [16.4, 33.6, 2.2, 1.2]].forEach(q => c.fillRect(q[0] - q[2] / 2, q[1] - q[3] / 2, q[2], q[3]));
-      st.edifici.forEach(e => { if (e.mappa === 'acqua') { c.fillStyle = '#9cc77a'; c.beginPath(); c.ellipse(e.x, e.z, e.w / 2 + 2, e.d / 2 + 2, 0, 0, 7); c.fill(); c.fillStyle = '#58b4da'; c.beginPath(); c.ellipse(e.x, e.z, e.w / 2, e.d / 2, 0, 0, 7); c.fill(); return; } if (e.mappa === 'banchi') return; c.fillStyle = '#8a6a7a'; c.fillRect(e.x - e.w / 2, e.z - e.d / 2, e.w, e.d); });
+      // colori della mappa: stile moderno (lastre scure, acqua azzurra neon, palazzi viola) o quello di prima (pergamena)
+      const MC = B.CFG.stile === 'moderno' ? { suolo: '#33285a', fontana: '#46c8ff', bel: '#433568', verde: '#3f8a63', prato: '#3f8a63', acqua: '#2fa8e8', ed: '#7a5cc4', bordo: 'rgba(196,170,255,.55)' }
+        : { suolo: '#e3cfae', fontana: '#8fcbc5', bel: '#f1e7dc', verde: '#6f9a60', prato: '#9cc77a', acqua: '#58b4da', ed: '#8a6a7a', bordo: null };
+      c.fillStyle = MC.suolo; const PX = B.CFG.plaza; c.fillRect(r.x0, r.z0, PX.x1 - r.x0, r.z1 - r.z0);
+      c.fillStyle = MC.fontana; c.beginPath(); c.arc(0, 30, 6.3, 0, 7); c.fill();
+      c.fillStyle = MC.bel; { const BL = B.BEL; c.fillRect(BL.x0, BL.z0, BL.x1 - BL.x0, BL.z1 - BL.z0); }
+      c.fillStyle = MC.verde; [[-16.2, 33.2, 2.2, 1.2], [16.4, 33.6, 2.2, 1.2]].forEach(q => c.fillRect(q[0] - q[2] / 2, q[1] - q[3] / 2, q[2], q[3]));
+      st.edifici.forEach(e => { if (e.mappa === 'acqua') { c.fillStyle = MC.prato; c.beginPath(); c.ellipse(e.x, e.z, e.w / 2 + 2, e.d / 2 + 2, 0, 0, 7); c.fill(); c.fillStyle = MC.acqua; c.beginPath(); c.ellipse(e.x, e.z, e.w / 2, e.d / 2, 0, 0, 7); c.fill(); return; } if (e.mappa === 'banchi') return; c.fillStyle = MC.ed; c.fillRect(e.x - e.w / 2, e.z - e.d / 2, e.w, e.d); if (MC.bordo) { c.strokeStyle = MC.bordo; c.lineWidth = 0.35; c.strokeRect(e.x - e.w / 2, e.z - e.d / 2, e.w, e.d); } });
     } else if (st.id === 'negozio' || st.id === 'sala' || st.id === 'collectibles' || st.id === 'tcg' || st.id === 'biblioteca' || st.id === 'scacchi') {
       if (st.id === 'sala') { c.fillStyle = '#4a3a7a'; c.fillRect(-17, -13, 34, 28); c.fillStyle = '#35607a'; c.fillRect(-27, -6, 10, 14); c.fillStyle = '#5a5a68'; c.fillRect(17, -6, 10, 14); c.fillStyle = '#ffd36a'; c.font = 'bold 2px sans-serif'; c.textAlign = 'center'; c.fillText('PAINTBALL', -22, 1); c.fillText('KART', 22, 1); } else { c.fillStyle = '#b9a090'; c.fillRect(r.x0, r.z0, r.x1 - r.x0, r.z1 - r.z0); c.fillStyle = '#6a4bd6'; c.fillRect(-0.2, r.z0, 0.4, 0.3); }
     } else {
       c.fillStyle = '#cf966a'; c.fillRect(-5, -4, 10, 7); c.fillStyle = '#d9a877'; c.fillRect(-5, 3, 10, 3.1);
       c.fillStyle = '#e9d5c0'; c.fillRect(-5.3, -4.3, 10.6, 0.3); c.fillRect(-5.3, -4.3, 0.3, 7.3);
     }
-    c.fillStyle = 'rgba(70,45,70,.55)';
+    c.fillStyle = est && B.CFG.stile === 'moderno' ? 'rgba(170,140,230,.38)' : 'rgba(70,45,70,.55)';
     st.ostacoli.forEach(o => { if (o.t === 'f') return; if (o.t === 'b') c.fillRect(o.x0, o.z0, o.x1 - o.x0, o.z1 - o.z0); else { c.beginPath(); c.arc(o.x, o.z, Math.max(o.r, 0.3), 0, 7); c.fill(); } });
     st.porte.forEach(p => { c.fillStyle = p.verso ? '#ffd98a' : '#c9c1d6'; c.beginPath(); c.arc(p.x, p.z, 0.5, 0, 7); c.fill(); });
     if (est) a.npc.forEach(n => { if (n.bloccato) return; c.fillStyle = '#ffffff'; c.beginPath(); c.arc(n.x, n.z, 0.45, 0, 7); c.fill(); });
