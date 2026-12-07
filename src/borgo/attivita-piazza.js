@@ -910,6 +910,7 @@
 #pesca-pan .barra .ago{position:absolute;top:-2px;bottom:-2px;width:5px;margin-left:-2.5px;background:#fff;border-radius:3px;box-shadow:0 0 6px #fff}
 #pesca-pan .sec{display:flex;gap:6px}
 #pesca-pan .sec button{flex:1;border:0;border-radius:10px;padding:7px 4px;font:700 12.5px inherit;font-family:inherit;color:#fbf3dc;background:rgba(255,255,255,.13);cursor:pointer;white-space:nowrap}
+#pesca-pan .sec button.pesca-tasti{flex:0 0 36px}
 body.pescando #controlli,body.pescando #btn-contesto{display:none!important}
 body.orizz #pesca-pan{left:auto;right:136px;bottom:16px}
 #pesca-carta{position:absolute;left:50%;top:calc(env(safe-area-inset-top,0px) + 92px);transform:translateX(-50%) scale(.9);z-index:13;opacity:0;pointer-events:none;transition:opacity .25s,transform .25s;width:min(260px,80vw);padding:12px 14px;border-radius:20px;background:linear-gradient(#3a2a52,#241a33);border:2px solid #f2c76e;color:#fbf3dc;text-align:center;box-shadow:0 10px 30px rgba(0,0,0,.5)}
@@ -1108,6 +1109,12 @@ body.orizz #pesca-pan{left:auto;right:136px;bottom:16px}
     (document.getElementById('app') || document.body).appendChild(pan);
     pan.querySelector('.main').addEventListener('click', e => { e.preventDefault(); Pesca.tocco(); });
     pan.querySelector('[data-a=coll]').addEventListener('click', () => apriCollezione());
+    // tasti spostabili (B.Tasti): il pannello della pesca si sposta e si ingrandisce tutto insieme
+    if (window.B3 && window.B3.Tasti) {
+      window.B3.Tasti.registra('pesca', { nome: 'Pesca', tasti: [{ k: 'pan', sel: '#pesca-pan', nome: 'Pannello pesca' }] });
+      const bt = window.B3.Tasti.bottone('pesca', '✥', 'pesca-tasti'); bt.title = 'Sposta i tasti';
+      pan.querySelector('.sec').appendChild(bt);
+    }
     pan.querySelector('[data-a=esci]').addEventListener('click', () => { if (app && app.io.seduto && app.io.seduto.pesca !== undefined) { const s = app.io.seduto; app.io.seduto = null; app.io.x = s.esci.x; app.io.z = s.esci.z; } Pesca.fine(); });
     window.addEventListener('keydown', e => { if (Pesca.attivo && (e.key === ' ' || e.key === 'Enter') && !(e.target && e.target.tagName === 'INPUT')) { e.preventDefault(); Pesca.tocco(); } });
     carta_ = el('div'); carta_.id = 'pesca-carta'; (document.getElementById('app') || document.body).appendChild(carta_);

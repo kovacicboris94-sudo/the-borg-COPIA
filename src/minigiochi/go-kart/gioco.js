@@ -172,7 +172,8 @@ body.kart-attivo #kart-hud #k-fine ol{max-height:30vh}
 #kart-hud #k-fine li.io{background:rgba(255,211,106,.25)}
 #kart-hud #k-fine button{border:0;border-radius:14px;padding:11px 18px;margin:4px;font:inherit;font-weight:800;font-size:15px;cursor:pointer;background:#ffd36a;color:#3b2a14}
 #kart-hud #k-amici{font-size:13px;font-weight:700;color:#c9f5da;text-shadow:0 1px 3px #000;margin:0 16px 10px;display:none}
-#kart-hud #k-fine button.s{background:#5a4a7a;color:#fff8e8}`;
+#kart-hud #k-fine button.s{background:#5a4a7a;color:#fff8e8}
+#kart-hud .k-tasti{display:block;margin:0 auto 10px;border:2px solid rgba(255,248,232,.6);background:rgba(30,18,50,.72);color:#fff8e8;border-radius:12px;padding:6px 14px;font-size:13px;font-weight:800}`;
     document.head.appendChild(st);
     hud = document.createElement('div'); hud.id = 'kart-hud';
     hud.innerHTML = '<div class="kb" id="k-pos">1°/4</div><div class="kb" id="k-giro">Giro 1/5</div><div class="kb" id="k-tempo">0:00.00</div><button class="kb" id="k-esci">✕ Esci</button><canvas id="k-mini" width="224" height="224"></canvas><div id="k-grande"></div><div id="k-aiuto"></div><div id="k-vel"><b>0</b><small>km/h</small><div class="bar"><i></i></div></div><div id="k-fine"></div><div id="k-scelta"><h3>Personalizza il tuo pilota</h3><div id="k-tabs"><button data-t="pista">Pista</button><button data-t="kart">Kart</button><button data-t="tuta">Tuta</button><button data-t="casco">Casco</button></div><div id="k-pat"></div><div id="k-num"></div><div id="k-liv"></div><div id="k-cols"></div><div id="k-amici"></div><button id="k-via">Via!</button></div><div id="k-bt"><button data-b="fr" class="f">STOP</button><button data-b="gas" class="g">GAS</button></div><div id="k-sterzo"><button data-b="sx">&#x25C0;</button><button data-b="dx">&#x25B6;</button></div>';
@@ -184,6 +185,8 @@ body.kart-attivo #kart-hud #k-fine ol{max-height:30vh}
     ui.liv.appendChild(document.createTextNode('Avversari:')); LIV.forEach((l, i) => { const b = document.createElement('button'); b.textContent = l[0]; b.dataset.l = i; b.addEventListener('click', () => { sel.liv = i; salva(); menu(); nuovo(); }); ui.liv.appendChild(b); });
     PATT.forEach((n, i) => { const b = document.createElement('button'); b.textContent = n; b.dataset.p = i; b.addEventListener('click', () => { sel.patt = i; applica(); }); ui.pat.appendChild(b); });
     ui.via.addEventListener('click', () => premiVia());
+    // tasti spostabili (B.Tasti, registrati in fondo al file): il pulsante sta nel menu prima della gara
+    if (B.Tasti) { ui.scelta.insertBefore(B.Tasti.bottone('kart', '✥ Sposta i tasti', 'k-tasti'), ui.via); B.Tasti.applica('kart'); }
     hud.querySelectorAll('button[data-b]').forEach(b => { const n = b.dataset.b; const on = e => { bt[n] = true; b.classList.add('on'); try { b.setPointerCapture(e.pointerId); } catch (x) { } e.preventDefault(); }, off = e => { bt[n] = false; b.classList.remove('on'); }; b.addEventListener('pointerdown', on); ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(ev => b.addEventListener(ev, off)); });
     window.addEventListener('keydown', e => { tasti[e.key.toLowerCase()] = true; if (K.attivo && ['arrowleft', 'arrowright', 'arrowup', 'arrowdown'].includes(e.key.toLowerCase())) e.preventDefault(); });
     window.addEventListener('keyup', e => { tasti[e.key.toLowerCase()] = false; });
@@ -492,4 +495,16 @@ body.kart-attivo #kart-hud #k-fine ol{max-height:30vh}
   K._usa = usaPista;
   K._k = () => ({ karts, player, pista, cam, deco, remoti });
   B.Kart = K;
+  // tasti spostabili (B.Tasti): sterzo, gas, freno, esci e minimappa; anche in anteprima dalle Impostazioni, senza aprire il gioco
+  if (B.Tasti) {
+    let eraScelta = false;
+    B.Tasti.registra('kart', {
+      nome: 'Go-kart', orizz: true,
+      tasti: [{ k: 'sx', sel: '#k-sterzo [data-b=sx]', nome: 'Sinistra' }, { k: 'dx', sel: '#k-sterzo [data-b=dx]', nome: 'Destra' },
+        { k: 'gas', sel: '#k-bt [data-b=gas]', nome: 'Gas' }, { k: 'fr', sel: '#k-bt [data-b=fr]', nome: 'Stop' }, { k: 'esci', sel: '#k-esci', nome: 'Esci' },
+        { k: 'mappa', sel: '#k-mini', nome: 'Minimappa' }],
+      anteprima(on) { if (on && !pronto) { creaHud(); pronto = true; } if (!K.attivo) document.body.classList.toggle('kart-attivo', on); },
+      prepara(on) { if (!hud) return; if (on) { eraScelta = hud.classList.contains('scelta'); hud.classList.remove('scelta'); } else if (eraScelta) hud.classList.add('scelta'); }
+    });
+  }
 })();

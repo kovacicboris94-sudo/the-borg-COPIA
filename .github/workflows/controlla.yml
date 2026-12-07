@@ -17,6 +17,8 @@ jobs:
       - run: node strumenti/costruisci.mjs --controlla
       - run: node test/filtro.test.mjs
       - run: node test/tema-2030.test.mjs
+      - run: node test/tasti-spostabili.test.mjs
+      - run: node test/impostazioni.test.mjs
       - run: node test/gufo-ronda.test.mjs
       - run: node test/cripta.test.mjs
       - run: node test/nascondino.test.mjs
