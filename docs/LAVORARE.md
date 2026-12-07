@@ -17,7 +17,7 @@
 | mura, torri, Porta del Borgo e bordo di roccia dell'isola (ingombri per le collisioni e misure della minimappa uguali a prima, tetto di chiamate di disegno e triangoli, texture al massimo 1024 e condivise) | `mura.test.mjs` |
 | acqua del laghetto e della fontana | `acqua.test.mjs` |
 | stile moderno del borgo (negozi, case, mura, ingresso THE BORG, fontana, arredo, avatar con le sneakers: ingombri uguali alle mura di pietra, tetto di triangoli) | `stile-moderno.test.mjs` |
-| avatar "chibi" da modello 3D (`modelli/avatar-chibi.glb`: peso, triangoli, texture, ossa; stesse parti dell'avatar di codice; respiro, camminata, seduto, bici, saluti; interruttore spento = avatar di sempre) | `avatar-chibi.test.mjs` |
+| avatar "chibi" da modello 3D (`modelli/avatar-chibi.glb`: peso, triangoli, texture, ossa; stesse parti dell'avatar di codice; respiro, seduto, bici, saluti; camminata e corsa: il piede d'appoggio striscia meno di 2 cm a 1, 2,3, 4,6 e 7,8 unità/s, in curva, a 20-30 fps, niente scatti partendo e fermandosi, da fermo come prima; interruttore spento = avatar di sempre) | `avatar-chibi.test.mjs` |
 | grafica del Fronte della Cometa (terreno, cielo, edifici, coperture: ingombri uguali alle regole, tetto di chiamate di disegno e triangoli, memoria liberata all'uscita) | `fronte-grafica.test.mjs` |
 | agenti (prima `cd agenti && npm ci`) | `agenti`, `giochi-agenti`, `vita`, `registro`, `terreni`, `interni`, `banca` |
 | server Nakama | `server/test/stanza.test.mjs`, `bash server/test/produzione.test.sh` |
