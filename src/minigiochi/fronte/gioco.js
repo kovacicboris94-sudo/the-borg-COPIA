@@ -789,6 +789,14 @@
       const P_ = s.av.parti, p = s.pitch || 0;
       P_.bR.rotation.x = -1.35 - p * 0.9; P_.bR.rotation.z = -0.3; P_.bL.rotation.x = -1.3 - p * 0.9; P_.bL.rotation.z = 0.75;
       s.gun.rotation.x = -p; s.av.corpo.position.y -= (1.8 - s.alt) * 0.42;
+      // sulla scaletta: arma a tracolla, mani sui pioli e gambe che salgono un piolo alla volta (fase dall'altezza: si ferma se si ferma)
+      const suScala = !!s.scala; s.gun.visible = !suScala;
+      if (suScala) {
+        const f = (s.yv === undefined ? s.y : s.yv) / 0.6 * PI * 2, a1 = Math.sin(f), a2 = Math.sin(f + PI);
+        r.rotation.y = Math.atan2(-s.scala.nx, -s.scala.nz);
+        P_.bR.rotation.x = -2.7 + a1 * 0.35; P_.bR.rotation.z = -0.12; P_.bL.rotation.x = -2.7 + a2 * 0.35; P_.bL.rotation.z = 0.12;
+        P_.gR.rotation.x = -0.35 - Math.max(0, a2) * 0.7; P_.gL.rotation.x = -0.35 - Math.max(0, a1) * 0.7;
+      }
       if (s.et) s.et.visible = s.vivo;
     });
     ombre.fine(nOmbre);
@@ -1294,7 +1302,7 @@ body.fr-attivo #fr-hud{display:block}
   // per le prove automatiche
   F._s = () => ({ mirK, tCambio, azione, C, stato, modo: modo.id, soldati, io, punti, vinti, round, lampioni, sig, tGara, mp, bottino, sel, gara, cerchi });
   F._via = o => { Object.assign(sel, o || {}); via(); };
-  F._scen = () => scen; F._vista = () => vista; F._fx = () => fx; F._bot3 = () => bot3;
+  F._scen = () => scen; F._vista = () => vista; F._fx = () => fx; F._bot3 = () => bot3; F._grid = () => grid;
   F._salta = () => { if (stato === 'conto') tStato = 0.01; };
   // simula 'sec' secondi senza disegnare (prove nel browser)
   F._simula = (sec, dt) => { dt = dt || 0.05; const r = { domElement: { width: 1280, height: 720 }, render() { } }; let t = 0; for (let i = 0; i < sec / dt && F.attivo; i++) { t += dt; F.frame(dt, t, r); if (stato === 'fine') break; } return stato; };

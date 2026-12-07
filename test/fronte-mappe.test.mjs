@@ -134,6 +134,15 @@ for (const id of NUOVE) {
   const m = { lista: L, scal, AX: mp.AX, AZ: mp.AZ }, r0 = F.rinascite(mp, 0);
   const mete = [...mp.lampioni, ...mp.siti, ...F.rinascite(mp, 1).slice(0, 2)];
   for (let i = 0; i < 12; i++) { const k = alti[Math.floor(R() * alti.length)]; mete.push({ x: g.nx[k], z: g.nz[k], y: g.ny[k] }); }
+  // le scale: i bot ci salgono camminando (niente salti) e arrivano in cima
+  const cime = L.filter(q => q.dir && q.k === q.n);
+  cime.forEach(q => {
+    const dx = q.dir === 'E' ? 1 : q.dir === 'O' ? -1 : 0, dz = q.dir === 'S' ? 1 : q.dir === 'N' ? -1 : 0, cima = { x: q.x + dx * 0.7, z: q.z + dz * 0.7, y: q.y1 }, piede = { x: q.x - dx * (q.n * 0.4 + 0.3), z: q.z - dz * (q.n * 0.4 + 0.3), y: q.y0 };
+    const kc = F.postoVicino(g, cima); ok(kc >= 0 && Math.abs(g.ny[kc] - q.y1) < 0.05 && fw[kc], id + ': la cima della scala in ' + cima.x.toFixed(1) + ',' + cima.z.toFixed(1) + ' e\' raggiungibile dai bot');
+    const via = F.percorso(g, piede, cima, 60000); ok(via && via.every(p => p.t === 'cammina'), id + ': la scala in ' + cima.x.toFixed(1) + ',' + cima.z.toFixed(1) + ' si sale camminando (' + (via ? via.map(p => p.t).join(',') : 'nessuna via') + ')');
+    mete.push(cima);
+  });
+  ok(cime.length > 0 || id === 'porto', id + ': ha scale (' + cime.length + ')');
   let fatti = 0, maxY = 0; const errori = [];
   for (const a of mete) {
     const r = viaggio(g, m, r0[Math.floor(R() * r0.length)], a, 4.1);
