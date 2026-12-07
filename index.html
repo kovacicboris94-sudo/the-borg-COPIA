@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="utf-8">
-  <meta name="versione" content="01090c9f0bed">
+  <meta name="versione" content="6c9c7c93e91e">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
@@ -5951,7 +5951,7 @@ window.CONFIG = {
   const CFG = {
     stile: 'moderno', contorni: false,   // dicembre 2026: il borgo lascia lo stile medievale (vedi src/borgo/stile-moderno.js)
     // avatar da modello 3D (campione, vedi src/borgo/avatar-chibi.js): 'chibi' = il giocatore indossa il pupazzetto di modelli/avatar-chibi.glb; '' = avatar di sempre
-    avatarModello: 'chibi', avatarModelloDemo: ['u2', 'u4'],   // abitanti demo che lo indossano per prova (Tobia, Ciro_88)
+    avatarModello: 'chibi', avatarModelloDemo: '*',   // '*' = lo indossano tutti gli abitanti (da dicembre 2026 ha capelli, vestiti e accessori a scelta); oppure un elenco di id
     plaza: { x0: -54, x1: 54, z0: -12, z1: 72, w: 108, d: 84, cz: 30, ext: { x0: 27, x1: 43, z0: -2, z1: 10 } },
     velocita: 4.6,          // unita al secondo
     raggio: 0.36,           // ingombro dell'avatar per le collisioni
@@ -7636,12 +7636,15 @@ window.CONFIG = {
   }
 
   /* ----- immagini fisse (con memoria, cosi' non si ridisegna ogni volta) ----- */
-  const memoria = new Map();
+  const memoria = new Map(); let pulita = false;
+  // il pupazzetto (avatar-chibi.js) se il suo modello e' gia' arrivato, altrimenti l'avatar di codice
+  const nuovo = look => (B.AvatarChibi && B.AvatarChibi.attivo() && B.AvatarChibi.pronto) ? B.AvatarChibi.crea(look) : B.creaAvatar(look);
   function chiave(look, crop, w, h, yaw) { return JSON.stringify(look) + '|' + crop + '|' + w + 'x' + h + '|' + (yaw || 0); }
   function statica(canvas, look, crop, yaw) {
     const k = chiave(look, crop, canvas.width, canvas.height, yaw), c2 = canvas.getContext('2d');
     if (memoria.has(k)) { c2.clearRect(0, 0, canvas.width, canvas.height); c2.drawImage(memoria.get(k), 0, 0); return true; }
-    const av = B.creaAvatar(look);
+    if (!pulita && B.AvatarChibi) { pulita = true; B.AvatarChibi.quandoPronto(() => memoria.clear()); }      // arrivato il modello 3D: si ridisegnano col pupazzetto
+    const av = nuovo(look);
     const ris = disegna(canvas, av, crop, yaw === undefined ? 0.35 : yaw);
     B.liberaAvatar(av);
     if (!ris) { segnaposto(canvas, look); return false; }
@@ -7678,7 +7681,8 @@ window.CONFIG = {
       const c = v.canvas; if (!c.offsetParent) return;                    // non visibile: non lo disegno
       const look = v.getLook(); if (!look) return;
       const k = JSON.stringify(look);
-      if (k !== v.chiave) { if (v.av) B.liberaAvatar(v.av); v.av = B.creaAvatar(look); v.chiave = k; }
+      const k2 = k + (B.AvatarChibi && B.AvatarChibi.pronto ? 'c' : '');
+      if (k2 !== v.chiave) { if (v.av) B.liberaAvatar(v.av); v.av = nuovo(look); v.chiave = k2; }
       v.yaw = 0.3 + v.giro + Math.sin(ms / 1000 * 0.8) * 0.12;
       v.av.aggiorna(dt, 0, ms / 1000);
       if (!disegna(c, v.av, v.crop, v.yaw)) segnaposto(c, look);
@@ -7956,7 +7960,7 @@ window.CONFIG = {
   let attesa = null; const inAttesa = [];
 
   const attivo = () => B.CFG.avatarModello === 'chibi';
-  const perChi = id => attivo() && (id === 'io' || (B.CFG.avatarModelloDemo || []).indexOf(id) >= 0);
+  const perChi = id => attivo() && (id === 'io' || B.CFG.avatarModelloDemo === '*' || (B.CFG.avatarModelloDemo || []).indexOf(id) >= 0);
 
   /* materiale del gioco: luce a toni come tutto il resto (segue giorno, tramonto e notte), niente contorno nero */
   function materiale(map) {
@@ -7972,9 +7976,15 @@ window.CONFIG = {
     // gli indici delle ossa nel file seguono l'ordine del file: li porto nell'ordine fisso di qui
     const mappa = dati.ossa.map(o => ORDINE.indexOf(o.nome)), si = geo.attributes.skinIndex;
     if (mappa.some((v, i) => v !== i)) for (let i = 0; i < si.array.length; i++) si.array[i] = Math.max(0, mappa[si.array[i]]);
-    const alt = geo.boundingBox.max.y - geo.boundingBox.min.y;
+    // altezza col ciuffo originale (i capelli ora sono a parte): cosi' la scala resta quella di prima, qualunque pettinatura
+    const bb = new T.Box3().setFromBufferAttribute(geo.attributes.position); if (dati.capelli) { dati.capelli.computeBoundingBox(); bb.union(dati.capelli.boundingBox); }
+    const alt = bb.max.y - bb.min.y;
     base = { geo, mat: materiale(dati.map), ossa: ossa.map(o => ({ nome: o.nome, genitore: o.genitore < 0 ? -1 : ORDINE.indexOf(dati.ossa[o.genitore].nome), pos: o.pos.slice() })), alt, scala: ALTEZZA / alt };
     base.mano = mani(geo, base.ossa); base.piede = piedi(geo, base.ossa);
+    // aspetto a scelta: maschera delle zone da colorare, coordinata lungo gli arti, capelli originali
+    if (geo.attributes._arto) { geo.setAttribute('arto', geo.attributes._arto); geo.deleteAttribute('_arto'); }
+    if (dati.masc) { const k = dati.masc; k.encoding = T.LinearEncoding; k.generateMipmaps = false; k.minFilter = k.magFilter = T.LinearFilter; k.needsUpdate = true; base.masc = k; }
+    base.capelli = dati.capelli || null;
     return base;
   }
   /* Le ossa dei piedi. Nel file la scarpa e' attaccata allo stinco (ginL, ginR): cosi' dondolerebbe con la gamba. Qui si aggiungono
@@ -8014,7 +8024,9 @@ window.CONFIG = {
     scena.updateMatrixWorld(true);
     const bb = sm.skeleton.bones, v = new T.Vector3();
     const ossa = bb.map(b => ({ nome: b.name, genitore: bb.indexOf(b.parent), pos: v.setFromMatrixPosition(b.matrixWorld).toArray() }));
-    return { geometria: sm.geometry, ossa, map: sm.material && sm.material.map };
+    // aspetto a scelta (B.ChibiLook): la maschera delle zone viaggia nel posto della texture "che brilla", i capelli originali sono una mesh a parte
+    let cap = null; scena.traverse(o => { if (o.isMesh && !o.isSkinnedMesh && o.name === 'capelli-ribelle') cap = o.geometry; });
+    return { geometria: sm.geometry, ossa, map: sm.material && sm.material.map, masc: sm.material && sm.material.emissiveMap, capelli: cap };
   }
   function carica() {
     if (attesa) return attesa;
@@ -8291,7 +8303,8 @@ window.CONFIG = {
       } else { gamba(FL, O.gL, O.ginL, O.pieL, q.gL.x, q.kL.x, wik, su); gamba(FR, O.gR, O.ginR, O.pieR, q.gR.x, q.kR.x, wik, su); }
     };
     av.faiEmote = function (tipo, dur) { av.emote = { tipo, t: 0, dur: dur || 3 }; };
-    av.libera = function () { if (av.bk && B.Bici) B.Bici.smonta(av, true); schel.dispose(); proxy.geometry.dispose(); proxy.material.dispose(); };   // mesh, materiale e texture sono in comune: restano
+    if (B.ChibiLook && B.ChibiLook.vesti && base.masc) B.ChibiLook.vesti(av, base);      // capelli, colori, vestiti e accessori del look
+    av.libera = function () { if (av.bk && B.Bici) B.Bici.smonta(av, true); schel.dispose(); proxy.geometry.dispose(); proxy.material.dispose(); if (av.spoglia) av.spoglia(); };   // mesh, materiale e texture sono in comune: restano
     av.aggiorna(0, 0, 0);
     return av;
   }
@@ -8299,7 +8312,761 @@ window.CONFIG = {
   /* l'avatar chibi per "io" o per un abitante, oppure null (interruttore spento, non e' fra i prescelti, file non ancora arrivato) */
   function per(id, look) { if (!perChi(id)) return null; if (!base) { carica(); return null; } return crea(look); }
 
-  B.AvatarChibi = { FILE, ALTEZZA, ORDINE, attivo, perChi, prepara, daScena, carica, quandoPronto, crea, per, get pronto() { return !!base; }, get base() { return base; } };
+  /* un avatar per chiunque (amici, Ada e Teo, clienti, foto): il chibi se il modello c'e', altrimenti quello di codice (unito se unisci) */
+  function qualsiasi(look, unisci) { if (attivo() && base) return crea(look); const g = B.creaAvatar(look); return unisci && B.unisciAvatar ? B.unisciAvatar(g) : g; }
+
+  B.AvatarChibi = { qualsiasi, FILE, ALTEZZA, ORDINE, attivo, perChi, prepara, daScena, carica, quandoPronto, crea, per, get pronto() { return !!base; }, get base() { return base; } };
+})();
+
+</script>
+<script>
+/* =====================================================================
+   THE BORG - ASPETTO DELL'AVATAR "CHIBI" (dicembre 2026, B.ChibiLook)
+   Il pupazzetto di Boris (modelli/avatar-chibi.glb) diventa personalizzabile: pelle, capelli, vestiti, scarpe, accessori.
+   - Il file .glb (fatto da strumenti/personalizza-avatar-chibi.py) ha: il corpo SENZA capelli (testa liscia), una texture
+     "neutra" (grigi da colorare + viso dipinto), una maschera che dice dove sono pelle, maglia, pantaloni, scarpe e dettagli
+     (due riquadri affiancati: rosso/verde/blu = pelle/maglia/pantaloni, poi scarpe/dettagli), la coordinata lungo braccia e
+     gambe di ogni vertice (attributo `arto`: maniche e pantaloni corti si tagliano li') e i capelli originali ("Ribelle").
+   - materiale(): un materiale a toni per avatar; i colori del look sono numeri passati al disegno (nessuna texture in piu').
+   - capelli(stile): le 18 pettinature, modellate qui da codice attorno al cranio (cranio(): la stessa forma usata dallo
+     strumento per fare la testa liscia). Ogni pettinatura = una calotta + ciocche a "foglia" sovrapposte + sfere (ricci, crocchie).
+     Una geometria sola per stile, tenuta in memoria e condivisa da tutti gli avatar con quello stile.
+   - vesti(av, base, p): chiamata da B.AvatarChibi.crea(); mette capelli, vestiti, accessori sulle ossa dell'avatar.
+   Misure: quelle del modello (alto 1,9; poi B.AvatarChibi lo scala a 2,1). x = sinistra dell'avatar, z = davanti.
+   ===================================================================== */
+(function () {
+  'use strict';
+  const T = window.THREE, B = window.B3, PI = Math.PI, D = PI / 180, V3 = T.Vector3;
+  const liscio = x => x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x);
+  const mix = (a, b, k) => a + (b - a) * k;
+  function seme(n) { let s = (n * 9301 + 49297) % 233280; return () => { s = (s * 9301 + 49297) % 233280; return s / 233280; }; }
+
+  /* ---------- il cranio (uguale a strumenti/personalizza-avatar-chibi.py) ---------- */
+  const C = [0, 1.44, 0.02];
+  function rho(ux, uy, uz) {
+    const ax = 0.30, ay = uy > 0 ? 0.33 : 0.30, az = uz > 0 ? 0.305 : 0.31, n = 2.3;
+    let r = Math.pow(Math.pow(Math.abs(ux / ax), n) + Math.pow(Math.abs(uy / ay), n) + Math.pow(Math.abs(uz / az), n), -1 / n);
+    if (uy < 0) r *= 1 - 0.08 * uy * uy;
+    return r;
+  }
+  /* punto attorno alla testa: az in gradi (0 = davanti, 90 = sinistra dell'avatar, 180 = dietro), el in gradi (90 = cima,
+     0 = altezza del centro), su = distanza dalla cute */
+  function pT(az, el, su) {
+    const a = az * D, e = el * D, ux = Math.sin(a) * Math.cos(e), uy = Math.sin(e), uz = Math.cos(a) * Math.cos(e), r = rho(ux, uy, uz) + (su || 0);
+    return new V3(C[0] + ux * r, C[1] + uy * r, C[2] + uz * r);
+  }
+  /* attaccatura: fin dove scendono i capelli (elevazione) a ogni azimut. Fronte alta, tempie, sopra le orecchie, nuca bassa */
+  const ATT = [[0, 36], [28, 35], [50, 27], [68, 14], [84, 12], [100, 4], [118, -16], [140, -30], [180, -36]];
+  function attaccatura(az) {
+    let a = Math.abs(((az + 180) % 360 + 360) % 360 - 180);
+    for (let i = 1; i < ATT.length; i++) if (a <= ATT[i][0]) { const p = ATT[i - 1], q = ATT[i]; return mix(p[1], q[1], liscio((a - p[0]) / (q[0] - p[0]))); }
+    return ATT[ATT.length - 1][1];
+  }
+
+  /* ---------- costruttore di geometria (posizioni + "ombra" per vertice) ---------- */
+  function Geo() { this.p = []; this.c = []; this.i = []; }
+  Geo.prototype.v = function (x, y, z, o) { this.p.push(x, y, z); this.c.push(o); return this.p.length / 3 - 1; };
+  Geo.prototype.tri = function (a, b, c) { this.i.push(a, b, c); };
+  Geo.prototype.fine = function () {
+    const g = new T.BufferGeometry(), n = this.p.length / 3, col = new Float32Array(n * 3);
+    for (let k = 0; k < n; k++) col[k * 3] = col[k * 3 + 1] = col[k * 3 + 2] = Math.max(0.35, Math.min(1, this.c[k]));
+    g.setAttribute('position', new T.Float32BufferAttribute(this.p, 3)); g.setAttribute('color', new T.BufferAttribute(col, 3));
+    g.setIndex(n > 65535 ? new T.Uint32BufferAttribute(this.i, 1) : new T.Uint16BufferAttribute(this.i, 1));
+    g.computeVertexNormals(); g.computeBoundingSphere(); return g;
+  };
+
+  /* curva morbida (Catmull-Rom) per n punti */
+  function curva(pts, n) {
+    if (pts.length < 2) return pts.slice();
+    const c = new T.CatmullRomCurve3(pts, false, 'centripetal'); return c.getPoints(n);
+  }
+  const _t = new V3(), _s = new V3(), _n = new V3(), _o = new V3();
+  /* verso "fuori" in un punto: dal centro della testa sopra, dall'asse del corpo sotto (capelli lunghi) */
+  function fuori(p, out) { out.set(p.x - C[0], Math.max(0, p.y - C[1]) + (p.y < C[1] ? 0 : 0), p.z - C[2]); if (p.y < C[1]) out.y = 0; if (out.lengthSq() < 1e-8) out.set(0, 1, 0); return out.normalize(); }
+
+  /* CIOCCA: una "foglia" di capelli lungo una curva. pts = punti di controllo (V3).
+     o: w larghezza massima, d spessore sopra, dg spessore sotto, radice (0..1 larghezza all'inizio), punta (0 = a punta, 1 = tonda),
+        coda (da dove comincia a stringersi, 0..1), seg, lati, rot (torsione in gradi lungo la ciocca), ombra (scuro alla radice),
+        piatta (1 = sezione schiacciata sul capo), su (V3 fisso al posto del verso "fuori") */
+  function ciocca(G, pts, o) {
+    o = o || {};
+    const seg = o.seg || 9, K = o.lati || 8, w = o.w || 0.1, d = o.d || 0.04, dg = o.dg === undefined ? d * 0.45 : o.dg, rad = o.radice === undefined ? 0.55 : o.radice,
+      punta = o.punta === undefined ? 0.35 : o.punta, coda = o.coda === undefined ? 0.45 : o.coda, om = o.ombra === undefined ? 0.3 : o.ombra, rot = (o.rot || 0) * D, luce = o.luce || 0;
+    const P = curva(pts, seg), anelli = [];
+    for (let i = 0; i <= seg; i++) {
+      const u = i / seg, p = P[i];
+      _t.copy(P[Math.min(seg, i + 1)]).sub(P[Math.max(0, i - 1)]).normalize();
+      if (o.su) _o.copy(o.su); else fuori(p, _o);
+      _s.crossVectors(_t, _o); if (_s.lengthSq() < 1e-6) _s.set(1, 0, 0); _s.normalize(); _n.crossVectors(_s, _t).normalize();
+      if (rot) { const a = rot * u, cs = Math.cos(a), sn = Math.sin(a), sx = _s.x * cs + _n.x * sn, sy = _s.y * cs + _n.y * sn, sz = _s.z * cs + _n.z * sn; _n.set(_n.x * cs - _s.x * sn, _n.y * cs - _s.y * sn, _n.z * cs - _s.z * sn); _s.set(sx, sy, sz); }
+      let f = mix(rad, 1, liscio(u / 0.3));
+      if (u > coda) { const q = (u - coda) / (1 - coda); f *= mix(Math.pow(Math.max(0, 1 - q), 0.85), Math.sqrt(Math.max(0, 1 - q * q)), punta); }
+      const fd = Math.pow(Math.max(f, 0), 0.75);
+      if (i === seg) { anelli.push([G.v(p.x, p.y, p.z, 1 - om * 0.15 + luce)]); break; }
+      const an = [];
+      for (let k = 0; k < K; k++) {
+        const a = k / K * PI * 2, ca = Math.cos(a), sa = Math.sin(a), hh = sa > 0 ? d * fd : dg * fd, lx = ca * w * 0.5 * f, ly = sa * hh;
+        // ombra: scuro alla radice, sotto e sui bordi; chiaro sul dorso
+        const ao = 1 - om * (1 - u) * (1 - u) - (sa < 0 ? 0.2 * -sa : 0) - 0.07 * Math.abs(ca) + 0.05 * Math.max(0, sa) + luce;
+        an.push(G.v(p.x + _s.x * lx + _n.x * ly, p.y + _s.y * lx + _n.y * ly, p.z + _s.z * lx + _n.z * ly, ao));
+      }
+      anelli.push(an);
+    }
+    // tappo alla radice
+    const p0 = P[0], c0 = G.v(p0.x, p0.y, p0.z, 1 - om);
+    for (let k = 0; k < K; k++) G.tri(c0, anelli[0][(k + 1) % K], anelli[0][k]);
+    for (let i = 0; i < seg - 1; i++) for (let k = 0; k < K; k++) { const a = anelli[i][k], b = anelli[i][(k + 1) % K], c = anelli[i + 1][k], e = anelli[i + 1][(k + 1) % K]; G.tri(a, b, c); G.tri(b, e, c); }
+    const ul = anelli[seg - 1], tip = anelli[seg][0];
+    for (let k = 0; k < K; k++) G.tri(ul[k], ul[(k + 1) % K], tip);
+  }
+  /* ciocca data con punti attorno alla testa: [[az, el, su], ...]; gli ultimi possono essere V3 (capelli che scendono) */
+  const pt = q => q.isVector3 ? q : pT(q[0], q[1], q[2] || 0);
+  function cio(G, punti, o) { ciocca(G, punti.map(pt), o); }
+
+  /* CALOTTA: guscio attorno al cranio dalla cima fino all'attaccatura.
+     o: sp(az, t) spessore, giu(az) quanti gradi sotto (+) o sopra (-) l'attaccatura normale, solchi (numero), fondo (profondita' dei solchi),
+        giro (torsione dei solchi in gradi), seg, anelli, cima [az, el] (dove nascono i solchi), filo (spessore del bordo) */
+  function calotta(G, o) {
+    o = o || {};
+    const S = o.seg || 56, R = o.anelli || 16, sp = o.sp || (() => 0.03), giu = o.giu || (() => 0), sol = o.solchi || 0, fondo = o.fondo === undefined ? 0.3 : o.fondo, giro = (o.giro || 0), filo = o.filo === undefined ? 0.35 : o.filo;
+    const elMin = o.elMin || null, righe = [];
+    for (let r = 0; r <= R + 1; r++) {
+      const t = Math.min(1, r / R), riga = [];
+      for (let s = 0; s < S; s++) {
+        const az = s / S * 360 - 180, e1 = elMin ? elMin(az) : attaccatura(az) - giu(az), el = 90 - (90 - e1) * Math.pow(t, 0.9);
+        let h = sp(az, t, el);
+        let ao = 1;
+        if (o.ao) ao += o.ao(az, t, el);
+        if (sol) { const fase = (az + giro * t) / 360 * sol * PI * 2, onda = Math.pow(Math.abs(Math.sin(fase)), 0.6), k = liscio(t / 0.25); h *= 1 - fondo * (1 - onda) * k; ao -= 0.22 * (1 - onda) * k; }
+        if (t > 0.8) { const q = (t - 0.8) / 0.2; h *= mix(1, filo, q * q); ao -= 0.1 * q; }
+        if (r === R + 1) { h = -0.004; ao = 0.6; }          // bordo che rientra sotto, verso la cute
+        const p = pT(az, r === R + 1 ? e1 + 1.5 : el, h);
+        riga.push(G.v(p.x, p.y, p.z, ao));
+      }
+      righe.push(riga);
+    }
+    for (let r = 0; r <= R; r++) for (let s = 0; s < S; s++) {
+      const a = righe[r][s], b = righe[r][(s + 1) % S], c = righe[r + 1][s], e = righe[r + 1][(s + 1) % S];
+      if (r > 0) G.tri(a, c, b); G.tri(b, c, e);
+    }
+    // la cima: un vertice solo
+    const pc = pT(0, 90, sp(0, 0)), vc = G.v(pc.x, pc.y, pc.z, 1);
+    for (let s = 0; s < S; s++) G.tri(vc, righe[1][s], righe[1][(s + 1) % S]);
+  }
+
+  /* SFERA schiacciabile (ricci, crocchie, pompon). r = raggio o [rx, ry, rz]; ao = ombra in basso */
+  function sfera(G, c, r, o) {
+    o = o || {};
+    const rx = r.length ? r[0] : r, ry = r.length ? r[1] : r, rz = r.length ? r[2] : r, S = o.seg || 10, R = o.anelli || 7, om = o.ombra === undefined ? 0.28 : o.ombra, righe = [];
+    const q = o.q || null, v = new V3();
+    for (let i = 0; i <= R; i++) {
+      const th = i / R * PI, riga = [];
+      for (let s = 0; s < (i === 0 || i === R ? 1 : S); s++) {
+        const ph = s / S * PI * 2; v.set(Math.sin(th) * Math.cos(ph) * rx, Math.cos(th) * ry, Math.sin(th) * Math.sin(ph) * rz);
+        if (q) v.applyQuaternion(q);
+        riga.push(G.v(c.x + v.x, c.y + v.y, c.z + v.z, 1 - om * (0.5 - 0.5 * Math.cos(th)) + (o.luce || 0)));
+      }
+      righe.push(riga);
+    }
+    for (let i = 0; i < R; i++) for (let s = 0; s < S; s++) {
+      const a = righe[i][s % righe[i].length], b = righe[i][(s + 1) % righe[i].length], c2 = righe[i + 1][s % righe[i + 1].length], e = righe[i + 1][(s + 1) % righe[i + 1].length];
+      if (i > 0) G.tri(a, b, c2); if (i < R - 1) G.tri(b, e, c2);
+    }
+  }
+
+  /* STRATO: un giro di ciocche attorno alla testa. Ogni ciocca nasce a (az, elR) e finisce a (az + giro, elT).
+     o: n, az0, az1, elR, elT, suR, suT, gobba (quanto si gonfia a meta'), giro, w, d, var (0..1 irregolarita'), seme, e le opzioni di ciocca.
+        cade: metri in piu' verso il basso dopo la fine (capelli che pendono dritti), dentro: quanto la punta rientra verso il collo */
+  function strato(G, o) {
+    const n = o.n, rnd = seme(o.seme || 7), va = o.var === undefined ? 0.35 : o.var;
+    for (let i = 0; i < n; i++) {
+      const f = n === 1 ? 0.5 : i / (n - 1), az = mix(o.az0, o.az1, f) + (rnd() - 0.5) * va * (o.az1 - o.az0) / n, k = 1 + (rnd() - 0.5) * va;
+      const elR = (typeof o.elR === 'function' ? o.elR(az) : o.elR) + (rnd() - 0.5) * 6 * va, elT = (typeof o.elT === 'function' ? o.elT(az) : o.elT) + (rnd() - 0.5) * 8 * va;
+      const giro = (o.giro || 0) * (az < 0 && o.specchio ? -1 : 1) + (rnd() - 0.5) * 10 * va, suR = o.suR === undefined ? 0.02 : o.suR, suT = o.suT === undefined ? 0.03 : o.suT, gob = (o.gobba || 0) * k;
+      const pts = [], N = 4;
+      for (let j = 0; j <= N; j++) { const u = j / N; pts.push(pT(az + giro * u * u, mix(elR, elT, u), mix(suR, suT, u) + gob * Math.sin(PI * u))); }
+      if (o.cade) { const ult = pts[N], giuV = o.cade * k; pts.push(new V3(ult.x * (1 - (o.dentro || 0) * 0.5), ult.y - giuV * 0.5, mix(ult.z, C[2], (o.dentro || 0) * 0.3)), new V3(ult.x * (1 - (o.dentro || 0)), ult.y - giuV, mix(ult.z, C[2], (o.dentro || 0) * 0.6))); }
+      ciocca(G, pts, Object.assign({}, o, { w: (o.w || 0.1) * k, d: (o.d || 0.04) * (1 + (rnd() - 0.5) * va) }));
+    }
+  }
+
+  /* ---------- materiale del corpo: i colori e il motivo del vestito entrano nel disegno come numeri ----------
+     Zone (dalla maschera): pelle, maglia, pantaloni, scarpe, dettagli (logo, strisce, lacci della felpa).
+     uManica / uGamba: dove finiscono maniche e pantaloni (coordinata lungo l'arto, 0 = spalla o anca; 9 = lunghi).
+     uMotivo: 0 liscio, 1 giacca (camicia a V e risvolti), 2 maglia a coste, 3 cappotto, 4 tuta (cerniera e bande),
+     5 vestito, 6 piumino (trapuntato), 7 uniforme (bottoni e cintura), 8 maglietta, 9 pelle (cerniera di traverso),
+     10 camicia a quadri, 11 armatura. Le misure sono quelle del modello (petto davanti a z ~0,2, orlo della maglia a y ~0,645). */
+  const col = h => new T.Color(h);
+  const FRAMMENTO = `
+    vec3 mA = texture2D(uMasc, vec2(min(vUv.x * 0.5, 0.4995), vUv.y)).rgb;
+    vec3 mB = texture2D(uMasc, vec2(max(0.5 + vUv.x * 0.5, 0.5005), vUv.y)).rgb;
+    float kM = smoothstep(uManica - 0.012, uManica + 0.012, vArto.x), kG = smoothstep(uGamba - 0.012, uGamba + 0.012, vArto.y);
+    float zTop = mA.g * (1.0 - kM), zDet = mB.g * (1.0 - kM), zPant = mA.b * (1.0 - kG);
+    float nudo = (mA.g + mB.g) * kM + mA.b * kG;
+    vec3 p = vPosB; float ax = abs(p.x), davanti = smoothstep(0.08, 0.15, p.z), braccio = step(0.0, vArto.x);
+    vec3 cT = cTop, cD = cDet, cP = cPant; float ombra = 1.0;
+    int mo = int(uMotivo + 0.5);
+    if (mo != 0 && mo != 4) { zTop += zDet; zDet = 0.0; }              // logo e strisce della felpa solo su felpa, tuta e piumino
+    if (mo == 1 || mo == 3 || mo == 9) {                                       // giacca, cappotto, pelle: camicia a V e risvolti
+      float v = (1.0 - p.y) * 0.36, dentro = (1.0 - braccio) * davanti * step(0.74, p.y) * (1.0 - smoothstep(v - 0.006, v + 0.006, ax));
+      float risv = (1.0 - braccio) * davanti * step(0.72, p.y) * (1.0 - smoothstep(v + 0.05, v + 0.06, ax)) * (1.0 - dentro);
+      cT = mix(cT, cT * 0.82 + cD * 0.1, risv); ombra -= 0.12 * (smoothstep(v + 0.045, v + 0.06, ax) - smoothstep(v + 0.06, v + 0.075, ax)) * davanti * (1.0 - braccio);
+      cT = mix(cT, mo == 9 ? cD : cCam, dentro);
+      if (mo == 1 || mo == 3) { float bt = (1.0 - braccio) * davanti * (1.0 - smoothstep(0.012, 0.018, length(vec2(p.x - v - 0.035 + 0.0, mod(p.y, 0.09) - 0.045)))) * step(p.y, 0.8) * step(0.67, p.y); cT = mix(cT, cD, bt); }
+    }
+    if (mo == 2) { ombra *= 0.9 + 0.1 * smoothstep(-0.3, 0.6, sin(atan(p.x, p.z) * 70.0 + (braccio > 0.5 ? vArto.x * 0.0 : 0.0))) ; float bordo = step(p.y, 0.7) * (1.0 - braccio) + braccio * smoothstep(0.86, 0.9, vArto.x); cT = mix(cT, cT * 0.78, bordo * 0.6); }
+    if (mo == 4) { float z = (1.0 - braccio) * davanti * (1.0 - smoothstep(0.006, 0.01, ax)); cT = mix(cT, cD, z); float b = smoothstep(0.205, 0.212, ax) * (1.0 - smoothstep(0.235, 0.242, ax)); cP = mix(cP, cD, b * (1.0 - braccio)); }
+    if (mo == 6) { float q = braccio > 0.5 ? vArto.x * 11.0 : p.y * 26.0; ombra *= 0.8 + 0.2 * smoothstep(0.0, 0.5, abs(sin(q * 3.14159))); float z = (1.0 - braccio) * davanti * (1.0 - smoothstep(0.006, 0.01, ax)); cT = mix(cT, cD, z); }
+    if (mo == 7) { float bt = (1.0 - braccio) * davanti * (1.0 - smoothstep(0.012, 0.018, length(vec2(ax - 0.07, mod(p.y, 0.075) - 0.037)))) * step(0.7, p.y) * step(p.y, 1.0); cT = mix(cT, cD, bt);
+      float cint = (1.0 - braccio) * step(0.648, p.y) * (1.0 - step(0.69, p.y)); cT = mix(cT, cP * 0.6, cint); float fib = cint * davanti * (1.0 - smoothstep(0.03, 0.035, ax)); cT = mix(cT, cD, fib);
+      float pol = braccio * smoothstep(0.82, 0.84, vArto.x); cT = mix(cT, cD, pol); }
+    if (mo == 9) { float z = (1.0 - braccio) * davanti * (1.0 - smoothstep(0.005, 0.009, abs(p.x - (p.y - 0.85) * 0.3 - 0.04))) * step(0.66, p.y); cT = mix(cT, cD, z); }
+    if (mo == 10) { vec2 q = vec2(braccio > 0.5 ? vArto.x * 2.2 : atan(p.x, p.z) * 0.9, braccio > 0.5 ? atan(p.y - 0.9, p.z) * 0.5 : p.y * 2.0);
+      float a = smoothstep(0.35, 0.45, abs(fract(q.x * 3.0) - 0.5)), b = smoothstep(0.35, 0.45, abs(fract(q.y * 3.0) - 0.5));
+      float c = smoothstep(0.47, 0.49, abs(fract(q.x * 3.0 + 0.25) - 0.5)) + smoothstep(0.47, 0.49, abs(fract(q.y * 3.0 + 0.25) - 0.5));
+      cT = cT * (1.0 - 0.28 * a - 0.28 * b + 0.1 * a * b); cT = mix(cT, cD, clamp(c, 0.0, 1.0) * 0.7);
+      float z = (1.0 - braccio) * davanti * (1.0 - smoothstep(0.012, 0.016, ax)); cT = mix(cT, cT * 0.8, z); }
+    if (mo == 11) { float pl = braccio > 0.5 ? vArto.x * 7.0 : p.y * 14.0; ombra *= 0.78 + 0.22 * smoothstep(0.05, 0.25, fract(pl)); cT = mix(vec3(0.66, 0.68, 0.74), cT, 0.1);
+      float tab = (1.0 - braccio) * step(abs(p.x), 0.11) * step(p.y, 0.95); cT = mix(cT, cTop, tab * davanti); float cr = tab * davanti * step(abs(p.x), 0.025) * step(0.72, p.y) * step(p.y, 0.9) + tab * davanti * step(abs(p.y - 0.84), 0.022) * step(abs(p.x), 0.07); cT = mix(cT, cD, cr); }
+    vec3 tinta = (mA.r + nudo) * cPelle + zTop * cT * ombra + zPant * cP + mB.r * cScar + zDet * cD;
+    float resto = clamp(1.0 - (mA.r + mA.g + mA.b + mB.r + mB.g), 0.0, 1.0);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.92), nudo) * (tinta + vec3(resto));`;
+  function materiale(base) {
+    const m = new T.MeshToonMaterial({ color: 0xffffff, map: base.mat.map, gradientMap: base.mat.gradientMap });
+    const U = { uMasc: { value: base.masc }, cPelle: { value: col('#f6d5b8') }, cTop: { value: col('#2b2730') }, cPant: { value: col('#2b2030') }, cScar: { value: col('#f2efe9') }, cDet: { value: col('#e8e2d6') },
+      cCam: { value: col('#f4e8d2') }, uManica: { value: 9 }, uGamba: { value: 9 }, uMotivo: { value: 0 } };
+    m.userData.u = U; m.userData.chibi = true;
+    m.onBeforeCompile = sh => {
+      Object.assign(sh.uniforms, U);
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 arto;\nvarying vec2 vArto;\nvarying vec3 vPosB;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvArto = arto; vPosB = position;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uMasc;\nuniform vec3 cPelle, cTop, cPant, cScar, cDet, cCam;\nuniform float uManica, uGamba, uMotivo;\nvarying vec2 vArto;\nvarying vec3 vPosB;')
+        .replace('#include <map_fragment>', '#include <map_fragment>\n' + FRAMMENTO);
+    };
+    m.customProgramCacheKey = () => 'chibi-look-2';
+    return m;
+  }
+  const tinta = (c, hex, k) => { c.set(hex); c.multiplyScalar(1 / k); };
+
+  /* ---------- capelli: una geometria per stile (in memoria), un materiale per colore ---------- */
+  const STILI = [], geoStile = {};
+  function capelli(stile, base) {
+    if (geoStile[stile] === undefined) {
+      const f = STILI[stile]; let g = null;
+      if (f === 'ribelle') {
+        if (base && base.capelli) { const G = new Geo(); calotta(G, { sp: () => 0.012, giu: () => -6, seg: 40, anelli: 10, filo: 1 }); const sotto = G.fine(); sotto.attributes.color.array.fill(0.62); g = unisci([sotto, ribelle(base.capelli)]); sotto.dispose(); }
+      }
+      else if (f) { const G = new Geo(); f(G); g = G.fine(); }
+      if (!g && f === 'ribelle' && !base) return null;      // riprovera' quando c'e' il modello
+      geoStile[stile] = g;
+    }
+    return geoStile[stile];
+  }
+  /* i capelli del modello originale: colore unico, un po' d'ombra dove rientrano verso la testa */
+  function ribelle(geo) {
+    const g = geo.clone(), P = g.attributes.position, n = P.count, c = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      const x = P.getX(i) - C[0], y = P.getY(i) - C[1], z = P.getZ(i) - C[2], l = Math.hypot(x, y, z) || 1, fu = l - rho(x / l, y / l, z / l);
+      c[i * 3] = c[i * 3 + 1] = c[i * 3 + 2] = 0.72 + 0.28 * liscio(fu / 0.09);
+    }
+    g.setAttribute('color', new T.BufferAttribute(c, 3)); return g;
+  }
+  /* unisce piu' geometrie (posizione, normale, colore) in una */
+  function unisci(lista) {
+    lista = lista.filter(Boolean); let nv = 0, ni = 0; lista.forEach(g => { nv += g.attributes.position.count; ni += g.index.count; });
+    const p = new Float32Array(nv * 3), n = new Float32Array(nv * 3), c = new Float32Array(nv * 3), I = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni); let ov = 0, oi = 0;
+    lista.forEach(g => {
+      const a = g.attributes; p.set(a.position.array, ov * 3); n.set(a.normal.array, ov * 3);
+      if (a.color) c.set(a.color.array, ov * 3); else c.fill(1, ov * 3, (ov + a.position.count) * 3);
+      const gi = g.index.array; for (let k = 0; k < gi.length; k++) I[oi + k] = gi[k] + ov; ov += a.position.count; oi += gi.length;
+    });
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(p, 3)); g.setAttribute('normal', new T.BufferAttribute(n, 3)); g.setAttribute('color', new T.BufferAttribute(c, 3));
+    g.setIndex(new T.BufferAttribute(I, 1)); g.computeBoundingSphere(); return g;
+  }
+  const matCap = {};
+  /* taglio: [nx, ny, nz, d] = piano (coordinate del modello): sotto un cappello i capelli sopra il piano non si disegnano */
+  function matCapelli(hex, taglio) {
+    const chiave = hex + (taglio ? taglio.join(',') : '');
+    if (!matCap[chiave]) {
+      const m = new T.MeshToonMaterial({ color: new T.Color(hex), vertexColors: true, gradientMap: B.M('#fff').gradientMap });
+      // riflesso dei capelli: una fascia di luce morbida dove la ciocca guarda in alto verso chi guarda (come nei cartoni 3D)
+      const lum = new T.Color(hex), l = 0.2126 * lum.r + 0.7152 * lum.g + 0.0722 * lum.b;
+      m.userData.luce = { value: new T.Color(hex).lerp(new T.Color('#fff6e8'), 0.3).multiplyScalar(0.16 + 0.26 * (1 - l)) };
+      m.onBeforeCompile = sh => {
+        sh.uniforms.cLuce = m.userData.luce; sh.uniforms.uTaglio = { value: new T.Vector4().fromArray(taglio || [0, 0, 0, -1]) };
+        sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPosH;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvPosH = position;');
+        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 cLuce;\nuniform vec4 uTaglio;\nvarying vec3 vPosH;')
+          .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (uTaglio.w > -0.5 && dot(vPosH, uTaglio.xyz) > uTaglio.w) discard;')
+          .replace('#include <dithering_fragment>', '#include <dithering_fragment>\nvec3 nV = normalize(vNormal); float fascia = smoothstep(0.84, 0.95, dot(nV, normalize(vec3(-0.25, 0.85, 0.46)))) * (1.0 - smoothstep(0.96, 1.0, dot(nV, normalize(vec3(-0.25, 0.85, 0.46)))) * 0.4);\ngl_FragColor.rgb += cLuce * fascia * vColor.r * vColor.r;');
+      };
+      m.customProgramCacheKey = () => 'chibi-capelli-2';
+      matCap[chiave] = m;
+    }
+    return matCap[chiave];
+  }
+  const matAcc = {};
+  function matCosa(hex, lucido) {
+    const k = hex + (lucido ? 'L' : '');
+    if (!matAcc[k]) matAcc[k] = new T.MeshToonMaterial({ color: new T.Color(hex), vertexColors: true, gradientMap: B.M('#fff').gradientMap, side: T.DoubleSide, emissive: lucido ? new T.Color(hex).multiplyScalar(0.12) : new T.Color(0) });
+    return matAcc[k];
+  }
+
+  /* ---------- veste un avatar: colori, capelli, vestito, accessorio, barba ---------- */
+  const VOLUME = [];                       // quanto i capelli di ogni stile sporgono sopra la cute (per i cappelli): riempito dalle pettinature
+  function vesti(av, base) {
+    const p = av.p || B.paletteDa(av.look || {}), pelle = av.pelle, ot = base.ossa[2].pos;
+    const mat = materiale(base), U = mat.userData.u; pelle.material = mat;
+    tinta(U.cPelle.value, p.pelle, 1.04); tinta(U.cTop.value, p.giacca, 0.9); tinta(U.cPant.value, p.pantaloni, 0.9); tinta(U.cScar.value, p.stivali, 1); tinta(U.cDet.value, p.trim, 1); tinta(U.cCam.value, p.camicia, 1);
+    const pezzi = [], attacca = (osso, obj) => { const o = base.ossa[base.ossa.findIndex(q => q.nome === osso)].pos, g = new T.Group(); g.position.set(-o[0], -o[1], -o[2]); g.add(obj); av.ossa[osso].add(g); pezzi.push(g); return obj; };
+    const sulCapo = new T.Group(); attacca('testa', sulCapo);
+    // vestito
+    const K = B.ChibiLook; const ab = (K.ABITI || [])[p.abito] || {};
+    U.uMotivo.value = ab.motivo || 0; U.uManica.value = ab.manica === undefined ? 9 : ab.manica; U.uGamba.value = ab.gamba === undefined ? 9 : ab.gamba;
+    if (pelle.morphTargetInfluences && pelle.morphTargetInfluences.length) pelle.morphTargetInfluences[0] = ab.cappuccio ? 0 : 1;
+    if (ab.pezzi) ab.pezzi(p, attacca, base);
+    // accessorio (puo' tagliare i capelli: cappelli)
+    const acc = (K.ACCESSORI || [])[p.accessorio] || {}, vol = VOLUME[p.stile] === undefined ? 0.05 : VOLUME[p.stile];
+    const taglio = acc.taglio ? acc.taglio(vol) : null;
+    const g = capelli(p.stile, base);
+    if (g) { const m = new T.Mesh(g, matCapelli(p.capelli, taglio)); m.name = 'capelli'; m.castShadow = true; m.frustumCulled = false; sulCapo.add(m); av.capelli = m; }
+    if (acc.pezzi) acc.pezzi(p, attacca, vol, sulCapo);
+    if (K.barba && p.barba) { const b = K.barba(p.barba, base); if (b) { const m = new T.Mesh(b, matCapelli(p.capelli)); m.name = 'barba'; sulCapo.add(m); } }
+    av.root.traverse(o => { if (o.isMesh && o !== pelle && o.visible) { o.frustumCulled = false; if (o.castShadow === false) o.castShadow = true; } });
+    av.sulCapo = sulCapo; av.matCorpo = mat;
+    av.spoglia = function () {
+      mat.dispose();
+      // vestiti e accessori sono fatti per questo avatar: si buttano (capelli e barbe sono in comune, i materiali di matCosa pure)
+      pezzi.forEach(g => { g.traverse(o => { if (!o.isMesh || o.name === 'capelli' || o.name === 'barba') return; o.geometry.dispose(); if (o.material && o.material.userData.usaEGetta) o.material.dispose(); }); if (g.parent) g.parent.remove(g); });
+    };
+  }
+
+  /* bozzi regolari ma non ripetuti (ricci, afro): 0..1 */
+  function bozzi(az, el, f) {
+    const a = az * D, e = el * D, x = Math.cos(e) * Math.sin(a) * f, y = Math.sin(e) * f, z = Math.cos(e) * Math.cos(a) * f;
+    const v = Math.sin(x * 1.7 + y * 0.6) * Math.sin(y * 1.9 - z * 0.7) * Math.sin(z * 1.8 + x * 0.5) + 0.5 * Math.sin(x * 3.1 - z * 2.3 + 1) * Math.sin(y * 3.3 + x * 1.1);
+    return 0.5 + 0.5 * Math.max(-1, Math.min(1, v * 1.3));
+  }
+  B.ChibiLook = { bozzi, C, rho, pT, attaccatura, Geo, ciocca, cio, calotta, sfera, strato, seme, STILI, VOLUME, capelli, materiale, matCapelli, matCosa, vesti, unisci, V3, mix, liscio };
+})();
+
+</script>
+<script>
+/* =====================================================================
+   THE BORG - LE PETTINATURE DELL'AVATAR "CHIBI" (dicembre 2026)
+   Le 18 pettinature di CONFIG.avatar.stili, modellate con gli attrezzi di B.ChibiLook (calotta, ciocca, strato, sfera).
+   L'indice e' quello dell'editor. 'ribelle' = i capelli del modello originale di Boris.
+   Angoli: az 0 = davanti, 90 = sinistra dell'avatar, 180 = dietro; el 90 = cima della testa, 0 = altezza delle orecchie.
+   Misure del corpo utili: spalle a y ~1,0 (x fino a 0,45), cappuccio della felpa dietro il collo (y 0,95-1,15, z fino a -0,25).
+   ===================================================================== */
+(function () {
+  'use strict';
+  const B = window.B3, K = B.ChibiLook, S = K.STILI, { bozzi, calotta, ciocca, cio, strato, sfera, pT, attaccatura, mix, liscio, V3, C, seme } = K;
+  const PI = Math.PI;
+
+  /* frangia: ciocche che scendono sulla fronte da una riga (az della riga), fino a el "fine" */
+  function frangia(G, o) {
+    strato(G, Object.assign({ n: 9, az0: -46, az1: 46, elR: 70, elT: 40, suR: 0.03, suT: 0.035, gobba: 0.03, w: 0.12, d: 0.035, giro: 0, seme: 11, var: 0.3, punta: 0.2, coda: 0.5 }, o));
+  }
+  /* ciocche che dalla cima scendono verso l'attaccatura tutt'attorno (danno il "pettinato" sopra la calotta) */
+  function giro(G, o) {
+    strato(G, Object.assign({ n: 14, az0: -168, az1: 168, elR: 74, elT: az => attaccatura(az) + 6, suR: 0.03, suT: 0.028, gobba: 0.025, w: 0.17, d: 0.035, giro: 0, seme: 21, var: 0.3, punta: 0.4 }, o));
+  }
+  /* capelli che pendono (lunghi): da attorno alla testa giu' fino a y "fino". Restano dietro le spalle se |az| > 75 */
+  function pendenti(G, o) {
+    const rnd = seme(o.seme || 31), n = o.n, va = o.var === undefined ? 0.3 : o.var;
+    for (let i = 0; i < n; i++) {
+      const f = i / (n - 1), az = mix(o.az0, o.az1, f) + (rnd() - 0.5) * va * (o.az1 - o.az0) / n, k = 1 + (rnd() - 0.5) * va, aa = Math.abs(az);
+      if (o.salta && aa < o.salta) continue;
+      const fr = 1 - liscio((aa - 40) / 50), p0 = pT(az, o.elR || 62, 0.03), p1 = pT(az, 18, 0.045 + (o.gonfio || 0) + 0.03 * fr), p2 = pT(az, -18, 0.06 + (o.gonfio || 0) * 1.3 + 0.07 * fr);
+      const fino = (o.fino + (rnd() - 0.5) * 0.06) - (o.scala ? o.scala(az) : 0), dietro = aa > 75;
+      // dove pende: i lati vanno dietro le spalle, il davanti resta davanti; un po' di onda se o.onde
+      const out = new V3(p2.x - C[0], 0, p2.z - C[2]).normalize(), r0 = Math.hypot(p2.x - C[0], p2.z - C[2]);
+      const pts = [p0, p1, p2], N = 4;
+      for (let j = 1; j <= N; j++) {
+        const u = j / N, y = mix(p2.y, fino, u), r = r0 + (o.apre || 0.05) * u + (dietro ? 0.02 : 0.03) * Math.sin(PI * u);
+        let x = C[0] + out.x * r, z = C[2] + out.z * r;
+        if (dietro && Math.abs(x) > 0.2) { const t = liscio(u * 1.5); x = mix(x, Math.sign(x) * 0.2, t * 0.6); z = mix(z, Math.min(z, -0.26), t); }
+        if (o.onde) { const w = Math.sin(u * PI * 2.2 + i) * o.onde; x += out.z * w; z -= out.x * w; }
+        pts.push(new V3(x, y, z));
+      }
+      ciocca(G, pts, { seg: 14, lati: 8, w: (o.w || 0.12) * k, d: o.d || 0.035, dg: o.dg || 0.02, radice: 0.7, punta: o.punta === undefined ? 0.25 : o.punta, coda: o.coda || 0.7, ombra: 0.35, rot: (rnd() - 0.5) * 30 });
+    }
+  }
+  /* coda / codino: da un punto della testa, una ciocca grossa che pende (mossa da o.su per l'altezza) */
+  function coda(G, attacco, pts, o) {
+    const pa = pT(attacco[0], attacco[1], attacco[2] || 0.03);
+    // elastico
+    sfera(G, pa, [o.el || 0.05, o.el || 0.05, o.el || 0.05], { ombra: 0.1, luce: -0.25, seg: 10, anelli: 6 });
+    const rnd = seme(o.seme || 51), n = o.n || 3;
+    for (let i = 0; i < n; i++) {
+      const dx = (rnd() - 0.5) * 0.06, dz = (rnd() - 0.5) * 0.06;
+      ciocca(G, [pa].concat(pts.map((p, j) => new V3(p[0] + dx * (j + 1) / pts.length, p[1], p[2] + dz * (j + 1) / pts.length))), Object.assign({ seg: 14, lati: 9, w: 0.15, d: 0.06, dg: 0.05, radice: 0.6, punta: 0.15, coda: 0.45, ombra: 0.25, su: new V3(pa.x - C[0], 0, pa.z - C[2]).normalize(), rot: (rnd() - 0.5) * 50 }, o.ciocca || {}));
+    }
+  }
+  /* treccia: mezze sfere alternate lungo una curva */
+  function treccia(G, pts, o) {
+    const curva = new THREE.CatmullRomCurve3(pts.map(p => p.isVector3 ? p : new V3(p[0], p[1], p[2]))), n = o.n || 9, q = new THREE.Quaternion(), su = new V3(0, 1, 0), dir = new V3();
+    for (let i = 0; i < n; i++) {
+      const u = (i + 0.5) / n, p = curva.getPointAt(u); curva.getTangentAt(u, dir); q.setFromUnitVectors(su, dir);
+      const lato = new V3(i % 2 ? 1 : -1, 0, 0).applyQuaternion(q).multiplyScalar(o.r * 0.32), r = o.r * (1 - 0.35 * u);
+      const q2 = new THREE.Quaternion().setFromAxisAngle(new V3(0, 0, 1), (i % 2 ? 1 : -1) * 0.5); q2.premultiply(q);
+      sfera(G, p.clone().add(lato), [r * 0.95, r * 1.35 * (o.lungo || 1), r * 0.8], { q: q2, ombra: 0.35, seg: 10, anelli: 7 });
+    }
+  }
+
+  S[0] = 'ribelle';
+  // quanto sporgono sopra la cute (i cappelli si allargano di tanto)
+  [0.1, 0.06, 0.07, 0.06, 0.04, 0.05, 0.13, 0.08, 0.04, 0.02, 0.04, 0.07, 0.012, 0.04, 0.1, 0.09, 0.2, 0.08].forEach((v, i) => { K.VOLUME[i] = v; });
+
+  /* 1 CORTO: taglio corto ordinato, riga a lato e ciuffo pettinato verso destra */
+  S[1] = G => {
+    calotta(G, { sp: (az, t) => 0.032 + 0.018 * Math.sin(t * 2.8), giu: az => Math.abs(az) < 40 ? 0 : 7, solchi: 24, fondo: 0.35, giro: 25 });
+    giro(G, { n: 13, az0: -170, az1: 170, elR: 66, suR: 0.04, suT: 0.03, gobba: 0.03, w: 0.19, d: 0.04, elT: az => attaccatura(az) + (Math.abs(az) < 40 ? 6 : -2) });
+    strato(G, { n: 7, az0: -50, az1: 62, elR: 80, elT: 34, suR: 0.05, suT: 0.036, gobba: 0.045, w: 0.16, d: 0.045, giro: -22, seme: 5, var: 0.25, punta: 0.45 });
+    strato(G, { n: 6, az0: -160, az1: 160, elR: 86, elT: 58, suR: 0.05, suT: 0.05, gobba: 0.025, w: 0.22, d: 0.045, giro: 30, seme: 9 });
+  };
+
+  /* 2 CASCHETTO: bob alla mascella, frangia dritta */
+  S[2] = G => {
+    calotta(G, { sp: (az, t) => 0.04 + 0.02 * Math.sin(t * 2.6), giu: () => 2, solchi: 28, fondo: 0.25 });
+    strato(G, { n: 22, az0: -175, az1: 175, elR: 70, elT: -28, suR: 0.035, suT: 0.085, gobba: 0.03, w: 0.16, d: 0.04, dg: 0.03, seme: 41, var: 0.2, punta: 0.35, coda: 0.6,
+      elT: az => Math.abs(az) < 50 ? 99 : -30 + 8 * liscio((Math.abs(az) - 120) / 60) });
+    frangia(G, { n: 11, az0: -54, az1: 54, elR: 76, elT: 34, suT: 0.04, w: 0.12, punta: 0.1, coda: 0.65 });
+    strato(G, { n: 6, az0: -160, az1: 160, elR: 88, elT: 62, suR: 0.05, suT: 0.06, gobba: 0.02, w: 0.24, d: 0.05, seme: 3 });
+  };
+
+  /* 3 LUNGO: capelli lunghi lisci fino a meta' schiena, riga in mezzo */
+  S[3] = G => {
+    calotta(G, { sp: (az, t) => 0.035 + 0.015 * Math.sin(t * 2.6), giu: () => 3, solchi: 30, fondo: 0.2, giro: 0 });
+    // dalla riga in mezzo, ciocche che scendono ai lati della fronte
+    strato(G, { n: 8, az0: 6, az1: 78, elR: 86, elT: 26, suR: 0.04, suT: 0.05, gobba: 0.03, w: 0.16, d: 0.04, seme: 61, var: 0.2, punta: 0.3, giro: 22 });
+    strato(G, { n: 8, az0: -6, az1: -78, elR: 86, elT: 26, suR: 0.04, suT: 0.05, gobba: 0.03, w: 0.16, d: 0.04, seme: 62, var: 0.2, punta: 0.3, giro: -22 });
+    pendenti(G, { n: 16, az0: -168, az1: 168, fino: 0.6, w: 0.17, d: 0.045, seme: 63, scala: az => Math.abs(az) < 75 ? -0.14 : 0, salta: 55 });
+    [1, -1].forEach(s => pendenti(G, { n: 3, az0: s * 58, az1: s * 80, fino: 0.86, w: 0.13, d: 0.035, seme: 64 + s, elR: 50, gonfio: 0.015 }));
+  };
+
+  /* 4 CODINO: corto e tirato indietro, codino basso sulla nuca */
+  S[4] = G => {
+    calotta(G, { sp: (az, t) => 0.03 + 0.012 * Math.sin(t * 2.8), giu: () => 2, solchi: 26, fondo: 0.3, giro: 0 });
+    strato(G, { n: 14, az0: -150, az1: 150, elR: 40, elT: 30, suR: 0.03, suT: 0.035, gobba: 0.02, w: 0.16, d: 0.03, seme: 71, var: 0.2,
+      elR: az => attaccatura(az) + 2, elT: az => Math.abs(az) < 60 ? 80 : mix(40, 5, liscio((Math.abs(az) - 60) / 100)), giro: 0 });
+    frangia(G, { n: 4, az0: -50, az1: -20, elR: 78, elT: 40, w: 0.1, seme: 72 });
+    coda(G, [180, 2, 0.03], [[0, 1.38, -0.4], [0, 1.25, -0.43], [0.01, 1.12, -0.42]], { n: 3, el: 0.045, ciocca: { w: 0.12, d: 0.045, dg: 0.04 } });
+  };
+
+  /* 5 DUE CODE: riga in mezzo, due code basse ai lati */
+  S[5] = G => {
+    calotta(G, { sp: (az, t) => 0.032 + 0.014 * Math.sin(t * 2.8), giu: () => 3, solchi: 26, fondo: 0.25 });
+    strato(G, { n: 7, az0: 6, az1: 100, elR: 86, elT: 22, suR: 0.04, suT: 0.04, gobba: 0.02, w: 0.16, d: 0.03, seme: 83, var: 0.15, punta: 0.6, coda: 0.7, giro: 30 });
+    strato(G, { n: 7, az0: -6, az1: -100, elR: 86, elT: 22, suR: 0.04, suT: 0.04, gobba: 0.02, w: 0.16, d: 0.03, seme: 84, var: 0.15, punta: 0.6, coda: 0.7, giro: -30 });
+    frangia(G, { n: 8, az0: -44, az1: 44, elR: 80, elT: 38, w: 0.12, punta: 0.2, seme: 81 });
+    [1, -1].forEach(s => {
+      coda(G, [s * 112, 12, 0.04], [[s * 0.4, 1.38, -0.16], [s * 0.42, 1.22, -0.15], [s * 0.4, 1.05, -0.12], [s * 0.36, 0.9, -0.1]], { n: 4, el: 0.05, seme: 82 + s, ciocca: { w: 0.15, d: 0.06, dg: 0.055 } });
+    });
+  };
+
+  /* 6 RICCI: massa di riccioli morbidi, qualche ricciolo che cade sulla fronte */
+  S[6] = G => {
+    calotta(G, { seg: 96, anelli: 30, sp: (az, t, el) => 0.07 + 0.035 * liscio(t * 1.4) * (1 - 0.4 * liscio((Math.abs(az) - 120) / 60)) + 0.04 * bozzi(az, el, 9), ao: (az, t, el) => -0.32 * (1 - bozzi(az, el, 9)), giu: () => 4, filo: 0.5 });
+    const rnd = seme(92);
+    for (let i = 0; i < 26; i++) {
+      const az = rnd() * 330 - 165, el = attaccatura(az) + 6 + rnd() * 30;
+      const c = pT(az, el, 0.085 + rnd() * 0.03), r = 0.045 + rnd() * 0.02; sfera(G, c, [r, r * 0.9, r], { ombra: 0.45, seg: 9, anelli: 6 });
+    }
+    for (let i = 0; i < 6; i++) { const az = -45 + i * 18 + (rnd() - 0.5) * 6, p = pT(az, 34 - rnd() * 6, 0.05); sfera(G, p, [0.04, 0.045, 0.035], { ombra: 0.4, seg: 8, anelli: 6 }); }
+  };
+
+  /* 7 A PUNTE: punte da cartone animato, all'indietro e verso fuori */
+  S[7] = G => {
+    calotta(G, { sp: (az, t) => 0.04, giu: () => 0, solchi: 20, fondo: 0.3 });
+    const rnd = seme(101);
+    for (let i = 0; i < 20; i++) {
+      const az = -180 + i * 18 + (rnd() - 0.5) * 8, el = 48 + rnd() * 28, front = 1 - liscio((Math.abs(az) - 20) / 70);
+      const p0 = pT(az, el, 0.02), out = new V3(p0.x - C[0], p0.y - C[1], p0.z - C[2]).normalize(), l = 0.2 + rnd() * 0.08;
+      const tip = p0.clone().add(out.clone().multiplyScalar(l)).add(new V3(0, 0.06 + 0.06 * front, -0.12 * (1 - front) + 0.02));
+      ciocca(G, [p0, p0.clone().lerp(tip, 0.5).add(out.clone().multiplyScalar(0.025)), tip], { seg: 8, lati: 7, w: 0.22, d: 0.075, dg: 0.055, radice: 1, punta: 0, coda: 0.1, ombra: 0.35 });
+    }
+    for (let i = 0; i < 6; i++) { const az = (rnd() - 0.5) * 30, p0 = pT(az, 86, 0.02), tip = p0.clone().add(new V3((rnd() - 0.5) * 0.1, 0.2, -0.08)); ciocca(G, [p0, p0.clone().lerp(tip, 0.5), tip], { seg: 6, lati: 7, w: 0.2, d: 0.07, dg: 0.07, su: new V3(0, 0, 1), radice: 1, punta: 0, coda: 0.1 }); }
+    strato(G, { n: 16, az0: -170, az1: 170, elR: 55, elT: az => attaccatura(az) - 4, suR: 0.03, suT: 0.06, gobba: 0.03, w: 0.16, d: 0.05, seme: 102, punta: 0, coda: 0.2, radice: 1 });
+    frangia(G, { n: 6, az0: -45, az1: 45, elR: 70, elT: 30, w: 0.13, d: 0.04, punta: 0, coda: 0.25, radice: 1, seme: 103, giro: -10 });
+  };
+
+  /* 8 PANINO: tutto raccolto in una crocchia in cima */
+  S[8] = G => {
+    calotta(G, { sp: (az, t) => 0.026 + 0.01 * t, giu: () => 3, solchi: 32, fondo: 0.4, giro: 0 });
+    strato(G, { n: 18, az0: -175, az1: 175, elR: az => attaccatura(az) + 1, elT: 84, suR: 0.03, suT: 0.03, gobba: 0.012, w: 0.12, d: 0.022, seme: 111, var: 0.15, punta: 0.6, coda: 0.7 });
+    const c = pT(-10, 78, 0.1); sfera(G, c, [0.14, 0.12, 0.14], { ombra: 0.4, seg: 14, anelli: 9 });
+    // giri della crocchia
+    for (let i = 0; i < 7; i++) { const a = i / 7 * PI * 2; ciocca(G, [0, 1, 2, 3].map(j => { const b = a + j * 0.55, r = 0.12 - j * 0.01; return new V3(c.x + Math.cos(b) * r, c.y + 0.03 + j * 0.015, c.z + Math.sin(b) * r); }), { seg: 8, lati: 6, w: 0.08, d: 0.03, dg: 0.025, su: new V3(0, 1, 0), punta: 0.4 }); }
+  };
+
+  /* 9 CRESTA: lati rasati, cresta al centro */
+  S[9] = G => {
+    calotta(G, { sp: () => 0.008, giu: () => 0, solchi: 0, filo: 1 });
+    for (let i = 0; i < 9; i++) {
+      const el = 40 + i * 14, az = el > 90 ? 180 : 0, ee = el > 90 ? 180 - el : el, p0 = pT(az, ee, 0.005), out = new V3(0, p0.y - C[1], p0.z - C[2]).normalize();
+      const tip = p0.clone().add(out.clone().multiplyScalar(0.17 + 0.05 * Math.sin(i / 8 * PI))).add(new V3(0, 0.02, -0.05));
+      ciocca(G, [p0, p0.clone().lerp(tip, 0.5), tip], { seg: 7, lati: 7, w: 0.13, d: 0.09, dg: 0.09, su: new V3(1, 0, 0), radice: 1, punta: 0, coda: 0.2, ombra: 0.3 });
+    }
+  };
+
+  /* 10 TRECCIA: tirati indietro, una treccia lunga dietro */
+  S[10] = G => {
+    calotta(G, { sp: (az, t) => 0.03 + 0.01 * Math.sin(t * 2.8), giu: () => 3, solchi: 30, fondo: 0.35 });
+    strato(G, { n: 16, az0: -175, az1: 175, elR: az => attaccatura(az) + 3, elT: az => Math.abs(az) > 120 ? -8 : 60, suR: 0.03, suT: 0.04, gobba: 0.02, w: 0.14, d: 0.03, seme: 121, var: 0.2, punta: 0.6, coda: 0.7,
+      giro: 0 });
+    treccia(G, [[0, 1.36, -0.37], [0, 1.2, -0.37], [0, 1.0, -0.3], [0, 0.82, -0.24], [0, 0.66, -0.22]], { n: 11, r: 0.075 });
+    const fine = new V3(0, 0.6, -0.22); sfera(G, fine, [0.045, 0.06, 0.045], { ombra: 0.2 });
+    frangia(G, { n: 3, az0: -46, az1: -30, elR: 60, elT: 10, w: 0.06, d: 0.02, seme: 122, cade: 0.08 });
+  };
+
+  /* 11 ONDE: capelli mossi alle spalle */
+  S[11] = G => {
+    calotta(G, { sp: (az, t) => 0.04 + 0.02 * Math.sin(t * 2.6), giu: () => 3, solchi: 26, fondo: 0.3, giro: 30 });
+    strato(G, { n: 7, az0: -14, az1: -78, elR: 86, elT: 32, suR: 0.045, suT: 0.06, gobba: 0.04, w: 0.17, d: 0.045, seme: 131, giro: -24, punta: 0.3 });
+    strato(G, { n: 7, az0: 14, az1: 78, elR: 86, elT: 32, suR: 0.045, suT: 0.06, gobba: 0.04, w: 0.17, d: 0.045, seme: 132, giro: 24, punta: 0.3 });
+    pendenti(G, { n: 17, az0: -168, az1: 168, fino: 0.88, w: 0.17, d: 0.045, seme: 133, onde: 0.035, gonfio: 0.02, apre: 0.08, punta: 0.5, salta: 56 });
+    [1, -1].forEach(s => pendenti(G, { n: 3, az0: s * 58, az1: s * 82, fino: 0.95, w: 0.14, d: 0.04, seme: 134 + s, elR: 52, gonfio: 0.02, onde: 0.03, punta: 0.5 }));
+  };
+
+  /* 12 RASATO: rasato corto (quasi pelle) */
+  S[12] = G => {
+    calotta(G, { sp: () => 0.009, giu: () => 0, solchi: 0, filo: 1, seg: 48, anelli: 12 });
+  };
+
+  /* 13 CODA ALTA: tutti tirati su in una coda alta */
+  S[13] = G => {
+    calotta(G, { sp: (az, t) => 0.028 + 0.01 * t, giu: () => 3, solchi: 30, fondo: 0.4 });
+    strato(G, { n: 18, az0: -175, az1: 175, elR: az => attaccatura(az) + 1, elT: az => Math.abs(az) > 120 ? 66 : 80, suR: 0.03, suT: 0.03, gobba: 0.015, w: 0.12, d: 0.024, seme: 141, var: 0.15, punta: 0.6, coda: 0.7,
+      giro: 0 });
+    coda(G, [180, 50, 0.04], [[0, 1.78, -0.42], [0, 1.66, -0.47], [0, 1.45, -0.47], [0, 1.2, -0.4], [0, 1.02, -0.32]], { n: 4, el: 0.055, seme: 142, ciocca: { w: 0.16, d: 0.065, dg: 0.055 } });
+    [1, -1].forEach(s => strato(G, { n: 2, az0: s * 66, az1: s * 78, elR: 40, elT: 0, suR: 0.03, suT: 0.05, w: 0.06, d: 0.02, seme: 143 + s, cade: 0.05, punta: 0.2 }));
+  };
+
+  /* 14 CIUFFO: ciuffo alto davanti, lati corti */
+  S[14] = G => {
+    calotta(G, { sp: (az, t) => 0.024 + 0.012 * t, giu: () => 4, solchi: 26, fondo: 0.3 });
+    strato(G, { n: 14, az0: -165, az1: 165, elR: 70, elT: az => attaccatura(az) + 2, suR: 0.035, suT: 0.022, gobba: 0.01, w: 0.17, d: 0.026, seme: 151 });
+    const rnd = seme(152);
+    for (let i = 0; i < 9; i++) {
+      const a = -48 + i * 12, q = a / 48, x = Math.sin(a * PI / 180) * 0.3, h = 0.1 * (1 - q * q * 0.6);
+      ciocca(G, [pT(a, 36, 0.01), pT(a * 1.05, 50, 0.07 + h * 0.4), pT(a * 1.08, 66, 0.08 + h * 0.6), pT(a * 1.05, 82, 0.05 + h * 0.3), pT(a * 0.5 + 180, 72, 0.02)],
+        { seg: 16, lati: 9, w: 0.17, d: 0.07, dg: 0.04, radice: 0.9, punta: 0.6, coda: 0.75, ombra: 0.3, rot: (rnd() - 0.5) * 20 });
+    }
+  };
+
+  /* 15 UNDERCUT: lati rasati, sopra lunghi pettinati di lato */
+  S[15] = G => {
+    calotta(G, { sp: () => 0.009, giu: () => 0, solchi: 0, filo: 1 });
+    const rnd = seme(161);
+    for (let i = 0; i < 13; i++) {
+      const az = -150 + i * 25 + (rnd() - 0.5) * 8, f = Math.abs(az) < 60 ? 1 : 0.7;
+      // dalla cima verso il lato destro dell'avatar (az -90), gonfi sopra
+      const p0 = pT(az, 48, 0.005), p1 = pT(az, 70, 0.1 * f), p2 = pT(mix(az, -90, 0.3), 84, 0.13 * f), p3 = pT(mix(az, -90, 0.65), 66, 0.1), p4 = pT(mix(az, -90, 0.85), 44, 0.06);
+      ciocca(G, [p0, p1, p2, p3, p4], { seg: 14, lati: 9, w: 0.26, d: 0.075, dg: 0.035, radice: 0.9, punta: 0.4, coda: 0.6, ombra: 0.35, rot: (rnd() - 0.5) * 20 });
+    }
+    strato(G, { n: 4, az0: -20, az1: 30, elR: 70, elT: 40, suR: 0.08, suT: 0.06, gobba: 0.04, w: 0.15, d: 0.05, giro: -45, seme: 162, punta: 0.3 });
+  };
+
+  /* 16 AFRO: grande e tondo, soffice */
+  S[16] = G => {
+    calotta(G, { seg: 110, anelli: 34, sp: (az, t, el) => 0.17 - 0.03 * liscio((Math.abs(az) - 140) / 40) - 0.1 * liscio((t - 0.78) / 0.22) * (1 - 0.6 * liscio((Math.abs(az) - 60) / 60)) + 0.03 * bozzi(az, el, 14) + 0.015 * bozzi(az + 40, el, 26),
+      ao: (az, t, el) => -0.3 * (1 - bozzi(az, el, 14)) - 0.1 * (1 - bozzi(az + 40, el, 26)), giu: az => Math.abs(az) < 50 ? -2 : 6, filo: 0.25 });
+  };
+
+  /* 17 SPAZZOLA: corti, dritti in su (a spazzola), sopra piatti */
+  S[17] = G => {
+    calotta(G, { sp: (az, t) => 0.03 + 0.05 * liscio((1 - t) * 1.6), giu: () => 0, solchi: 40, fondo: 0.25, filo: 0.4 });
+    const rnd = seme(181);
+    for (let i = 0; i < 70; i++) {
+      const az = rnd() * 360 - 180, el = 50 + rnd() * 40; if (el < attaccatura(az) + 10) continue;
+      const p0 = pT(az, el, 0.04 + 0.04 * liscio((el - 50) / 30)), tip = new V3(p0.x * 1.05, p0.y + 0.07, p0.z * 1.05);
+      ciocca(G, [p0, tip], { seg: 3, lati: 5, w: 0.06, d: 0.03, dg: 0.03, su: new V3(p0.x, 0, p0.z).normalize(), radice: 1, punta: 0, coda: 0.2, ombra: 0.4 });
+    }
+  };
+})();
+
+</script>
+<script>
+/* =====================================================================
+   THE BORG - VESTITI, ACCESSORI E BARBE DELL'AVATAR "CHIBI" (dicembre 2026)
+   ABITI[i] (indici di CONFIG.avatar.abiti): cappuccio (la felpa lo tiene; gli altri lo stringono in un colletto: morph del modello),
+     manica / gamba (dove finiscono, 0 = spalla o anca, 9 = lunghi), motivo (disegno del tessuto, vedi materiale() in
+     avatar-chibi-look.js), pezzi (forme in piu': falde del cappotto, gonna, spalline, corazza), attaccate alle ossa.
+   ACCESSORI[i] (indici di CONFIG.avatar.accessori): pezzi (sulla testa o sul busto), taglio (cappelli: piano sopra cui i capelli
+     non si disegnano, cosi' non bucano il cappello). vol = quanto i capelli scelti sporgono dalla testa: i cappelli si allargano.
+   barba(n): 1 baffi, 2 pizzetto, 3 barba (gusci presi dalla pelle del viso del modello, staccati di poco).
+   Misure del modello: testa centro (0, 1,44, 0,02), raggio ~0,3; occhi a x ±0,085, y 1,405; spalle y ~1,0; vita (orlo) y 0,645.
+   ===================================================================== */
+(function () {
+  'use strict';
+  const T = window.THREE, B = window.B3, K = B.ChibiLook, PI = Math.PI, { Geo, ciocca, sfera, pT, calotta, attaccatura, mix, liscio, V3, C, matCosa } = K;
+
+  /* anello (lathe) da profilo [[r, y], ...] attorno all'asse y, con apertura (gradi davanti lasciati vuoti) */
+  function tornio(G, prof, o) {
+    o = o || {}; const S = o.seg || 32, ap = (o.apertura || 0) * PI / 180, cx = o.cx || 0, cz = o.cz || 0, righe = [];
+    prof.forEach(([r, y, sh], i) => {
+      const riga = [];
+      for (let s = 0; s <= S; s++) { const a = ap / 2 + (PI * 2 - ap) * s / S; riga.push(G.v(cx + Math.sin(a) * r * (o.sx || 1), y, cz + Math.cos(a) * r * (o.sz || 1), sh === undefined ? 1 - 0.25 * i / (prof.length - 1) : sh)); }
+      righe.push(riga);
+    });
+    for (let i = 0; i < righe.length - 1; i++) for (let s = 0; s < S; s++) { const a = righe[i][s], b = righe[i][s + 1], c = righe[i + 1][s], d = righe[i + 1][s + 1]; G.tri(a, c, b); G.tri(b, c, d); if (o.dueFacce) { G.tri(a, b, c); G.tri(b, d, c); } }
+    if (!ap && o.chiudi) { const l = righe[righe.length - 1], y = prof[prof.length - 1][1], c = G.v(cx, y, cz, 1); for (let s = 0; s < S; s++) G.tri(l[s], l[s + 1], c); }
+  }
+  const mesh = (G, hex, lucido) => { const m = new T.Mesh(G.fine(), matCosa(hex, lucido)); m.castShadow = true; return m; };
+  const mixC = (a, b, k) => B.mixa(a, b, k);
+
+  /* ---------------------------------------------------- VESTITI */
+  const ABITI = [
+    /* 0 Giacca */            { motivo: 1, pezzi: (p, at) => { const G = new Geo(); tornio(G, [[0.272, 0.66, 0.9], [0.285, 0.6, 0.85], [0.29, 0.54, 0.75]], { apertura: 50, dueFacce: true, cz: 0.02, sz: 0.85 }); at('bacino', mesh(G, mixC(p.giacca, '#000000', 0.08))); } },
+    /* 1 Felpa */             { cappuccio: true, motivo: 0 },
+    /* 2 Maglia */            { motivo: 2 },
+    /* 3 Cappotto */          { motivo: 3, pezzi: (p, at) => { const G = new Geo(); tornio(G, [[0.272, 0.66, 0.95], [0.29, 0.56, 0.9], [0.31, 0.44, 0.82], [0.33, 0.34, 0.72]], { apertura: 46, dueFacce: true, cz: 0.02, sz: 0.85 }); at('bacino', mesh(G, mixC(p.giacca, '#000000', 0.06))); } },
+    /* 4 Tuta */              { motivo: 4 },
+    /* 5 Vestito */           { motivo: 5, gamba: 0.02, pezzi: (p, at) => { const G = new Geo(); tornio(G, [[0.25, 0.7, 1], [0.27, 0.62, 0.95], [0.33, 0.5, 0.88], [0.38, 0.4, 0.78], [0.385, 0.385, 0.6]], { seg: 40, dueFacce: true, cz: 0.02, sz: 0.86 }); at('bacino', mesh(G, p.giacca));
+                                const F = new Geo(); tornio(F, [[0.26, 0.69], [0.265, 0.665]], { seg: 40, cz: 0.02, sz: 0.86 }); at('bacino', mesh(F, p.trim)); } },
+    /* 6 Giubbotto */         { motivo: 6, pezzi: (p, at) => { const G = new Geo(); tornio(G, [[0.13, 1.0, 0.8], [0.15, 1.06, 1], [0.13, 1.12, 0.9]], { seg: 28, apertura: 30, dueFacce: true, cz: -0.01 }); at('busto', mesh(G, p.giacca)); } },
+    /* 7 Uniforme */          { motivo: 7, pezzi: (p, at) => { [1, -1].forEach(s => { const G = new Geo(); sfera(G, new V3(s * 0.3, 1.02, -0.01), [0.11, 0.025, 0.085], { ombra: 0.2 }); for (let i = 0; i < 5; i++) ciocca(G, [new V3(s * (0.36 + 0.012 * i), 1.0, -0.06 + i * 0.025), new V3(s * (0.4 + 0.012 * i), 0.94, -0.06 + i * 0.025)], { seg: 3, lati: 5, w: 0.012, d: 0.006, dg: 0.006, su: new V3(s, 0, 0), punta: 1 }); at('busto', mesh(G, p.trim, true)); }); } },
+    /* 8 Maglietta */         { motivo: 8, manica: 0.36 },
+    /* 9 Giacca di pelle */   { motivo: 9, pezzi: (p, at) => { const G = new Geo(); tornio(G, [[0.14, 1.0, 0.8], [0.16, 1.05, 1]], { seg: 28, apertura: 70, dueFacce: true, cz: -0.01 }); at('busto', mesh(G, p.giacca)); } },
+    /* 10 Camicia a quadri */ { motivo: 10, manica: 0.72, pezzi: (p, at) => { const G = new Geo(); tornio(G, [[0.125, 1.03, 0.85], [0.14, 1.07, 1]], { seg: 28, apertura: 40, dueFacce: true, cz: 0.0 }); at('busto', mesh(G, p.giacca)); } },
+    /* 11 Cavaliere */        { motivo: 11, pezzi: (p, at) => {
+                                [['bL', 1], ['bR', -1]].forEach(([o, s]) => { const G = new Geo(); for (let i = 0; i < 3; i++) sfera(G, new V3(s * (0.3 + i * 0.035), 1.04 - i * 0.05, -0.01), [0.12 - i * 0.012, 0.07, 0.12 - i * 0.012], { ombra: 0.3, seg: 14, anelli: 8 }); at(o, mesh(G, '#9da3b0', true)); });
+                                const G = new Geo(); tornio(G, [[0.27, 0.68, 0.9], [0.29, 0.6, 0.85], [0.3, 0.5, 0.75]], { apertura: 40, dueFacce: true, cz: 0.02, sz: 0.85 }); at('bacino', mesh(G, p.giacca)); } }
+  ];
+
+  /* ---------------------------------------------------- ACCESSORI */
+  // piano di taglio dei capelli: tutto quello sopra la linea che va da el "fronte" (davanti) a el "nuca" (dietro)
+  function piano(elF, elD, su) { const a = pT(0, elF, su), b = pT(180, elD, su), n = new V3(0, b.z - a.z, -(b.y - a.y)).normalize(); if (n.y < 0) n.negate(); return [n.x, n.y, n.z, n.dot(a)]; }
+  /* calotta-cappello: guscio da el fronte a el nuca, spessore th sopra i capelli */
+  function cupola(G, elF, elD, su, o) {
+    o = o || {}; const S = o.seg || 40, R = o.anelli || 12, righe = [];
+    for (let r = 0; r <= R; r++) {
+      const t = r / R, riga = [];
+      for (let s = 0; s < S; s++) { const az = s / S * 360 - 180, e1 = mix(elF, elD, liscio(Math.abs(az) / 180)), el = 90 - (90 - e1) * t, p = pT(az, el, su * (o.gonfio ? 1 + o.gonfio * (1 - t) : 1)); riga.push(G.v(p.x, p.y + (o.alza || 0) * (1 - t), p.z, 1 - 0.25 * t)); }
+      righe.push(riga);
+    }
+    const c = pT(0, 90, su * (o.gonfio ? 1 + o.gonfio : 1)), vc = G.v(c.x, c.y + (o.alza || 0), c.z, 1);
+    for (let s = 0; s < S; s++) G.tri(vc, righe[1][(s + 1) % S], righe[1][s]);
+    for (let r = 1; r < R; r++) for (let s = 0; s < S; s++) { const a = righe[r][s], b = righe[r][(s + 1) % S], cc = righe[r + 1][s], d = righe[r + 1][(s + 1) % S]; G.tri(a, b, cc); G.tri(b, d, cc); }
+    return righe[R];
+  }
+  /* fascia attorno alla testa seguendo il bordo di una cupola */
+  function fascia(G, elF, elD, su, alto, spess, o) {
+    o = o || {}; const S = 44, a = [], b = [], c = [], d = [];
+    for (let s = 0; s < S; s++) {
+      const az = s / S * 360 - 180, e1 = mix(elF, elD, liscio(Math.abs(az) / 180)), p0 = pT(az, e1, su), p1 = pT(az, e1 + alto, su), q0 = pT(az, e1, su + spess), q1 = pT(az, e1 + alto, su + spess);
+      a.push(G.v(p0.x, p0.y, p0.z, 0.7)); b.push(G.v(q0.x, q0.y, q0.z, 0.85)); c.push(G.v(q1.x, q1.y, q1.z, 1)); d.push(G.v(p1.x, p1.y, p1.z, 0.8));
+    }
+    for (let s = 0; s < S; s++) { const n = (s + 1) % S; [[a, b], [b, c], [c, d]].forEach(([u, v]) => { G.tri(u[s], v[s], u[n]); G.tri(u[n], v[s], v[n]); }); }
+  }
+  const sulCapo = (sc, G, hex, lucido) => { const m = mesh(G, hex, lucido); sc.add(m); return m; };
+
+  const ACCESSORI = [
+    /* 0 Molletta luna */ { pezzi: (p, at, vol, sc) => { const G = new Geo(), c = pT(58, 42, vol + 0.03); for (let i = 0; i <= 10; i++) { const a = -1.1 + i * 0.22, r = 0.05 * (1 - Math.abs(i - 5) / 7); sfera(G, new V3(c.x + Math.cos(a) * 0.06 * 0.6, c.y + Math.sin(a) * 0.06, c.z + Math.cos(a) * 0.06 * 0.8 + 0.01), [r * 0.55, r * 0.55, r * 0.35], { seg: 8, anelli: 5, ombra: 0.15 }); } sulCapo(sc, G, '#ffd86b', true); } },
+    /* 1 Nessuno */ {},
+    /* 2 Occhiali */ { pezzi: (p, at, vol, sc) => {
+      const G = new Geo(), q = new T.Quaternion();
+      [1, -1].forEach(s => { const c = new V3(s * 0.088, 1.405, 0.335); for (let i = 0; i < 24; i++) { const a0 = i / 24 * PI * 2, a1 = (i + 1) / 24 * PI * 2; ciocca(G, [new V3(c.x + Math.cos(a0) * 0.072, c.y + Math.sin(a0) * 0.066, c.z - 0.01 * Math.abs(Math.cos(a0))), new V3(c.x + Math.cos(a1) * 0.072, c.y + Math.sin(a1) * 0.066, c.z - 0.01 * Math.abs(Math.cos(a1)))], { seg: 1, lati: 6, w: 0.016, d: 0.008, dg: 0.008, su: new V3(0, 0, 1), radice: 1, punta: 1, coda: 1, ombra: 0 }); }
+        ciocca(G, [new V3(s * 0.16, 1.42, 0.31), new V3(s * 0.27, 1.43, 0.18), new V3(s * 0.305, 1.42, 0.02)], { seg: 6, lati: 5, w: 0.014, d: 0.008, dg: 0.008, su: new V3(0, 1, 0), radice: 1, punta: 1, coda: 1, ombra: 0 }); });
+      ciocca(G, [new V3(-0.02, 1.415, 0.345), new V3(0, 1.425, 0.35), new V3(0.02, 1.415, 0.345)], { seg: 4, lati: 5, w: 0.014, d: 0.008, dg: 0.008, su: new V3(0, 1, 0), radice: 1, punta: 1, coda: 1, ombra: 0 });
+      sulCapo(sc, G, '#2a1a2e', true);
+      const V = new Geo(); [1, -1].forEach(s => sfera(V, new V3(s * 0.088, 1.405, 0.33), [0.066, 0.06, 0.008], { seg: 16, anelli: 4, ombra: 0 })); const m = sulCapo(sc, V, '#bfe6ff'); m.material = new T.MeshBasicMaterial({ color: 0xbfe6ff, transparent: true, opacity: 0.22, depthWrite: false }); m.material.userData.usaEGetta = true; } },
+    /* 3 Berretto */ { taglio: vol => piano(46, 8, vol + 0.02), pezzi: (p, at, vol, sc) => {
+      const G = new Geo(), su = vol + 0.035; cupola(G, 44, 6, su, { gonfio: 0.25, alza: 0.04 });
+      for (let i = 0; i < 26; i++) { const az = i / 26 * 360 - 180; ciocca(G, [pT(az, mix(44, 6, liscio(Math.abs(az) / 180)) + 1, su + 0.012), pT(az, 80, su * 1.2)], { seg: 4, lati: 4, w: 0.02, d: 0.008, dg: 0.0, su: null, ombra: 0.2, luce: -0.15, radice: 1, punta: 1 }); }
+      sulCapo(sc, G, p.giacca);
+      const F = new Geo(); fascia(F, 44, 6, su - 0.005, 14, 0.035); sulCapo(sc, F, mixC(p.giacca, '#000000', 0.15));
+      const P = new Geo(), t = pT(0, 90, su * 1.25); sfera(P, new V3(t.x, t.y + 0.07, t.z), 0.075, { seg: 12, anelli: 8, ombra: 0.3 }); for (let i = 0; i < 30; i++) { const a = i * 2.4, e = (i % 5) / 5 * PI - PI / 2; sfera(P, new V3(t.x + Math.cos(a) * Math.cos(e) * 0.07, t.y + 0.07 + Math.sin(e) * 0.07, t.z + Math.sin(a) * Math.cos(e) * 0.07), 0.02, { seg: 5, anelli: 4, ombra: 0.4 }); } sulCapo(sc, P, p.trim); } },
+    /* 4 Sciarpa */ { pezzi: (p, at) => {
+      const G = new Geo(); for (let i = 0; i < 3; i++) tornio(G, [[0.2, 1.02 + i * 0.045, 0.75], [0.215, 1.045 + i * 0.045, 1], [0.2, 1.07 + i * 0.045, 0.8]], { seg: 30, cz: -0.0, sx: 1 - i * 0.12, sz: 1.08 - i * 0.12 });
+      ciocca(G, [new V3(0.11, 1.08, 0.18), new V3(0.13, 0.96, 0.24), new V3(0.14, 0.8, 0.24), new V3(0.145, 0.7, 0.23)], { seg: 8, lati: 6, w: 0.11, d: 0.022, dg: 0.022, su: new V3(0, 0, 1), radice: 1, punta: 1, coda: 1, ombra: 0.25 });
+      for (let i = 0; i < 6; i++) ciocca(G, [new V3(0.1 + i * 0.018, 0.71, 0.235), new V3(0.1 + i * 0.018, 0.66, 0.235)], { seg: 2, lati: 4, w: 0.01, d: 0.005, dg: 0.005, su: new V3(0, 0, 1), punta: 1 });
+      at('busto', mesh(G, p.trim));
+      const R = new Geo(); for (let i = 0; i < 3; i++) tornio(R, [[0.212, 1.035 + i * 0.045], [0.216, 1.05 + i * 0.045]], { seg: 30, sx: 1 - i * 0.12, sz: 1.08 - i * 0.12 }); at('busto', mesh(R, mixC(p.trim, '#ffffff', 0.5))); } },
+    /* 5 Cuffie */ { pezzi: (p, at, vol, sc) => {
+      const G = new Geo(), su = vol + 0.04, pts = []; for (let i = 0; i <= 12; i++) { const az = 90 - i * 15; pts.push(pT(az >= 0 ? 90 : -90, 90 - Math.abs(az), su)); }
+      const arco = []; for (let i = 0; i <= 14; i++) { const t = i / 14, az = t < 0.5 ? 90 : -90, el = t < 0.5 ? 8 + t * 2 * 82 : 90 - (t - 0.5) * 2 * 82; arco.push(pT(az, el, su)); }
+      ciocca(G, arco, { seg: 24, lati: 8, w: 0.07, d: 0.02, dg: 0.02, su: new V3(0, 0, 1), radice: 1, punta: 1, coda: 1, ombra: 0.1 }); sulCapo(sc, G, '#2b2730', true);
+      const Cf = new Geo(); [1, -1].forEach(s => { const c = pT(s * 90, 2, Math.max(0.035, vol * 0.6) + 0.03); sfera(Cf, c, [0.05, 0.1, 0.1], { seg: 16, anelli: 8, ombra: 0.25 }); }); sulCapo(sc, Cf, p.trim, true);
+      const L = new Geo(); [1, -1].forEach(s => { const c = pT(s * 90, 2, Math.max(0.035, vol * 0.6) + 0.075); sfera(L, c, [0.012, 0.06, 0.06], { seg: 12, anelli: 4, ombra: 0 }); }); const ml = sulCapo(sc, L, '#7ad7ff'); ml.material = new T.MeshBasicMaterial({ color: 0x9be6ff }); ml.material.userData.usaEGetta = true; } },
+    /* 6 Fiocco */ { pezzi: (p, at, vol, sc) => {
+      const G = new Geo(), c = pT(38, 66, vol + 0.03), n = new V3(c.x - C[0], c.y - C[1], c.z - C[2]).normalize(), lato = new V3(0, 1, 0).cross(n).normalize(), su = n.clone().cross(lato).normalize();
+      [1, -1].forEach(s => sfera(G, c.clone().add(lato.clone().multiplyScalar(s * 0.075)), [0.07, 0.05, 0.035], { q: new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(lato, su, n)), ombra: 0.35, seg: 12, anelli: 7 }));
+      [1, -1].forEach(s => ciocca(G, [c, c.clone().add(lato.clone().multiplyScalar(s * 0.04)).add(su.clone().multiplyScalar(-0.07)), c.clone().add(lato.clone().multiplyScalar(s * 0.06)).add(su.clone().multiplyScalar(-0.12))], { seg: 5, lati: 6, w: 0.05, d: 0.012, dg: 0.012, su: n, radice: 1, punta: 1, coda: 1 }));
+      sfera(G, c, [0.03, 0.035, 0.03], { ombra: 0.2 }); sulCapo(sc, G, p.trim); } },
+    /* 7 Orecchie gatto */ { pezzi: (p, at, vol, sc) => {
+      [1, -1].forEach(s => { const G = new Geo(), b = pT(s * 42, 62, vol), n = new V3(b.x - C[0], b.y - C[1], b.z - C[2]).normalize(), t = b.clone().add(n.clone().multiplyScalar(0.16)).add(new V3(s * 0.02, 0.04, 0));
+        ciocca(G, [b, b.clone().lerp(t, 0.5), t], { seg: 6, lati: 3, w: 0.2, d: 0.06, dg: 0.06, su: new V3(0, 0, 1), radice: 1, punta: 0, coda: 0, ombra: 0.2 }); sulCapo(sc, G, p.capelli);
+        const I = new Geo(); ciocca(I, [b.clone().add(new V3(0, 0.005, 0.03)), b.clone().lerp(t, 0.5).add(new V3(0, 0, 0.035)), t.clone().add(new V3(0, -0.02, 0.025))], { seg: 5, lati: 3, w: 0.11, d: 0.01, dg: 0.01, su: new V3(0, 0, 1), radice: 1, punta: 0, coda: 0, ombra: 0 }); sulCapo(sc, I, '#f6a8bb'); }); } },
+    /* 8 Cappello strega */ { taglio: vol => [0, 1, 0, pT(0, 90, vol + 0.03).y - 0.12], pezzi: (p, at, vol, sc) => {
+      const G = new Geo(), su = vol + 0.03, b = pT(0, 90, su).y - 0.14, r0 = 0.36 + vol;
+      tornio(G, [[r0 + 0.2, b - 0.005, 0.7], [r0 + 0.2, b + 0.01, 0.95], [r0, b + 0.02, 0.9], [r0 * 0.75, b + 0.16, 1], [r0 * 0.45, b + 0.32], [0.08, b + 0.46], [0.02, b + 0.52]], { seg: 40, cz: 0.01, chiudi: true, dueFacce: true });
+      const m = sulCapo(sc, G, '#3a2a5c'); m.rotation.z = -0.08;
+      const F = new Geo(); tornio(F, [[r0 * 0.99, b + 0.03], [r0 * 0.93, b + 0.075]], { seg: 40, cz: 0.01 }); const f = sulCapo(sc, F, p.trim); f.rotation.z = -0.08; } },
+    /* 9 Corona */ { taglio: null, pezzi: (p, at, vol, sc) => {
+      const G = new Geo(), y = pT(0, 90, vol).y - 0.05, r = 0.17 + vol * 0.4;
+      tornio(G, [[r, y], [r * 1.02, y + 0.06]], { seg: 40, dueFacce: true, cz: 0.0 });
+      for (let i = 0; i < 8; i++) { const a = i / 8 * PI * 2, x = Math.sin(a) * r * 1.02, z = Math.cos(a) * r * 1.02; ciocca(G, [new V3(x, y + 0.05, z), new V3(x * 1.03, y + 0.1, z * 1.03), new V3(x * 1.05, y + 0.14, z * 1.05)], { seg: 4, lati: 4, w: 0.07, d: 0.015, dg: 0.015, su: new V3(Math.sin(a), 0, Math.cos(a)), radice: 1, punta: 0, coda: 0 }); }
+      sulCapo(sc, G, '#ffcc4d', true);
+      const P = new Geo(); for (let i = 0; i < 8; i++) { const a = (i + 0.5) / 8 * PI * 2; sfera(P, new V3(Math.sin(a) * r * 1.03, y + 0.03, Math.cos(a) * r * 1.03), 0.018, { seg: 8, anelli: 5, ombra: 0.1 }); } const pm = sulCapo(sc, P, '#e05a6d', true); } },
+    /* 10 Fascia */ { pezzi: (p, at, vol, sc) => { const G = new Geo(); fascia(G, 44, 30, vol + 0.012, 9, 0.02); sulCapo(sc, G, p.trim); } },
+    /* 11 Ali */ { pezzi: (p, at) => {
+      [1, -1].forEach(s => { const G = new Geo(); for (let i = 0; i < 7; i++) { const a = 0.55 + i * 0.17, l = 0.6 - i * 0.04, r = new V3(s * 0.07, 0.96, -0.2);
+          ciocca(G, [r, new V3(s * (0.07 + Math.cos(a) * l * 0.45), 0.96 + Math.sin(a) * l * 0.5, -0.27), new V3(s * (0.07 + Math.cos(a) * l), 0.96 + Math.sin(a) * l * 1.05 - 0.04, -0.33)], { seg: 8, lati: 6, w: 0.13 - i * 0.008, d: 0.022, dg: 0.022, su: new V3(0, 0, -1), radice: 0.5, punta: 0.35, coda: 0.45, ombra: 0.25 }); }
+        at('busto', mesh(G, '#f4f1ff')); }); } },
+    /* 12 Cappellino */ { taglio: vol => piano(40, 2, vol + 0.03), pezzi: (p, at, vol, sc) => {
+      const G = new Geo(), su = vol + 0.035; cupola(G, 38, 2, su, { gonfio: 0.15 }); sulCapo(sc, G, p.giacca);
+      const V = new Geo(), a = pT(0, 38, su), pts = [], az0 = q => Math.atan2(q.x - C[0], q.z - C[2]) * 180 / PI;
+      for (let i = 0; i <= 12; i++) { const az = -70 + i / 12 * 140, q = pT(az, mix(38, 30, Math.abs(az) / 70), su); pts.push(q); }
+      const t = []; pts.forEach(q => { const o = new V3(q.x - C[0], 0, q.z - C[2]).normalize(); t.push(q.clone().add(o.multiplyScalar(0.17)).add(new V3(0, -0.07 - 0.03 * Math.pow(Math.abs(az0(q)) / 70, 2), 0))); });
+      for (let i = 0; i < pts.length; i++) { const v0 = V.v(pts[i].x, pts[i].y, pts[i].z, 0.8), v1 = V.v(t[i].x, t[i].y, t[i].z, 1), v2 = V.v(pts[i].x, pts[i].y - 0.03, pts[i].z, 0.6), v3 = V.v(t[i].x, t[i].y - 0.022, t[i].z, 0.6); if (i) { const b = (i - 1) * 4; V.tri(b, v0, b + 1); V.tri(b + 1, v0, v1); V.tri(b + 2, b + 3, v2); V.tri(b + 3, v3, v2); V.tri(b + 1, v1, b + 3); V.tri(b + 3, v1, v3); } }
+      sulCapo(sc, V, B.mixa(p.giacca, '#000000', 0.25));
+      const Bt = new Geo(), tc = pT(0, 90, su * 1.15); sfera(Bt, tc, [0.025, 0.012, 0.025], { ombra: 0.1 }); sulCapo(sc, Bt, p.trim); } },
+    /* 13 Cappello cowboy */ { taglio: vol => [0, 1, 0, pT(0, 46, vol + 0.03).y + 0.01], pezzi: (p, at, vol, sc) => {
+      const G = new Geo(), su = vol + 0.03, b = pT(0, 46, su).y - 0.02, r0 = 0.34 + vol * 0.9;
+      tornio(G, [[r0 + 0.24, b + 0.06, 0.75], [r0 + 0.2, b + 0.02, 0.85], [r0 + 0.04, b - 0.005, 0.95], [r0, b + 0.01, 0.9], [r0 * 0.96, b + 0.16, 1], [r0 * 0.86, b + 0.24], [r0 * 0.5, b + 0.255], [0.0, b + 0.22]], { seg: 44, cz: 0.0, sz: 1.1, dueFacce: true });
+      sulCapo(sc, G, '#8a5a3a');
+      const F = new Geo(); tornio(F, [[r0 * 0.995, b + 0.02], [r0 * 0.985, b + 0.065]], { seg: 44, sz: 1.1 }); sulCapo(sc, F, mixC(p.trim, '#2a1a2e', 0.4)); } }
+  ];
+
+  /* ---------------------------------------------------- BARBE */
+  /* superficie del viso: per (x, y) la z davanti, presa dai vertici del modello (una volta sola) */
+  let viso = null;
+  function zViso(base, x, y) {
+    if (!viso) {
+      viso = new Float32Array(61 * 41).fill(-1); const P = base.geo.attributes.position;
+      for (let i = 0; i < P.count; i++) { const gx = Math.round((P.getX(i) + 0.3) / 0.01), gy = Math.round((P.getY(i) - 1.1) / 0.01); if (gx < 0 || gx > 60 || gy < 0 || gy > 40) continue; const k = gy * 61 + gx; if (P.getZ(i) > viso[k]) viso[k] = P.getZ(i); }
+    }
+    const gx = Math.max(0, Math.min(60, Math.round((x + 0.3) / 0.01))), gy = Math.max(0, Math.min(40, Math.round((y - 1.1) / 0.01))); let z = -1;
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const k = Math.max(0, Math.min(40, gy + b)) * 61 + Math.max(0, Math.min(60, gx + a)); if (viso[k] > z) z = viso[k]; }
+    return z;
+  }
+  const sulViso = (base, x, y, su) => new V3(x, y, zViso(base, x, y) + (su || 0.012));
+  const geoBarba = {};
+  function barba(n, base) {
+    if (geoBarba[n] !== undefined) return geoBarba[n];
+    const G = new Geo(), baffo = () => [1, -1].forEach(s => ciocca(G, [sulViso(base, s * 0.008, 1.33, 0.014), sulViso(base, s * 0.045, 1.328, 0.016), sulViso(base, s * 0.085, 1.305, 0.012), sulViso(base, s * 0.1, 1.285, 0.008)], { seg: 8, lati: 6, w: 0.032, d: 0.014, dg: 0.008, su: new V3(0, 0.3, 1), radice: 0.9, punta: 0.1, coda: 0.4, ombra: 0.2 }));
+    if (n === 1) baffo();
+    if (n === 2) { baffo(); ciocca(G, [sulViso(base, 0, 1.262, 0.01), sulViso(base, 0, 1.225, 0.02), sulViso(base, 0, 1.19, 0.02), new V3(0, 1.165, zViso(base, 0, 1.19) - 0.005)], { seg: 8, lati: 8, w: 0.075, d: 0.03, dg: 0.012, su: new V3(0, 0, 1), radice: 0.7, punta: 0.3, coda: 0.5, ombra: 0.2 }); }
+    if (n === 3) {
+      baffo();
+      // guscio della barba: lungo la mascella, da un orecchio all'altro, sotto la bocca
+      const S = 28, R = 7, righe = [];
+      for (let r = 0; r <= R; r++) {
+        const riga = [];
+        for (let s = 0; s <= S; s++) {
+          const u = s / S * 2 - 1, x = u * 0.255, top = 1.37 - 0.1 * (1 - u * u) * 0 + (Math.abs(u) < 0.45 ? -0.1 + 0.25 * Math.abs(u) * 0.0 : 0), yTop = Math.abs(u) < 0.42 ? 1.27 : mix(1.27, 1.39, liscio((Math.abs(u) - 0.42) / 0.4)), yBot = mix(1.165, 1.27, Math.pow(Math.abs(u), 2.2));
+          const y = mix(yTop, yBot, r / R) - (r === R ? 0.02 : 0), z = zViso(base, x, Math.max(1.17, y)), gonf = 0.02 + 0.02 * Math.sin(PI * r / R) * (1 - Math.abs(u) * 0.5);
+          riga.push(G.v(x * (1 + gonf), y, (z > -0.5 ? z : 0.1) + gonf - (r === R ? 0.03 : 0), 0.95 - 0.25 * r / R));
+        }
+        righe.push(riga);
+      }
+      for (let r = 0; r < R; r++) for (let s = 0; s < S; s++) { const a = righe[r][s], b = righe[r][s + 1], c = righe[r + 1][s], d = righe[r + 1][s + 1]; G.tri(a, c, b); G.tri(b, c, d); }
+    }
+    return (geoBarba[n] = n ? G.fine() : null);
+  }
+
+  K.ABITI = ABITI; K.ACCESSORI = ACCESSORI; K.barba = barba;
 })();
 
 </script>
@@ -15757,7 +16524,7 @@ window.B3_LOGO = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAyAAAAC3CAIAAABl
     // le comparse (impiegate della banca, la dottoressa): avatar fermi, solo scena
     const comparsa = (id, x, z, yaw, look) => {
       const u = id && ((window.CONFIG || {}).utentiDemo || []).find(q => q.id === id); look = look || (u && u.look); if (!look || !B.creaAvatar) return;
-      try { const av = B.unisciAvatar ? B.unisciAvatar(B.creaAvatar(look)) : B.creaAvatar(look); av.root.position.set(x, 0, z); av.root.rotation.y = yaw || 0; scena.add(av.root); } catch (e) { /* solo scena */ }
+      try { const av = B.AvatarChibi ? B.AvatarChibi.qualsiasi(look, true) : B.unisciAvatar ? B.unisciAvatar(B.creaAvatar(look)) : B.creaAvatar(look); av.root.position.set(x, 0, z); av.root.rotation.y = yaw || 0; scena.add(av.root); } catch (e) { /* solo scena */ }
     };
     const legno = '#a96f44', legnoS = '#6b4326', bianco = '#f4f1ea', acciaio = '#c8ccd2';
     const sedia = (x, z, yaw, col) => {
@@ -41730,7 +42497,7 @@ body.orizz #pagina-zaino .zn-carte{grid-template-columns:repeat(auto-fill,minmax
   function aggiornaAgente(s) {
     let e = A.agenti.get(s.id);
     if (!e) {
-      const av = B.unisciAvatar(B.creaAvatar(s.look || {}));
+      const av = B.AvatarChibi ? B.AvatarChibi.qualsiasi(s.look || {}, true) : B.unisciAvatar(B.creaAvatar(s.look || {}));
       av.root.traverse(q => { if (q.isMesh) q.receiveShadow = false; });
       const lab = B.etichetta(s.nome + ' 🤖', { sfondo: '#1f3a78', colore: '#e8f0ff', altezza: 0.36 }); lab.position.y = 2.5; av.root.add(lab);
       e = { id: s.id, av, x: 0, z: 0, vx: 0, vz: 0, yaw: 0, st: null, bolla: null, visto: s.detto ? s.detto.t : 0, fermo: 0, lavoroVisto: null };
@@ -41978,7 +42745,7 @@ body.orizz #pagina-zaino .zn-carte{grid-template-columns:repeat(auto-fill,minmax
     if (c && (!o || c.demo !== o.demo || o.servito)) { if (c.av.root.parent) c.av.root.parent.remove(c.av.root); B.liberaAvatar && B.liberaAvatar(c.av); dentro.delete(k); }
     if (!o || o.servito || dentro.has(k)) return dentro.get(k);
     const u = ((window.CONFIG || {}).utentiDemo || []).find(q => q.id === o.demo), st = app.stanze[n.stanza]; if (!u || !st) return null;
-    const av = B.unisciAvatar(B.creaAvatar(u.look || {})); av.root.position.set(n.cliente.x, 0, n.cliente.z); av.root.rotation.y = Math.atan2(n.bancone.x - n.cliente.x, n.bancone.z - n.cliente.z);
+    const av = B.AvatarChibi ? B.AvatarChibi.qualsiasi(u.look || {}, true) : B.unisciAvatar(B.creaAvatar(u.look || {})); av.root.position.set(n.cliente.x, 0, n.cliente.z); av.root.rotation.y = Math.atan2(n.bancone.x - n.cliente.x, n.bancone.z - n.cliente.z);
     st.gruppo.add(av.root); av.root.updateMatrixWorld(true);
     const e = { demo: o.demo, av, x: n.cliente.x, z: n.cliente.z, y: 0, nick: u.nick }; dentro.set(k, e); return e;
   }
@@ -44556,9 +45323,14 @@ body.orizz #pagina-zaino .zn-carte{grid-template-columns:repeat(auto-fill,minmax
   /* ---------- gli amici ---------- */
   function crea(peer, pr) {
     // come gli abitanti: pezzi uniti e niente ombra, se no ogni amico pesa sul telefono quanto mezza piazza
-    const look = lookDa(pr.look), grezzo = B.creaAvatar(look), eq = eqDa(pr.eq);
-    if (eq && B.ArmatureCripta && B.CriptaDati) try { B.ArmatureCripta.veste(grezzo, B.CriptaDati.decodificaVeste(eq)); } catch (e) { }
-    const av = B.unisciAvatar ? B.unisciAvatar(grezzo) : grezzo;
+    const look = lookDa(pr.look), eq = eqDa(pr.eq);
+    // il pupazzetto con capelli e vestiti scelti (avatar-chibi.js); se il modello non c'e' ancora, l'avatar di codice (con i pezzi della Cripta)
+    let av = B.AvatarChibi && B.AvatarChibi.attivo() && B.AvatarChibi.pronto ? B.AvatarChibi.crea(look) : null;
+    if (!av) {
+      const grezzo = B.creaAvatar(look);
+      if (eq && B.ArmatureCripta && B.CriptaDati) try { B.ArmatureCripta.veste(grezzo, B.CriptaDati.decodificaVeste(eq)); } catch (e) { }
+      av = B.unisciAvatar ? B.unisciAvatar(grezzo) : grezzo;
+    }
     av.root.traverse(q => { if (q.isMesh) { q.castShadow = false; q.receiveShadow = false; } });
     const nick = testo(pr.nick, 20) || 'Amico';
     const et = B.etichetta(nick, { sfondo: '#7fd6a4', colore: '#163322', altezza: 0.38 }); et.position.y = 2.52; av.root.add(et);

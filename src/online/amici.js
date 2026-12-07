@@ -75,9 +75,14 @@
   /* ---------- gli amici ---------- */
   function crea(peer, pr) {
     // come gli abitanti: pezzi uniti e niente ombra, se no ogni amico pesa sul telefono quanto mezza piazza
-    const look = lookDa(pr.look), grezzo = B.creaAvatar(look), eq = eqDa(pr.eq);
-    if (eq && B.ArmatureCripta && B.CriptaDati) try { B.ArmatureCripta.veste(grezzo, B.CriptaDati.decodificaVeste(eq)); } catch (e) { }
-    const av = B.unisciAvatar ? B.unisciAvatar(grezzo) : grezzo;
+    const look = lookDa(pr.look), eq = eqDa(pr.eq);
+    // il pupazzetto con capelli e vestiti scelti (avatar-chibi.js); se il modello non c'e' ancora, l'avatar di codice (con i pezzi della Cripta)
+    let av = B.AvatarChibi && B.AvatarChibi.attivo() && B.AvatarChibi.pronto ? B.AvatarChibi.crea(look) : null;
+    if (!av) {
+      const grezzo = B.creaAvatar(look);
+      if (eq && B.ArmatureCripta && B.CriptaDati) try { B.ArmatureCripta.veste(grezzo, B.CriptaDati.decodificaVeste(eq)); } catch (e) { }
+      av = B.unisciAvatar ? B.unisciAvatar(grezzo) : grezzo;
+    }
     av.root.traverse(q => { if (q.isMesh) { q.castShadow = false; q.receiveShadow = false; } });
     const nick = testo(pr.nick, 20) || 'Amico';
     const et = B.etichetta(nick, { sfondo: '#7fd6a4', colore: '#163322', altezza: 0.38 }); et.position.y = 2.52; av.root.add(et);

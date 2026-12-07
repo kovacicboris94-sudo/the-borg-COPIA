@@ -89,7 +89,7 @@
     // le comparse (impiegate della banca, la dottoressa): avatar fermi, solo scena
     const comparsa = (id, x, z, yaw, look) => {
       const u = id && ((window.CONFIG || {}).utentiDemo || []).find(q => q.id === id); look = look || (u && u.look); if (!look || !B.creaAvatar) return;
-      try { const av = B.unisciAvatar ? B.unisciAvatar(B.creaAvatar(look)) : B.creaAvatar(look); av.root.position.set(x, 0, z); av.root.rotation.y = yaw || 0; scena.add(av.root); } catch (e) { /* solo scena */ }
+      try { const av = B.AvatarChibi ? B.AvatarChibi.qualsiasi(look, true) : B.unisciAvatar ? B.unisciAvatar(B.creaAvatar(look)) : B.creaAvatar(look); av.root.position.set(x, 0, z); av.root.rotation.y = yaw || 0; scena.add(av.root); } catch (e) { /* solo scena */ }
     };
     const legno = '#a96f44', legnoS = '#6b4326', bianco = '#f4f1ea', acciaio = '#c8ccd2';
     const sedia = (x, z, yaw, col) => {
