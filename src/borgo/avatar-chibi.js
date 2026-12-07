@@ -44,7 +44,7 @@
     if (mappa.some((v, i) => v !== i)) for (let i = 0; i < si.array.length; i++) si.array[i] = Math.max(0, mappa[si.array[i]]);
     const alt = geo.boundingBox.max.y - geo.boundingBox.min.y;
     base = { geo, mat: materiale(dati.map), ossa: ossa.map(o => ({ nome: o.nome, genitore: o.genitore < 0 ? -1 : ORDINE.indexOf(dati.ossa[o.genitore].nome), pos: o.pos.slice() })), alt, scala: ALTEZZA / alt };
-    base.piede = piedi(geo, base.ossa);
+    base.mano = mani(geo, base.ossa); base.piede = piedi(geo, base.ossa);
     return base;
   }
   /* Le ossa dei piedi. Nel file la scarpa e' attaccata allo stinco (ginL, ginR): cosi' dondolerebbe con la gamba. Qui si aggiungono
@@ -52,7 +52,7 @@
      la scarpa puo' restare piatta a terra mentre la gamba le gira sopra. Restituisce le misure della scarpa (caviglia, punta, tallone). */
   function piedi(geo, ossa) {
     const CAV = 0.12, P = geo.attributes.position, si = geo.attributes.skinIndex, sw = geo.attributes.skinWeight, I = si.array, W = sw.array;
-    const liscio = x => x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x); let zMin = 0, zMax = 0;
+    const liscio = x => x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x); let zMin = 0, zMax = 0, xLarg = 0;
     [['pieL', 8], ['pieR', 10]].forEach(([nome, stinco]) => {
       const nuovo = ossa.length, ps = ossa[stinco].pos; ossa.push({ nome, genitore: stinco, pos: [ps[0], CAV, ps[2]] });
       for (let i = 0; i < P.count; i++) {
@@ -60,7 +60,7 @@
         if (c < 0) continue;
         const y = P.getY(i), z = P.getZ(i), f = Math.max(liscio((0.165 - y) / 0.06), y < 0.215 ? liscio((z - 0.135) / 0.03) : 0);   // scarpa: sotto la caviglia, e la linguetta davanti
         if (f <= 0.001) continue;
-        if (y < 0.04) { if (z < zMin) zMin = z; if (z > zMax) zMax = z; }
+        if (y < 0.04) { if (z < zMin) zMin = z; if (z > zMax) zMax = z; const lx = Math.abs(P.getX(i) - ps[0]); if (lx > xLarg) xLarg = lx; }
         if (f >= 0.999) { I[i * 4 + c] = nuovo; continue; }
         let l = -1; for (let j = 0; j < 4; j++) if (j !== c && (l < 0 || W[i * 4 + j] < W[i * 4 + l])) l = j;                        // il posto piu' leggero (di solito vuoto)
         const tot = W[i * 4 + c] + W[i * 4 + l], parte = sw.array instanceof Float32Array ? tot * f : Math.round(tot * f);
@@ -68,7 +68,14 @@
       }
     });
     si.needsUpdate = true; sw.needsUpdate = true;
-    return { y: CAV, zt: zMax * 0.9, zh: -zMin * 0.9 };
+    return { y: CAV, zt: zMax * 0.9, zh: -zMin * 0.9, lw: xLarg };
+  }
+  /* Il centro della mano sinistra rispetto al gomito (per appoggiarla alle manopole della bici): la punta delle dita e' il vertice
+     dell'avambraccio piu' lontano dal gomito, il palmo sta a tre quarti della strada. La destra e' lo specchio. */
+  function mani(geo, ossa) {
+    const P = geo.attributes.position, I = geo.attributes.skinIndex.array, W = geo.attributes.skinWeight.array, go = ossa[4].pos; let far = 0, p = [go[0] + 0.2, go[1] - 0.2, go[2]];
+    for (let i = 0; i < P.count; i++) { let mio = false; for (let j = 0; j < 4; j++) if (I[i * 4 + j] === 4 && W[i * 4 + j] > 0) mio = true; if (!mio) continue; const d = Math.hypot(P.getX(i) - go[0], P.getY(i) - go[1], P.getZ(i) - go[2]); if (d > far) { far = d; p = [P.getX(i), P.getY(i), P.getZ(i)]; } }
+    return [(p[0] - go[0]) * 0.76, (p[1] - go[1]) * 0.76, (p[2] - go[2]) * 0.76];
   }
   /* dalla scena letta dal GLTFLoader ai dati grezzi */
   function daScena(scena) {
@@ -132,6 +139,23 @@
     av.passo = { L: FL, R: FR, G };                               // stato dei piedi (lo leggono le prove)
     const v1 = new T.Vector3(), qa = new T.Quaternion(), qb = new T.Quaternion(), qc = new T.Quaternion(), qI = new T.Quaternion(), AX = new T.Vector3(1, 0, 0), AY = new T.Vector3(0, 1, 0), AZ = new T.Vector3(0, 0, 1);
     const testaY = O.testa.position.y;
+    /* misure per la bici (B.Bici.calcola): con queste la bici nasce della taglia giusta */
+    const sp = base.ossa[3].pos, gom = base.ossa[4].pos, UB = new T.Vector3(gom[0] - sp[0], gom[1] - sp[1], gom[2] - sp[2]), LB1 = UB.length(), FB = new T.Vector3().fromArray(base.mano), LB2 = FB.length();
+    UB.normalize(); FB.normalize();
+    av.misure = { tipo: 'chibi', hx: HX, anca: ANCA, L1: L1 * k, L2: L2 * k, ha: HA, zb: 0.36 * ZT, zt: ZT, zh: ZH, lw: pd.lw * k, sa: 0.11, spX: sp[0] * k, spY: (sp[1] - base.ossa[7].pos[1]) * k, buY: (base.ossa[1].pos[1] - base.ossa[7].pos[1]) * k, br: (LB1 + LB2) * k, lean: 0.24, libero: true };
+    const BL = { ax: 0, ay: 0, az: 0, dy: 0, th: 0, rz: 0 }, BR = { ax: 0, ay: 0, az: 0, dy: 0, th: 0, rz: 0 };   // caviglie in bici (mescolate con quelle del passo)
+    const u2 = new T.Vector3(), f2 = new T.Vector3(), h2 = new T.Vector3(), qd = new T.Quaternion(), qe = new T.Quaternion();
+    /* un braccio fino a un punto (spazio di root): spalla e gomito, due ossa. lato = 1 sinistra, -1 destra; w = quanto conta */
+    function braccio(lato, oB, oG, tx, ty, tz, w) {
+      v1.set(tx, ty, tz).sub(corpo.position).applyQuaternion(qa.copy(corpo.quaternion).conjugate()).multiplyScalar(1 / k).sub(O.bacino.position).applyQuaternion(qa.copy(O.bacino.quaternion).conjugate())
+        .sub(O.busto.position).applyQuaternion(qa.copy(O.busto.quaternion).conjugate()).sub(oB.position);
+      const d = Math.min((LB1 + LB2) * 0.998, Math.max(Math.abs(LB1 - LB2) + 0.02, v1.length())); v1.normalize();
+      u2.set(UB.x * lato, UB.y, UB.z); f2.set(FB.x * lato, FB.y, FB.z); h2.crossVectors(u2, AZ).normalize();        // il gomito si piega portando la mano in avanti
+      const fi0 = Math.acos(Math.max(-1, Math.min(1, u2.dot(f2)))), fi = Math.acos(Math.max(-1, Math.min(1, (d * d - LB1 * LB1 - LB2 * LB2) / (2 * LB1 * LB2))));
+      qe.setFromAxisAngle(h2, fi - fi0); f2.applyQuaternion(qe).multiplyScalar(LB2).addScaledVector(u2, LB1).normalize();
+      qd.setFromUnitVectors(f2, v1).premultiply(qb.setFromAxisAngle(v1, -lato * 0.5));                                 // gomiti un po' in fuori
+      oB.quaternion.slerp(qd, w); oG.quaternion.slerp(qe, w);
+    }
 
     const altroPl = f => mov_ || (f === FL ? FR : FL).pl; let mov_ = false;
     function aCasa(f, px, pz, cy, sy, yaw) { f.pl = true; f.x = f.cx = px + f.lato * HX * cy; f.z = f.cz = pz - f.lato * HX * sy; f.yaw = f.cyaw = yaw; f.u = f.um = f.u0 = 0; f.th = 0; f.alz = 0; }
@@ -232,16 +256,16 @@
     }
 
     /* una gamba: dall'anca alla caviglia fissata (coscia e stinco), poi il piede piatto nel mondo. X, K = posa a mano (seduto, bici), w = quanto conta il passo */
-    function gamba(f, oG, oK, oP, X, K, w, su) {
+    function gamba(f, oG, oK, oP, X, K, w, su, corta) {
       if (w < 0.002) { oG.rotation.set(X, 0, 0); oK.rotation.set(K, 0, 0); oP.quaternion.identity(); return; }
       v1.set(f.ax, f.ay + su, f.az).sub(corpo.position).applyQuaternion(qa.copy(corpo.quaternion).conjugate()).multiplyScalar(1 / k).sub(O.bacino.position).applyQuaternion(qa.copy(O.bacino.quaternion).conjugate()).sub(oG.position);
-      const d = v1.length() || 1e-6, dc = Math.min(LT * 0.9999, Math.max(LT * 0.64, d)); v1.multiplyScalar(1 / d);
+      const d = v1.length() || 1e-6, dc = Math.min(LT * 0.9999, Math.max(LT * (corta || 0.64), d)); v1.multiplyScalar(1 / d);
       const piega = PI - Math.acos(Math.max(-1, Math.min(1, (L1 * L1 + L2 * L2 - dc * dc) / (2 * L1 * L2)))), a1 = Math.acos(Math.max(-1, Math.min(1, (L1 * L1 + dc * dc - L2 * L2) / (2 * L1 * dc))));
       const gam = Math.asin(Math.max(-1, Math.min(1, v1.x))), alf = Math.atan2(-v1.z, -v1.y), giro = Math.max(-0.6, Math.min(0.6, f.dy * 0.5));
       oG.quaternion.setFromAxisAngle(v1, giro * w).multiply(qa.setFromAxisAngle(AX, X + alf * w)).multiply(qa.setFromAxisAngle(AZ, gam * w)).multiply(qa.setFromAxisAngle(AX, -a1 * w));
       oK.rotation.set(K + piega * w, 0, 0);
       qa.copy(corpo.quaternion).multiply(O.bacino.quaternion).multiply(oG.quaternion).multiply(oK.quaternion).conjugate();
-      qb.setFromAxisAngle(AY, f.dy).multiply(qc.setFromAxisAngle(AX, f.th)); qa.multiply(qb);
+      qb.setFromAxisAngle(AY, f.dy).multiply(qc.setFromAxisAngle(AX, f.th)); if (f.rz) qb.premultiply(qc.setFromAxisAngle(AZ, f.rz)); qa.multiply(qb);
       if (w >= 0.998) oP.quaternion.copy(qa); else oP.quaternion.slerpQuaternions(qI, qa, w);
     }
 
@@ -306,29 +330,38 @@
         q.bL.x += (-0.45 - q.bL.x) * sd; q.bR.x += (-0.45 - q.bR.x) * sd;
         corpo.position.y -= (ANCA - 0.25) * sd; corpo.rotation.x *= (1 - sd);     // il sedere arriva dove arriva quello dell'avatar di codice
       }
-      /* in bicicletta: seduto sulla sella, busto in avanti, mani al manubrio, piedi che girano coi pedali */
-      av.bic += (av.bicT - av.bic) * Math.min(1, dt * 8);
-      if (vel > 0.05) av.fb += dt * vel * 1.1;
-      const bc = av.bic;
+      /* in bicicletta (B.Bici, bici.js): bacino sulla sella, piedi sui pedali e mani alle manopole con la cinematica inversa,
+         busto in avanti con la velocita', tutto piegato in curva insieme alla bici; da fermo un piede a terra */
+      av.bic += (av.bicT - av.bic) * Math.min(1, dt * 5);
+      const bs = B.Bici ? B.Bici.aggiorna(av, dt, vel) : null, bc = bs ? sm(av.bic) : 0; let wG = wik;
+      corpo.position.x = 0; corpo.position.z = 0;
       if (bc > 0.002) {
-        const BI = B.BICI || { lean: 0.22, giu: -0.05 }, ph = av.fb, m = (o, c, val) => { o[c] += (val - o[c]) * bc; };
-        wik *= 1 - bc; corpo.position.y += ((0.55 + BI.giu - ANCA) - corpo.position.y) * bc; corpo.rotation.x *= (1 - bc);
-        m(q.gL, 'x', -1.05 + S(ph) * 0.38); m(q.gR, 'x', -1.05 - S(ph) * 0.38); m(q.kL, 'x', 1.0 - S(ph) * 0.4); m(q.kR, 'x', 1.0 + S(ph) * 0.4);
-        m(q.bL, 'x', -1.0 - BI.lean); m(q.bR, 'x', -1.0 - BI.lean); m(q.bL, 'z', 0.12); m(q.bR, 'z', -0.12); m(q.eL, 'x', -0.25); m(q.eR, 'x', -0.25);
-        m(q.busto, 'x', BI.lean); m(q.busto, 'y', 0); m(q.testa, 'x', -BI.lean);
+        const m = (o, c, val) => { o[c] += (val - o[c]) * bc; };
+        wG += (1 - wG) * bc; wik *= 1 - bc;
+        corpo.position.x = bs.cx * bc; corpo.position.y += (bs.cy - corpo.position.y) * bc; corpo.position.z = bs.cz * bc; corpo.rotation.x *= (1 - bc); corpo.rotation.z = bs.rz * bc;
+        q.gL.x *= 1 - bc; q.gR.x *= 1 - bc; q.kL.x *= 1 - bc; q.kR.x *= 1 - bc;
+        m(q.busto, 'x', bs.piega); m(q.busto, 'y', bs.by); m(q.busto, 'z', bs.bz); m(q.testa, 'x', -0.8 * bs.piega); m(q.testa, 'y', bs.ty); m(q.testa, 'z', bs.tz);
+        m(q.bL, 'x', -0.9); m(q.bR, 'x', -0.9); m(q.bL, 'z', 0.2); m(q.bR, 'z', -0.2); m(q.eL, 'x', -0.3); m(q.eR, 'x', -0.3);
       }
       /* dalla posa virtuale alle ossa */
-      G.wik = wik;
+      G.wik = bc > 0.002 ? (bc > 0.85 ? 0 : wG) : wik;             // salendo in bici i passi continuano finche' contano ancora qualcosa (niente scatto a meta')
       O.bacino.rotation.set(bx * wik, by * wik, bz * wik); O.bacino.position.x = blat * wik / k;
       O.testa.position.y = testaY - 0.4 * G.yOff * wik / k;       // la testa balla meno del corpo
       const su = resp * 0.008 * fermo;                            // il respiro alza tutto insieme, piedi compresi (come prima)
-      gamba(FL, O.gL, O.ginL, O.pieL, q.gL.x, q.kL.x, wik, su); gamba(FR, O.gR, O.ginR, O.pieR, q.gR.x, q.kR.x, wik, su);
-      O.bL.rotation.set(q.bL.x, 0, q.bL.z - A0); O.bR.rotation.set(q.bR.x, 0, q.bR.z + A0);
-      O.goL.rotation.x = q.eL.x; O.goR.rotation.x = q.eR.x;
       O.busto.rotation.set(q.busto.x, q.busto.y, q.busto.z); O.testa.rotation.set(q.testa.x, q.testa.y, q.testa.z);
+      O.bL.rotation.set(q.bL.x, 0, q.bL.z - A0); O.bR.rotation.set(q.bR.x, 0, q.bR.z + A0);
+      O.goL.rotation.set(q.eL.x, 0, 0); O.goR.rotation.set(q.eR.x, 0, 0);
+      if (bc > 0.002) {                                           // in bici: caviglie verso i pedali (o a terra), mani alle manopole
+        for (let i = 0; i < 2; i++) {
+          const f = i ? FR : FL, t = i ? bs.R : bs.L, o = i ? BR : BL;
+          o.ax = f.ax + (t.x - f.ax) * bc; o.ay = f.ay + (t.y - f.ay) * bc; o.az = f.az + (t.z - f.az) * bc; o.dy = f.dy + (t.dy - f.dy) * bc; o.th = f.th + (t.th - f.th) * bc; o.rz = t.rz * bc;
+        }
+        gamba(BL, O.gL, O.ginL, O.pieL, q.gL.x, q.kL.x, wG, su * (1 - bc), 0.64 - 0.24 * bc); gamba(BR, O.gR, O.ginR, O.pieR, q.gR.x, q.kR.x, wG, su * (1 - bc), 0.64 - 0.24 * bc);
+        braccio(1, O.bL, O.goL, bs.mL.x, bs.mL.y, bs.mL.z, bc); braccio(-1, O.bR, O.goR, bs.mR.x, bs.mR.y, bs.mR.z, bc);
+      } else { gamba(FL, O.gL, O.ginL, O.pieL, q.gL.x, q.kL.x, wik, su); gamba(FR, O.gR, O.ginR, O.pieR, q.gR.x, q.kR.x, wik, su); }
     };
     av.faiEmote = function (tipo, dur) { av.emote = { tipo, t: 0, dur: dur || 3 }; };
-    av.libera = function () { schel.dispose(); proxy.geometry.dispose(); proxy.material.dispose(); };   // mesh, materiale e texture sono in comune: restano
+    av.libera = function () { if (av.bk && B.Bici) B.Bici.smonta(av, true); schel.dispose(); proxy.geometry.dispose(); proxy.material.dispose(); };   // mesh, materiale e texture sono in comune: restano
     av.aggiorna(0, 0, 0);
     return av;
   }
