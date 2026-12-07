@@ -104,5 +104,29 @@ B.CFG.avatarModello = ''; const vecchio = B.AvatarChibi.qualsiasi({ stile: 3 }, 
 prova('interruttore spento: qualsiasi() da\' l\'avatar di codice', !vecchio.chibi && !!vecchio.root);
 prova('qualsiasi() da\' il pupazzetto vestito quando c\'e\'', B.AvatarChibi.qualsiasi({ stile: 5, abito: 8 }, true).chibi === true);
 
+console.log('Imperfezioni sistemate (dicembre 2026)');
+// la molletta a luna e il fiocco stanno appoggiati sui capelli (prima la molletta restava per aria davanti alla faccia)
+const vicino = (a, b) => { let m = 1e9; const P = a.attributes.position, Q = b.attributes.position; for (let i = 0; i < P.count; i++) for (let j = 0; j < Q.count; j++) { const d = Math.hypot(P.getX(i) - Q.getX(j), P.getY(i) - Q.getY(j), P.getZ(i) - Q.getZ(j)); if (d < m) m = d; } return m; };
+for (const [acc, nome] of [[0, 'molletta a luna'], [6, 'fiocco']]) {
+  const lontani = [];
+  for (let s = 0; s < A.stili.length; s++) {
+    const av = B.AvatarChibi.crea({ stile: s, accessorio: acc }), cap = av.sulCapo.children.find(o => o.name === 'capelli'), pezzo = av.sulCapo.children.find(o => o.isMesh && o.name !== 'capelli' && o.name !== 'barba');
+    const d = vicino(pezzo.geometry, cap.geometry); if (d > 0.02) lontani.push(A.stili[s] + ' ' + (d * 100).toFixed(1) + ' cm');
+  }
+  prova(nome + ': appoggiata ai capelli con tutte le ' + A.stili.length + ' pettinature (staccate: ' + (lontani.join(', ') || 'nessuna') + ')', lontani.length === 0);
+}
+prova('senza capelli la molletta usa la misura di sempre (nessun errore)', !!B.AvatarChibi.crea({ stile: 12, accessorio: 0 }).root && K.sopraCapelli(null, 58, 42) === null);
+{ const av = B.AvatarChibi.crea({ stile: 0, abito: 0 }), m = av.matCorpo, sh = { uniforms: {}, vertexShader: '#include <common>\n#include <begin_vertex>\n#include <morphtarget_vertex>', fragmentShader: '#include <common>\n#include <map_fragment>' };
+  m.onBeforeCompile(sh);
+  prova('corpo a due facce: nel colletto si vede l\'interno della giacca, non un buco', m.side === T.DoubleSide);
+  prova('il cappuccio stretto in colletto diventa tutto maglia (misura dello spostamento del morph)', /vMorf = length\(transformed - position\)/.test(sh.vertexShader) && /cap = smoothstep\(0\.002, 0\.012, vMorf\)/.test(sh.fragmentShader));
+  prova('sul busto i punti senza zona diventano maglia (niente macchie bianche) e la pelle ha la luce uniforme (niente graffi grigi)', /busto0/.test(sh.fragmentShader) && /lumP/.test(sh.fragmentShader) && /lacci/.test(sh.fragmentShader));
+}
+{ const n = B.AvatarChibi.base.geo.userData.normaliLisciate | 0, N = B.AvatarChibi.base.geo.attributes.normal; let buone = true; for (let i = 0; i < N.count; i++) { const l = Math.hypot(N.getX(i), N.getY(i), N.getZ(i)); if (!(Math.abs(l - 1) < 1e-3)) { buone = false; break; } }
+  prova('testa: normali lisciate sul cranio (' + n + ' punti), tutte lunghe 1', n > 300 && buone);
+  const r = K.capelli(0, B.AvatarChibi.base), Nr = r.attributes.normal; let ok2 = true; for (let i = 0; i < Nr.count; i++) if (!Number.isFinite(Nr.getX(i)) || Math.abs(Math.hypot(Nr.getX(i), Nr.getY(i), Nr.getZ(i)) - 1) > 1e-3) { ok2 = false; break; }
+  prova('capelli originali con normali morbide e valide', ok2);
+}
+
 console.log('\n' + ok + ' prove riuscite, ' + ko + ' fallite');
 if (ko) process.exit(1);
