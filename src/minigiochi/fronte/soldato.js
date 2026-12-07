@@ -8,7 +8,7 @@
    Ogni soldato sono 4 maglie + l'arma (prima erano una ventina di pezzi
    e 20 mila triangoli l'uno), le ombre a terra sono un colpo solo per tutti.
    B3.FronteSoldato.crea({ look, squadra, arma }) -> { root, parti, arma(id), aggiorna(dt, s, t), libera() }
-   B3.FronteSoldato.ombre(scena, quanti)       -> { metti(i, x, z, r), fine(n), mesh }
+   B3.FronteSoldato.ombre(scena, quanti)       -> { metti(i, x, z, r, y), fine(n), mesh }
    ===================================================================== */
 (function () {
   'use strict';
@@ -98,7 +98,7 @@
     const im = new T.InstancedMesh(geo, new T.MeshBasicMaterial({ name: 'fronte:ombre', vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), quanti);
     im.name = 'fronte:ombre'; im.frustumCulled = false; im.count = 0; im.renderOrder = 19; scena.add(im);
     const M = new T.Matrix4();
-    return { mesh: im, metti(i, x, z, r) { if (i >= quanti) return; M.makeScale(r, 1, r); M.setPosition(x, 0.035, z); im.setMatrixAt(i, M); }, fine(n) { im.count = Math.min(n, quanti); im.instanceMatrix.needsUpdate = true; } };
+    return { mesh: im, metti(i, x, z, r, y) { if (i >= quanti) return; M.makeScale(r, 1, r); M.setPosition(x, (y || 0) + 0.035, z); im.setMatrixAt(i, M); }, fine(n) { im.count = Math.min(n, quanti); im.instanceMatrix.needsUpdate = true; } };
   }
   B.FronteSoldato = { crea, ombre, libera() { } };
 })();

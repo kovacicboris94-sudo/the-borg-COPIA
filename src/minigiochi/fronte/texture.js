@@ -320,6 +320,26 @@
     }
     const t = B.tex(cv); t.anisotropy = 4; return t;
   }
+  /* superfici delle mappe coi piani (dicembre 2026): marmo dell'hotel, moquette, grigliato delle passerelle */
+  RICETTE.marmo = () => crea({ seme: 31, c0: [214, 208, 198], c1: [238, 234, 226], ka: 0.6, kb: 0.4, kg: 0.05,
+    disegna(x, R, s) {
+      for (let i = 0; i < 22; i++) { const px = R() * s, py = R() * s, l = 80 + R() * 260, a = R() * PI; x.strokeStyle = rgba(120 + R() * 40, 116 + R() * 36, 112 + R() * 30, 0.16 + R() * 0.2); x.lineWidth = 0.6 + R() * 1.6; giro(s, px, py, l, (X, Y) => { x.beginPath(); x.moveTo(X, Y); let cx = X, cy = Y; for (let k = 0; k < 6; k++) { cx += Math.cos(a + (R() - 0.5) * 1.2) * l / 6; cy += Math.sin(a + (R() - 0.5) * 1.2) * l / 6; x.lineTo(cx, cy); } x.stroke(); }); }
+      x.strokeStyle = rgba(150, 144, 136, 0.55); x.lineWidth = 2; [0, s / 2].forEach(v => { x.beginPath(); x.moveTo(0, v + 1); x.lineTo(s, v + 1); x.stroke(); x.beginPath(); x.moveTo(v + 1, 0); x.lineTo(v + 1, s); x.stroke(); });
+    }, rilievo(x, R, s) { x.fillStyle = '#5a5a5a'; [0, s / 2].forEach(v => { x.fillRect(0, v, s, 2); x.fillRect(v, 0, 2, s); }); }, forza: 0.5 });
+  RICETTE.moquette = () => crea({ seme: 32, c0: [110, 34, 44], c1: [142, 52, 60], ka: 0.4, kb: 0.3, kg: 0.32,
+    disegna(x, R, s) {
+      const n = 4, w = s / n; x.strokeStyle = rgba(214, 170, 90, 0.5); x.lineWidth = 3;
+      for (let i = 0; i <= n; i++) for (let j = 0; j <= n; j++) { const cx = i * w, cy = j * w; x.beginPath(); x.moveTo(cx, cy - w * 0.3); x.lineTo(cx + w * 0.3, cy); x.lineTo(cx, cy + w * 0.3); x.lineTo(cx - w * 0.3, cy); x.closePath(); x.stroke(); x.fillStyle = rgba(60, 14, 22, 0.35); x.fillRect(cx + w * 0.45, cy + w * 0.45, w * 0.1, w * 0.1); }
+      for (let i = 0; i < 4000; i++) { const v = R() < 0.5 ? 40 : 190; x.fillStyle = rgba(v, v * 0.5, v * 0.5, 0.06); x.fillRect(R() * s, R() * s, 1 + R() * 2, 1 + R() * 2); }
+    } });
+  RICETTE.griglia = () => crea({ seme: 33, c0: [96, 98, 100], c1: [128, 130, 130], ka: 0.7, kb: 0.4, kg: 0.12,
+    disegna(x, R, s) {
+      const n = 16, w = s / n; x.fillStyle = rgba(22, 22, 24, 0.92);
+      for (let i = 0; i < n; i++) for (let j = 0; j < n * 2; j++) x.fillRect(i * w + 3, j * w / 2 + 2, w - 6, w / 2 - 4);
+      for (let i = 0; i < 10; i++) macchia(x, s, R() * s, R() * s, 20 + R() * 50, rgba(110, 66, 36, 0.3));
+    }, rilievo(x, R, s) { const n = 16, w = s / n; x.fillStyle = '#404040'; for (let i = 0; i < n; i++) for (let j = 0; j < n * 2; j++) x.fillRect(i * w + 3, j * w / 2 + 2, w - 6, w / 2 - 4); }, forza: 0.8 });
+  RICETTE.stucco = () => crea({ seme: 34, c0: [214, 208, 196], c1: [234, 230, 220], ka: 0.5, kb: 0.35, kg: 0.06,
+    disegna(x, R, s) { for (let i = 0; i < 6; i++) macchia(x, s, R() * s, R() * s, 40 + R() * 80, rgba(180, 170, 150, 0.08)); } });
   RICETTE.foglio = foglio;
 
   const fatte = {};

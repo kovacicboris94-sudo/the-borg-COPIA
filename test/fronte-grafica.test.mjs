@@ -24,7 +24,7 @@ const mondo = {
 mondo.window = mondo; mondo.self = mondo; mondo.globalThis = mondo;
 vm.createContext(mondo);
 const carica = f => vm.runInContext(readFileSync(f, 'utf8'), mondo, { filename: f });
-['src/librerie/three.js', 'src/borgo/base.js', 'src/minigiochi/fronte/regole.js', 'src/minigiochi/fronte/texture.js', 'src/minigiochi/fronte/scenario.js', 'src/minigiochi/fronte/armi.js', 'src/minigiochi/fronte/effetti.js', 'src/minigiochi/fronte/soldato.js'].forEach(carica);
+['src/librerie/three.js', 'src/borgo/base.js', 'src/minigiochi/fronte/regole.js', 'src/minigiochi/fronte/mappe.js', 'src/minigiochi/fronte/texture.js', 'src/minigiochi/fronte/scenario.js', 'src/minigiochi/fronte/scenario-piani.js', 'src/minigiochi/fronte/armi.js', 'src/minigiochi/fronte/effetti.js', 'src/minigiochi/fronte/soldato.js'].forEach(carica);
 const B = mondo.B3, T = mondo.THREE, RG = B.FronteRegole, SC = B.FronteScenario, TX = B.FronteTex;
 
 /* ---------- attrezzi ---------- */
@@ -82,10 +82,32 @@ for (const tipo of tipi) {
   prova(tipo + ': pianta e altezza come nelle regole (' + n + ' pezzi)' + peggio, dentro && alti && veri);
 }
 
+/* ---------- mappe coi piani (dicembre 2026): ogni pezzo sta tra la sua y di partenza e la sua cima ---------- */
+console.log('Mappe coi piani: ogni pezzo sta nel suo ingombro');
+// fuori = quanto esce dalla pianta; su = quanto sta sopra la cima (corrimano, piante, testiere); giu = quanto scende sotto la base (travi)
+const TOLL2 = { albero: { fuori: 3.2, su: 0.3, giu: 0.3 }, lampione: { fuori: 0.9, su: 0.1, giu: 0.4 }, scala_ferro: { fuori: 0.05, su: 1.1, giu: 0.05 }, aiuola: { fuori: 0.1, su: 0.8, giu: 0.05 },
+  letto: { fuori: 0.05, su: 0.6, giu: 0.05 }, tetto_fab: { fuori: 0.05, su: 0.05, giu: 1.0 }, passerella: { fuori: 0.05, su: 0.05, giu: 0.3 }, muletto: { fuori: 0.2, su: 0.05, giu: 0.05 }, carro: { fuori: 0.12, su: 0.05, giu: 0.2 } };
+const PIANI = ['hotel', 'neon', 'porto', 'fabbrica'], tuttePiani = []; PIANI.forEach(id => RG.strutture(RG.MAPPE[id]).forEach(s => tuttePiani.push([id, s])));
+const tipiPiani = [...new Set(tuttePiani.map(q => q[1].tipo))];
+prova('mappe coi piani: c\'e\' un disegno per ogni tipo (' + tipiPiani.length + ' tipi)', tipiPiani.every(t => typeof SC.RICETTE[t] === 'function'));
+for (const tipo of tipiPiani) {
+  const t = TOLL2[tipo] || { fuori: 0.16, su: 0.15, giu: 0.05 }; let buono = true, n = 0, peggio = '';
+  for (const [id, s] of tuttePiani.filter(q => q[1].tipo === tipo).slice(0, 40)) {
+    const C = SC.cantiere(0), sc = new T.Scene(); SC.RICETTE[tipo](C, s, RG.MAPPE[id]); C.chiudi(sc, () => new T.MeshBasicMaterial()); n++;
+    if (!sc.children.length || !numeriVeri(sc)) { buono = false; peggio = ' vuoto o numeri rotti'; continue; }
+    const b = new T.Box3().setFromObject(sc), esce = Math.max(s.x0 - b.min.x, b.max.x - s.x1, s.z0 - b.min.z, b.max.z - s.z1);
+    if (esce > t.fuori + 1e-6) { buono = false; peggio = ' esce di ' + esce.toFixed(2) + ' m'; }
+    if (b.max.y > s.y1 + t.su + 1e-6 || b.min.y < s.y0 - t.giu - 1e-6) { buono = false; peggio = ' da ' + b.min.y.toFixed(2) + ' a ' + b.max.y.toFixed(2) + ' invece di ' + s.y0 + '-' + s.y1; }
+    if (Math.min(b.max.x - b.min.x, b.max.z - b.min.z) < Math.min(s.x1 - s.x0, s.z1 - s.z0) * 0.8) { buono = false; peggio = ' piu\' piccolo dell\'ingombro'; }
+  }
+  prova(tipo + ': pianta e altezze come nelle regole (' + n + ' pezzi)' + peggio, buono);
+}
+prova('le scalette a pioli si disegnano attaccate al muro', PIANI.every(id => { const mp = RG.MAPPE[id], C = SC.cantiere(0), sc = new T.Scene(); SC.scalette(C, mp); C.chiudi(sc, () => new T.MeshBasicMaterial()); const b = new T.Box3().setFromObject(sc); return sc.children.length > 0 && numeriVeri(sc) && RG.scalette(mp).every(L => b.max.y >= L.y1 + 0.5); }));
+
 /* ---------- le mappe intere ---------- */
 console.log('Mappe');
-const TETTO = { borgo: { mesh: 30, tri: 70000 }, cava: { mesh: 30, tri: 45000 }, ultima: { mesh: 170, tri: 190000 } };
-const mappe = [['borgo', RG.MAPPE.borgo], ['cava', RG.MAPPE.cava], ['ultima', RG.mappaUltima(4242)], ['ultima', RG.mappaUltima(987654321)]];
+const TETTO = { borgo: { mesh: 30, tri: 70000 }, cava: { mesh: 30, tri: 45000 }, ultima: { mesh: 170, tri: 190000 }, hotel: { mesh: 26, tri: 45000 }, neon: { mesh: 26, tri: 45000 }, porto: { mesh: 26, tri: 45000 }, fabbrica: { mesh: 26, tri: 45000 } };
+const mappe = [['borgo', RG.MAPPE.borgo], ['cava', RG.MAPPE.cava], ['ultima', RG.mappaUltima(4242)], ['ultima', RG.mappaUltima(987654321)], ...PIANI.map(id => [id, RG.MAPPE[id]])];
 for (const [id, mp] of mappe) {
   const prima = copia(RG.strutture(mp)), scena = new T.Scene(); let sc = null, errore = '';
   try { sc = SC.costruisci(scena, mp); } catch (e) { errore = ' (' + e.message + ')'; }
@@ -107,7 +129,7 @@ for (const [id, mp] of mappe) {
     if (/lontano/.test(m.name)) return; const p = m.geometry.attributes.position;
     for (let i = 0; i < p.count; i += 3) {
       const x = p.getX(i), y = p.getY(i), z = p.getZ(i); if (y < 0.62 || Math.abs(x) > mp.AX - 0.3 || Math.abs(z) > mp.AZ - 0.3) continue; visti++;
-      if (!lista.some(s => { const t = TOLL[s.tipo].fuori + 0.05; return x > s.x0 - t && x < s.x1 + t && z > s.z0 - t && z < s.z1 + t; })) { abusivi++; if (process.env.DOVE && abusivi < 6) console.log('     ', m.name, x.toFixed(1), y.toFixed(2), z.toFixed(1)); }
+      if (!lista.some(s => { const t = ((mp.piani && TOLL2[s.tipo]) || TOLL[s.tipo] || { fuori: 0.16 }).fuori + 0.05; return x > s.x0 - t && x < s.x1 + t && z > s.z0 - t && z < s.z1 + t; })) { abusivi++; if (process.env.DOVE && abusivi % 40 === 1) console.log('     ', m.name, x.toFixed(1), y.toFixed(2), z.toFixed(1)); }
     }
   });
   prova(nome + ': nessun ostacolo finto in mezzo al campo (' + visti + ' punti guardati)', abusivi === 0 && visti > 500);
