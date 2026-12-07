@@ -485,7 +485,7 @@
     const corre = io.corre || tasti['shift'];
     const n = Math.hypot(wx, wz) || 1, vmax = CFG.velocita * (io.bici ? 2.5 : corre ? 1.7 : 1) * (forza > 0.02 ? (0.45 + 0.55 * forza) : 0);
     // in bici c'e' piu' slancio: si prende velocita' piu' piano e, lasciando la leva, si va avanti a ruota libera per un po'
-    const acc = 1 - Math.exp(-dt * (io.bici ? (forza > 0.02 ? 5 : 3.2) : (forza > 0.02 ? 11 : 15)));
+    const acc = 1 - Math.exp(-dt * (forza > 0.02 ? 11 : 15));   // in bici come a piedi: niente scivolata lunga quando si lascia la levetta
     io.vx += (wx / n * vmax - io.vx) * acc; io.vz += (wz / n * vmax - io.vz) * acc;
     const vel = Math.hypot(io.vx, io.vz);
     if (vel > 0.01) muovi(io, io.vx * dt, io.vz * dt);
