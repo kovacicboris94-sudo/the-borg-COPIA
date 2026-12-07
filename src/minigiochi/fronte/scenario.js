@@ -178,7 +178,7 @@
 
   /* ---------- terreno: tre superfici vere mescolate da una mappa, piu' una mappa di ombre e macchie ---------- */
   function texTerreno(mp, ar, lista, leggera) {
-    const big = mp.id === 'ultima', W = leggera ? 1024 : 2048, H = big ? W : W / 2, AX = mp.AX, AZ = mp.AZ, kx = W / (2 * AX), kz = H / (2 * AZ), R = RG.caso(91 + mp.id.length * 7 + (mp.seme || 0));
+    const big = mp.id === 'ultima' || !!mp.grande, W = leggera ? 1024 : 2048, H = big ? W : W / 2, AX = mp.AX, AZ = mp.AZ, kx = W / (2 * AX), kz = H / (2 * AZ), R = RG.caso(91 + mp.id.length * 7 + (mp.seme || 0));
     const X = v => (v + AX) * kx, Z = v => (v + AZ) * kz, [ct, t] = B.tela(W, H), [cm, m] = B.tela(W, H), L = norma(ar.sole), ox = -L[0] / L[1], oz = -L[2] / L[1];
     t.fillStyle = '#808080'; t.fillRect(0, 0, W, H); m.fillStyle = '#000'; m.fillRect(0, 0, W, H); m.globalCompositeOperation = 'lighter';
     // chiazza morbida su un canale della maschera (r = seconda superficie, g = terza, b = acqua)
@@ -686,7 +686,7 @@
   }
 
   function costruisci(scena, mp) {
-    const ar = ARIA[mp.id] || ARIA.borgo, R = RG.caso(((mp.seme || 0) ^ (mp.id.length * 977)) + 13), lista = RG.strutture(mp), big = mp.id === 'ultima';
+    const ar = ARIA[mp.id] || ARIA.borgo, R = RG.caso(((mp.seme || 0) ^ (mp.id.length * 977)) + 13), lista = RG.strutture(mp), big = mp.id === 'ultima' || !!mp.grande;
     const leggera = !!(window.Gioco && window.Gioco.stato && window.Gioco.stato.grafica === 'leggera');
     const L = norma(ar.sole), nb = new T.Color(ar.nebbia[0], ar.nebbia[1], ar.nebbia[2]), mio = [];
     TX.prendi('foglio');
