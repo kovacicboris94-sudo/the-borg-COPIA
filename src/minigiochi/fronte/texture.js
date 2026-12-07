@@ -347,5 +347,5 @@
   // libera la memoria grafica (le tele restano: alla prossima partita si ricaricano da sole)
   function libera() { Object.keys(fatte).forEach(k => fatte[k].dispose()); }
 
-  B.FronteTex = { prendi, libera, RITAGLI, NOMI: Object.keys(RICETTE), campi, crea, rgba };
+  B.FronteTex = { prendi, libera, RITAGLI, NOMI: Object.keys(RICETTE), campi, crea, rgba, RICETTE, giro, macchia, sassi, crepa };
 })();

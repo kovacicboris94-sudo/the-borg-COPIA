@@ -270,6 +270,8 @@
       const pr = new T.Mesh(new T.BoxGeometry(1.2, 3.2, 3.0), new T.MeshBasicMaterial()); pr.position.set(px - 0.3, 1.6, pz); pr.visible = false; scena.add(pr);
       toccabili.push({ obj: pr, tipo: 'azione', testo: 'Zona Nova: battle royale futuristico a squadre, ti lanci dalla nave sulla Colonia Nova' });
       porte.push({ id: 'gioco-nova', nome: 'Zona Nova', testo: 'Gioca a Zona Nova', gioco: 'nova', x: px - 1.6, z: pz, r: 2.0 });
+      // i pezzi 3D della mappa (rocce, navetta...) si scaricano subito, cosi' quando si entra nel varco sono pronti
+      setTimeout(() => { if (B.NovaPezzi) B.NovaPezzi.carica(); }, 1200);
     })();
 
     /* ---------- SALA CENTRALE: CORSA IN BARCA (una vasca d'acqua vera con la barchetta, il pontile e le boe) ---------- */

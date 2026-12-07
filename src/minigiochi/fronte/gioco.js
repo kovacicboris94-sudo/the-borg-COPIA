@@ -1625,7 +1625,14 @@ body.fr-attivo #fr-hud{display:block}
     try { screen.orientation.unlock(); } catch (e) { } orienta();
   };
   // Zona Nova si apre dalla Sala Giochi come un gioco a se'
-  B.Nova = { avvia: () => F.avvia('nova'), get attivo() { return F.attivo && variante === 'nova'; } };
+  B.Nova = { avvia: () => {
+    // aspetta i pezzi 3D della mappa (di solito sono gia' arrivati); al massimo 6 secondi, poi parte lo stesso
+    const pz = B.NovaPezzi; if (!pz || pz.pronti()) return F.avvia('nova');
+    const msg = document.createElement('div'); msg.className = 'fr-carica-nova'; msg.textContent = 'Carico la Colonia Nova…';
+    msg.style.cssText = 'position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:9999;padding:14px 22px;border-radius:12px;background:rgba(10,12,24,.92);border:1px solid rgba(65,230,255,.5);color:#e9fbff;font:600 15px system-ui,sans-serif;letter-spacing:.04em;pointer-events:none';
+    document.body.appendChild(msg);
+    let via = false; const vai = () => { if (via) return; via = true; msg.remove(); F.avvia('nova'); }; pz.carica().then(vai, vai); setTimeout(vai, 6000);
+  }, get attivo() { return F.attivo && variante === 'nova'; } };
   // per le prove automatiche
   F._s = () => ({ mirK, tCambio, azione, C, stato, modo: modo.id, soldati, io, punti, vinti, round, lampioni, sig, tGara, mp, bottino, sel, gara, cerchi, variante, selN, nave, tNave, mappaAperta });
   F._nv = { lancia: s => lanciaDaNave(s || io), aggancia: (s, fv) => aggancia(s || io, fv), mappa: si => apriMappa(si), inAria, nave: () => nave, naveMesh: () => naveMesh };
