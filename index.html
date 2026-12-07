@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="utf-8">
-  <meta name="versione" content="6c9c7c93e91e">
+  <meta name="versione" content="76f9b75c1f73">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
@@ -20453,6 +20453,8 @@ body.nc-attivo #nc-hud{display:block}
   'use strict';
   const B = window.B3 = window.B3 || {};
   const PI = Math.PI, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  // il corpo: passo = gradino che si sale camminando, alt = altezza in piedi, r = ingombro, rApp = quanto piede serve per stare su un bordo, scala = metri al secondo sulle scalette
+  const FIS = { passo: 0.45, alt: 1.8, r: 0.38, rApp: 0.22, grav: 17, salto: 5.4, scala: 3.2, presa: 0.8 };
 
   /* numeri casuali ripetibili: stesso seme, stessa sequenza (anche su telefoni diversi) */
   function caso(seme) {
@@ -20695,7 +20697,7 @@ body.nc-attivo #nc-hud{display:block}
       siti: [{ id: 'A', x: 17, z: -11 }, { id: 'B', x: 15, z: 9 }]
     }
   };
-  const ELENCO_MAPPE = ['borgo', 'cava'];
+  const ELENCO_MAPPE = ['borgo', 'cava'];   // le mappe con piani, tetti e scale si aggiungono da mappe.js
   // dove si nasce: ogni squadra sul suo lato, file di punti dietro le coperture
   function rinascite(mp, team) {
     const s = team ? 1 : -1, out = [];
@@ -20708,14 +20710,32 @@ body.nc-attivo #nc-hud{display:block}
     if (mp.lista) return mp.lista;
     if (cacheS.has(mp)) return cacheS.get(mp);
     const out = [];
-    mp.meta.forEach(s => { out.push(Object.assign({}, s)); if (s.sim !== false) out.push(Object.assign({}, s, { x: -s.x, z: -s.z })); });
+    mp.meta.forEach(s => { if (s.t === 'l') return; out.push(Object.assign({}, s)); if (s.sim !== false) out.push(Object.assign({}, s, { x: -s.x, z: -s.z })); });
     out.forEach((s, i) => { s.i = i; limiti(s); });
     cacheS.set(mp, out); return out;
   }
+  /* y = dove comincia il pezzo (0 = a terra: pavimenti dei piani, passerelle e architravi stanno in alto), h = quanto e' alto */
   function limiti(s) {
     if (s.t === 'b') { s.x0 = s.x - s.w / 2; s.x1 = s.x + s.w / 2; s.z0 = s.z - s.d / 2; s.z1 = s.z + s.d / 2; }
     else { s.x0 = s.x - s.r; s.x1 = s.x + s.r; s.z0 = s.z - s.r; s.z1 = s.z + s.r; }
+    s.y0 = s.y || 0; s.y1 = s.y0 + s.h;
     return s;
+  }
+  /* scalette a pioli: x, z = centro sul muro (o sul bordo della passerella), nx, nz = verso dove si sta per salire, w = larghezza, y0 -> y1 */
+  const cacheL = new WeakMap();
+  function scalette(mp) {
+    if (cacheL.has(mp)) return cacheL.get(mp);
+    const out = [];
+    (mp.meta || []).forEach(s => { if (s.t !== 'l') return; const a = Object.assign({ w: 0.8, y0: 0 }, s); out.push(a); if (s.sim !== false) out.push(Object.assign({}, a, { x: -a.x, z: -a.z, nx: -a.nx, nz: -a.nz })); });
+    cacheL.set(mp, out); return out;
+  }
+  /* una rampa di gradini: (x, z) = centro del bordo dove si comincia a salire, dir = verso dove si sale ('E' +x, 'O' -x, 'S' +z, 'N' -z).
+     Ogni gradino e' un pezzo pieno (alzata 0,3 al massimo, pedata 0,4): si sale camminando. Il piano d'arrivo comincia a n * 0,4 m. */
+  function gradini(x, z, dir, larg, y0, y1, extra) {
+    const n = Math.max(1, Math.ceil((y1 - y0) / 0.3 - 1e-6)), al = (y1 - y0) / n, run = 0.4, out = [];
+    const dx = dir === 'E' ? 1 : dir === 'O' ? -1 : 0, dz = dir === 'S' ? 1 : dir === 'N' ? -1 : 0;
+    for (let k = 1; k <= n; k++) { const c = (k - 0.5) * run; out.push(Object.assign({ t: 'b', tipo: 'gradino', x: +(x + dx * c).toFixed(3), z: +(z + dz * c).toFixed(3), w: dx ? run : larg, d: dx ? larg : run, y: y0, h: +(al * k).toFixed(4), k, n, dir }, extra || {})); }
+    return out;
   }
 
   /* ---------- Ultima Luce: la valle, il bottino e la zona ---------- */
@@ -20826,14 +20846,115 @@ body.nc-attivo #nc-hud{display:block}
   const fuoriZona = (z, x, y) => Math.hypot(x - z.x, y - z.z) > z.r;
 
   /* ---------- spazio libero e movimento ---------- */
-  function liberoIn(lista, AX, AZ, x, z, r) {
+  /* senza y: conta tutto (come una pianta). Con y (i piedi) e alt: conta solo quello che sta tra un passo sopra i piedi e la testa */
+  function liberoIn(lista, AX, AZ, x, z, r, y, alt) {
     if (Math.abs(x) > AX - r || Math.abs(z) > AZ - r) return false;
+    const su = y === undefined ? -Infinity : y + FIS.passo, testa = y === undefined ? Infinity : y + (alt || FIS.alt);
     for (let i = 0; i < lista.length; i++) {
       const s = lista[i]; if (x < s.x0 - r || x > s.x1 + r || z < s.z0 - r || z > s.z1 + r) continue;
+      if (s.y1 <= su || s.y0 >= testa) continue;
       if (s.t === 'b') { if (distBox(s, x, z) < r) return false; }
       else if ((x - s.x) * (x - s.x) + (z - s.z) * (z - s.z) < (r + s.r) * (r + s.r)) return false;
     }
     return true;
+  }
+
+  // tocca il cerchio (x, z, r)?
+  const tocca = (s, x, z, r) => x >= s.x0 - r && x <= s.x1 + r && z >= s.z0 - r && z <= s.z1 + r && (s.t === 'b' ? distBox(s, x, z) <= r : Math.hypot(x - s.x, z - s.z) <= s.r + r);
+  /* dove si appoggiano i piedi: il piano piu' alto sotto (x, z) che non supera y di piu' di un passo (0 = terra) */
+  function suolo(lista, x, z, y, r) {
+    r = r === undefined ? FIS.rApp : r; let g = 0;
+    for (let i = 0; i < lista.length; i++) { const s = lista[i]; if (s.y1 > g && s.y1 <= y + FIS.passo + 1e-6 && tocca(s, x, z, r)) g = s.y1; }
+    return g;
+  }
+  /* il soffitto: il fondo piu' basso di quello che sta sopra la testa (Infinity = cielo aperto) */
+  function soffitto(lista, x, z, y, r) {
+    r = r === undefined ? FIS.rApp : r; let c = Infinity;
+    for (let i = 0; i < lista.length; i++) { const s = lista[i]; if (s.y0 < c && s.y0 > y + FIS.passo && tocca(s, x, z, r)) c = s.y0; }
+    return c;
+  }
+  // un punto e' dentro un pezzo? (granate)
+  function dentro(lista, x, y, z) {
+    for (let i = 0; i < lista.length; i++) { const s = lista[i]; if (y < s.y0 || y > s.y1 || x < s.x0 || x > s.x1 || z < s.z0 || z > s.z1) continue; if (s.t === 'b' || Math.hypot(x - s.x, z - s.z) < s.r) return s; }
+    return null;
+  }
+
+  /* ---------- il corpo: camminare, gradini, salti, cadute e scalette (uguale per il giocatore e per i bot) ---------- */
+  // la scaletta qui vicino: davanti (fino a 0,8 m dal muro) e tra la sua base e la cima
+  function scalaVicina(scal, x, z, y) {
+    if (!scal) return null;
+    for (let i = 0; i < scal.length; i++) {
+      const L = scal[i], dx = x - L.x, dz = z - L.z, dn = dx * L.nx + dz * L.nz, u = -dx * L.nz + dz * L.nx;
+      if (dn > -0.15 && dn < FIS.presa && Math.abs(u) < L.w / 2 + 0.2 && y > L.y0 - 0.1 && y < L.y1 + 0.3) return L;
+    }
+    return null;
+  }
+  function muovi3(m, s, dx, dz, aTerra) {
+    const R = m.r || FIS.r, n = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dz)) / 0.15)), sx = dx / n, sz = dz / n, alt = s.alt || FIS.alt; let mosso = false;
+    for (let i = 0; i < n; i++) {
+      let ok = false;
+      if (liberoIn(m.lista, m.AX, m.AZ, s.x + sx, s.z + sz, R, s.y, alt)) { s.x += sx; s.z += sz; ok = true; }
+      else {
+        if (Math.abs(sx) > 1e-5 && liberoIn(m.lista, m.AX, m.AZ, s.x + sx, s.z, R, s.y, alt)) { s.x += sx; ok = true; }
+        if (Math.abs(sz) > 1e-5 && liberoIn(m.lista, m.AX, m.AZ, s.x, s.z + sz, R, s.y, alt)) { s.z += sz; ok = true; }
+        // contro uno spigolo: si scivola di lato girando un poco
+        if (!ok) for (const a of [0.7, -0.7, 1.3, -1.3]) { const c = Math.cos(a) * 0.8, n = Math.sin(a) * 0.8, qx = sx * c - sz * n, qz = sx * n + sz * c; if (liberoIn(m.lista, m.AX, m.AZ, s.x + qx, s.z + qz, R, s.y, alt)) { s.x += qx; s.z += qz; ok = true; break; } }
+      }
+      if (!ok) break; mosso = true;
+      if (aTerra) { const g = suolo(m.lista, s.x, s.z, s.y); if (g > s.y) s.y = g; }   // il gradino si sale camminando
+    }
+    return mosso;
+  }
+  /* un passo di fisica. m = { lista, scal, AX, AZ }, s = soldato { x, y, z, vy, alt, scala }, c = { vx, vz (m/s), salta }.
+     Restituisce { mosso, aTerra, scala } */
+  function passoFisico(m, s, c, dt) {
+    const sp = Math.hypot(c.vx || 0, c.vz || 0);
+    let terra = suolo(m.lista, s.x, s.z, s.y);
+    const aTerra = s.y <= terra + 0.02 && (s.vy || 0) <= 0;
+    // --- la scaletta ---
+    let L = s.scala && scalaVicina([s.scala], s.x, s.z, s.y) ? s.scala : null;
+    if (!L) {
+      const q = scalaVicina(m.scal, s.x, s.z, s.y);
+      if (q) {
+        const verso = sp > 0.1 ? -((c.vx || 0) * q.nx + (c.vz || 0) * q.nz) / sp : 0;
+        if ((verso > 0.35 && s.y < q.y1 - 0.05) || (!aTerra && (s.vy || 0) <= 0 && s.y > q.y0 + 0.3 && s.y < q.y1 - 0.02)) L = q;
+      }
+    }
+    if (L && c.salta && s.y > L.y0 + 0.2) { s.scala = null; s.vy = FIS.salto * 0.5; s.x += L.nx * 0.25; s.z += L.nz * 0.25; L = null; c = Object.assign({}, c, { salta: false }); }
+    if (L) {
+      s.scala = L; s.vy = 0;
+      const verso = sp > 0.1 ? -((c.vx || 0) * L.nx + (c.vz || 0) * L.nz) / sp : 0;
+      // ci si tiene alla scaletta: davanti al muro, in mezzo ai montanti
+      const dx = s.x - L.x, dz = s.z - L.z, dn = dx * L.nx + dz * L.nz, u = -dx * L.nz + dz * L.nx, k = Math.min(1, dt * 10);
+      const dn2 = dn + ((m.r || FIS.r) + 0.08 - dn) * k, u2 = u * (1 - k);
+      s.x = L.x + L.nx * dn2 - L.nz * u2; s.z = L.z + L.nz * dn2 + L.nx * u2;
+      if (Math.abs(verso) > 0.2) s.y += Math.sign(verso) * FIS.scala * dt;
+      if (s.y >= L.y1) {
+        s.y = L.y1;
+        // in cima: chi spinge verso il muro scende sul tetto
+        if (verso > 0.2) { s.scala = null; muovi3(m, s, (c.vx || 0) * dt, (c.vz || 0) * dt, true); }
+        return { mosso: true, aTerra: false, scala: true };
+      }
+      terra = suolo(m.lista, s.x, s.z, s.y);
+      if (s.y <= terra) { s.y = terra; if (verso <= 0.2) s.scala = null; }   // giu' in fondo si lascia la scaletta
+      return { mosso: true, aTerra: s.y <= terra, scala: !!s.scala };
+    }
+    s.scala = null;
+    // --- camminare ---
+    const mosso = sp > 1e-4 ? muovi3(m, s, (c.vx || 0) * dt, (c.vz || 0) * dt, aTerra) : false;
+    // --- salto, caduta, gradini in discesa ---
+    terra = suolo(m.lista, s.x, s.z, s.y);
+    if (c.salta && aTerra) s.vy = FIS.salto;
+    if ((s.vy || 0) > 0 || s.y > terra + 0.001) {
+      if ((s.vy || 0) <= 0 && aTerra && s.y - terra <= FIS.passo + 0.01) { s.y = terra; s.vy = 0; }
+      else {
+        s.vy = (s.vy || 0) - FIS.grav * dt; let ny = s.y + s.vy * dt;
+        if (s.vy > 0) { const tetto = soffitto(m.lista, s.x, s.z, s.y, (m.r || FIS.r) * 0.8); if (ny + (s.alt || FIS.alt) > tetto) { ny = Math.max(s.y, tetto - (s.alt || FIS.alt)); s.vy = 0; } }
+        if (ny <= terra) { ny = terra; s.vy = 0; }
+        s.y = ny;
+      }
+    } else { s.y = terra; s.vy = 0; }
+    return { mosso, aTerra: s.y <= terra + 0.001 && s.vy <= 0, scala: false };
   }
 
   /* ---------- colpi: raggio contro strutture e soldati ----------
@@ -20849,8 +20970,8 @@ body.nc-attivo #nc-hud{display:block}
     if (tmax < 0) return Infinity;
     return tmin >= 0 ? tmin : 0;
   }
-  function raggioCil(ox, oy, oz, dx, dy, dz, cx, cz, r, h) {
-    let best = Infinity;
+  function raggioCil(ox, oy, oz, dx, dy, dz, cx, cz, r, h, y0) {
+    let best = Infinity; if (y0) { oy -= y0; }
     const px = ox - cx, pz = oz - cz, a = dx * dx + dz * dz, b = 2 * (px * dx + pz * dz), c = px * px + pz * pz - r * r;
     if (c <= 0 && oy >= 0 && oy <= h) return 0;
     if (a > 1e-9) { const D = b * b - 4 * a * c; if (D >= 0) { const t = (-b - Math.sqrt(D)) / (2 * a); if (t >= 0) { const y = oy + dy * t; if (y >= 0 && y <= h) best = t; } } }
@@ -20861,8 +20982,8 @@ body.nc-attivo #nc-hud{display:block}
     let best = max;
     const ex = o.x + d.x * max, ez = o.z + d.z * max, bx0 = Math.min(o.x, ex), bx1 = Math.max(o.x, ex), bz0 = Math.min(o.z, ez), bz1 = Math.max(o.z, ez);
     for (let i = 0; i < lista.length; i++) {
-      const s = lista[i]; if (s.x1 < bx0 || s.x0 > bx1 || s.z1 < bz0 || s.z0 > bz1) continue;
-      const t = s.t === 'b' ? raggioBox(o.x, o.y, o.z, d.x, d.y, d.z, s.x0, 0, s.z0, s.x1, s.h, s.z1) : raggioCil(o.x, o.y, o.z, d.x, d.y, d.z, s.x, s.z, s.r, s.h);
+      const s = lista[i]; if (s.passa || s.x1 < bx0 || s.x0 > bx1 || s.z1 < bz0 || s.z0 > bz1) continue;   // passa = ringhiere: i colpi passano tra le sbarre
+      const t = s.t === 'b' ? raggioBox(o.x, o.y, o.z, d.x, d.y, d.z, s.x0, s.y0 || 0, s.z0, s.x1, s.y1 === undefined ? s.h : s.y1, s.z1) : raggioCil(o.x, o.y, o.z, d.x, d.y, d.z, s.x, s.z, s.r, s.h, s.y0 || 0);
       if (t < best) best = t;
     }
     return best;
@@ -20890,54 +21011,161 @@ body.nc-attivo #nc-hud{display:block}
   }
   const direzione = (yaw, pitch) => ({ x: Math.sin(yaw) * Math.cos(pitch), y: Math.sin(pitch), z: Math.cos(yaw) * Math.cos(pitch) });
 
-  /* ---------- percorsi dei bot (griglia e A*) ---------- */
+  /* ---------- percorsi dei bot: griglia a piani e A* ----------
+     Ogni cella puo' avere piu' "posti" uno sopra l'altro (terra, gradini, pavimento del primo piano, tetto...).
+     Da un posto si va a quello accanto camminando (dislivello fino a un passo), saltando (su un gradino alto fino a 1 m
+     o sopra un vuoto fino a 2 m), lasciandosi cadere (fino a 8 m) o con una scaletta. Le mappe vecchie (senza piani) hanno
+     solo la terra: per loro e' la griglia di sempre. */
+  const MOSSE = ['cammina', 'giu', 'salto', 'scala'];
   function griglia(mp, passo, r) {
     passo = passo || 1; r = r === undefined ? 0.5 : r;
-    const lista = strutture(mp), W = Math.floor(2 * mp.AX / passo), H = Math.floor(2 * mp.AZ / passo), b = new Uint8Array(W * H);
-    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const x = -mp.AX + (i + 0.5) * passo, z = -mp.AZ + (j + 0.5) * passo; b[j * W + i] = liberoIn(lista, mp.AX, mp.AZ, x, z, r) ? 0 : 1; }
-    return { W, H, passo, AX: mp.AX, AZ: mp.AZ, b };
+    const lista = strutture(mp), scal = scalette(mp), W = Math.floor(2 * mp.AX / passo), H = Math.floor(2 * mp.AZ / passo), piani = !!mp.piani;
+    const nx = [], nz = [], ny = [], inizio = new Int32Array(W * H + 1);
+    // i pezzi vicini a ogni quadrato di 2 m (per non guardare tutta la mappa a ogni prova)
+    const QB = 2, BW = Math.ceil(2 * mp.AX / QB) + 1, BH = Math.ceil(2 * mp.AZ / QB) + 1, secchi = [];
+    for (let j = 0; j < BH; j++) for (let i = 0; i < BW; i++) { const x0 = -mp.AX + i * QB - 1.2, z0 = -mp.AZ + j * QB - 1.2, x1 = x0 + QB + 2.4, z1 = z0 + QB + 2.4; secchi.push(lista.filter(s => s.x1 >= x0 && s.x0 <= x1 && s.z1 >= z0 && s.z0 <= z1)); }
+    const vic = (x, z) => secchi[clamp(Math.floor((z + mp.AZ) / QB), 0, BH - 1) * BW + clamp(Math.floor((x + mp.AX) / QB), 0, BW - 1)];
+    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+      const k = j * W + i, x = -mp.AX + (i + 0.5) * passo, z = -mp.AZ + (j + 0.5) * passo; inizio[k] = nx.length;
+      const alt = [0], lv = vic(x, z);
+      if (piani) for (let q = 0; q < lv.length; q++) { const s = lv[q]; if (s.t === 'b' && Math.min(s.w, s.d) >= 0.5 && x >= s.x0 && x <= s.x1 && z >= s.z0 && z <= s.z1 && alt.indexOf(s.y1) < 0) alt.push(s.y1); }   // sopra ringhiere e parapetti non ci si ferma
+      alt.sort((a, b) => a - b);
+      for (const y of alt) {
+        if (piani ? !liberoIn(lv, mp.AX, mp.AZ, x, z, r, y, FIS.alt) : !liberoIn(lv, mp.AX, mp.AZ, x, z, r)) continue;
+        if (piani && suolo(lv, x, z, y, 0) !== y) continue;   // davvero appoggiati li'
+        nx.push(x); nz.push(z); ny.push(y);
+      }
+    }
+    inizio[W * H] = nx.length;
+    const N = nx.length, g = { W, H, passo, AX: mp.AX, AZ: mp.AZ, N, nx: Float32Array.from(nx), nz: Float32Array.from(nz), ny: Float32Array.from(ny), inizio, piani };
+    // vecchio formato: celle bloccate a terra
+    g.b = new Uint8Array(W * H).fill(1); for (let k = 0; k < W * H; k++) for (let n = inizio[k]; n < inizio[k + 1]; n++) if (ny[n] === 0) g.b[k] = 0;
+    // archi
+    const da = [], ar = [], co = [], ti = [], posto = (i, j, y, tol) => { if (i < 0 || j < 0 || i >= W || j >= H) return -1; const k = j * W + i; let best = -1, bd = tol; for (let n = inizio[k]; n < inizio[k + 1]; n++) { const d = Math.abs(ny[n] - y); if (d <= bd) { bd = d; best = n; } } return best; };
+    const posti = (i, j) => { if (i < 0 || j < 0 || i >= W || j >= H) return []; const k = j * W + i, o = []; for (let n = inizio[k]; n < inizio[k + 1]; n++) o.push(n); return o; };
+    const arco = (a, b, c, t) => { da.push(a); ar.push(b); co.push(c); ti.push(t); };
+    // il tratto da a a b e' libero all'altezza y (passaggio stretto: raggio 0.3)
+    const libero = (x0, z0, x1, z1, y) => { const L = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.ceil(L / 0.25)); for (let q = 1; q < n; q++) { const f = q / n, x = x0 + (x1 - x0) * f, z = z0 + (z1 - z0) * f; if (!liberoIn(vic(x, z), mp.AX, mp.AZ, x, z, 0.3, y, FIS.alt)) return false; } return true; };
+    const sotto = (x, z, y) => suolo(vic(x, z), x, z, y, 0.05) >= y - 0.05;   // c'e' un pavimento a quell'altezza
+    // per saltare o cadere da a a b serve aria libera dal piano piu' basso fino alla testa sul piano piu' alto
+    const colonna = (a, b) => { const lo = ny[a] < ny[b] ? a : b, hi = lo === a ? b : a; return liberoIn(vic(nx[lo], nz[lo]), mp.AX, mp.AZ, nx[lo], nz[lo], 0.3, ny[lo], ny[hi] - ny[lo] + FIS.alt); };
+    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) for (const a of posti(i, j)) {
+      const ya = ny[a];
+      // salti e cadute partono solo dal bordo di un piano (accanto c'e' un vuoto o un dislivello)
+      let bordo = false; if (piani) for (let dj = -1; dj <= 1 && !bordo; dj++) for (let di = -1; di <= 1; di++) if ((di || dj) && posto(i + di, j + dj, ya, FIS.passo) < 0) { bordo = true; break; }
+      for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+        if (!di && !dj) continue;
+        const diag = di && dj, base = diag ? 1.414 : 1;
+        for (const b of posti(i + di, j + dj)) {
+          const dy = ny[b] - ya;
+          if (Math.abs(dy) <= FIS.passo + 1e-6) {
+            // niente angoli tagliati: anche le due celle di lato devono avere un posto a quell'altezza
+            if (diag && (posto(i + di, j, ya, FIS.passo) < 0 || posto(i, j + dj, ya, FIS.passo) < 0)) continue;
+            arco(a, b, base + Math.abs(dy), 0);
+          } else if (piani && dy > 0 && dy <= 1.0 && colonna(a, b) && libero(nx[a], nz[a], nx[b], nz[b], ny[b])) arco(a, b, base + 3, 2);
+          else if (piani && dy < 0 && dy >= -8 && colonna(a, b) && libero(nx[a], nz[a], nx[b], nz[b], ya)) arco(a, b, base + 1 - dy * 0.3, 1);
+        }
+        if (!piani || !bordo) continue;
+        // due o piu' celle in la': caduta da un bordo, salto su un gradino alto o sopra un vuoto
+        for (let d = 2; d <= 4; d++) {
+          const ii = i + di * d, jj = j + dj * d, dist = d * base * passo;
+          for (const b of posti(ii, jj)) {
+            const dy = ny[b] - ya, mezzo = { x: (nx[a] + nx[b]) / 2, z: (nz[a] + nz[b]) / 2 };
+            if (Math.abs(dy) <= FIS.passo && sotto(mezzo.x, mezzo.z, ya)) continue;   // ci si arriva camminando
+            if (Math.abs(dy) > 0.05 && !colonna(a, b)) continue;
+            if (dy < -FIS.passo && dy >= -8 && dist <= 1.05 && libero(nx[a], nz[a], nx[b], nz[b], ya)) arco(a, b, d * base + 1 - dy * 0.3, 1);
+            else if (dy > FIS.passo && dy <= 1.0 && dist <= 1.05 && libero(nx[a], nz[a], nx[b], nz[b], ny[b])) arco(a, b, d * base + 3, 2);
+            else if (dy <= 0.3 && dy >= -6 && dist <= 2.05 && libero(nx[a], nz[a], nx[b], nz[b], ya + 0.3)) arco(a, b, d * base * 1.5 + 3 - Math.min(0, dy) * 0.3, 2);
+          }
+        }
+      }
+    }
+    // scalette: dal piede alla cima e ritorno
+    g.scal = scal.map(L => {
+      const cel = (x, z) => [clamp(Math.floor((x + mp.AX) / passo), 0, W - 1), clamp(Math.floor((z + mp.AZ) / passo), 0, H - 1)];
+      const vicino = (x, z, y) => { const [ci, cj] = cel(x, z); let best = -1, bd = 9; for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) for (const n of posti(ci + di, cj + dj)) { if (Math.abs(ny[n] - y) > 0.1) continue; const d = Math.hypot(nx[n] - x, nz[n] - z); if (d < bd) { bd = d; best = n; } } return best; };
+      const a = vicino(L.x + L.nx * 0.7, L.z + L.nz * 0.7, L.y0), b = vicino(L.x - L.nx * 0.55, L.z - L.nz * 0.55, L.y1);
+      if (a >= 0 && b >= 0) { const c = (L.y1 - L.y0) * 1.3 + 2; arco(a, b, c, 3); arco(b, a, c, 3); }
+      return [a, b];
+    });
+    // archi raccolti per partenza
+    const E = da.length, cnt = new Int32Array(N + 1); for (let e = 0; e < E; e++) cnt[da[e] + 1]++; for (let n = 0; n < N; n++) cnt[n + 1] += cnt[n];
+    const ea = new Int32Array(E), ec = new Float32Array(E), et = new Uint8Array(E), pos = cnt.slice(0, N);
+    for (let e = 0; e < E; e++) { const q = pos[da[e]]++; ea[q] = ar[e]; ec[q] = co[e]; et[q] = ti[e]; }
+    Object.assign(g, { ep: cnt, ea, ec, et, E, vic, AXm: mp.AX, AZm: mp.AZ });
+    return g;
   }
   const cella = (g, x, z) => [clamp(Math.floor((x + g.AX) / g.passo), 0, g.W - 1), clamp(Math.floor((z + g.AZ) / g.passo), 0, g.H - 1)];
   const centro = (g, i, j) => ({ x: -g.AX + (i + 0.5) * g.passo, z: -g.AZ + (j + 0.5) * g.passo });
   const bloccata = (g, i, j) => i < 0 || j < 0 || i >= g.W || j >= g.H || g.b[j * g.W + i] === 1;
-  // cella libera piu' vicina (se il punto e' dentro un ostacolo)
-  function liberaVicina(g, i, j) {
-    if (!bloccata(g, i, j)) return [i, j];
-    for (let k = 1; k < 12; k++) for (let a = -k; a <= k; a++) for (const [x, y] of [[i + a, j - k], [i + a, j + k], [i - k, j + a], [i + k, j + a]]) if (!bloccata(g, x, y)) return [x, y];
-    return null;
+  // il posto della griglia piu' vicino a un punto (x, z, y): prima l'altezza giusta, poi la distanza
+  function postoVicino(g, p, raggio) {
+    const [i, j] = cella(g, p.x, p.z), y = p.y || 0; let best = -1, bv = Infinity;
+    for (let k = 0; k <= (raggio || 12) && (best < 0 || k <= 2); k++) for (let dj = -k; dj <= k; dj++) for (let di = -k; di <= k; di++) {
+      if (Math.max(Math.abs(di), Math.abs(dj)) !== k) continue; const ii = i + di, jj = j + dj; if (ii < 0 || jj < 0 || ii >= g.W || jj >= g.H) continue;
+      const c = jj * g.W + ii; for (let n = g.inizio[c]; n < g.inizio[c + 1]; n++) { const dy = g.ny[n] - y, v = Math.hypot(g.nx[n] - p.x, g.nz[n] - p.z) + (dy > FIS.passo ? 6 + dy * 3 : Math.abs(dy) * 2.5); if (v < bv) { bv = v; best = n; } }
+    }
+    return best;
   }
+  // via = [{ x, z, y, t }]: t = come ci si arriva ('cammina', 'giu', 'salto', 'scala')
   function percorso(g, da, a, maxNodi) {
-    const s0 = liberaVicina(g, ...cella(g, da.x, da.z)), s1 = liberaVicina(g, ...cella(g, a.x, a.z)); if (!s0 || !s1) return null;
-    const W = g.W, N = W * g.H, st = s0[1] * W + s0[0], fi = s1[1] * W + s1[0];
-    if (st === fi) return [{ x: a.x, z: a.z }];
-    const gs = new Float32Array(N).fill(Infinity), da0 = new Int32Array(N).fill(-1), chiuso = new Uint8Array(N);
+    const st = postoVicino(g, da), fi = postoVicino(g, a); if (st < 0 || fi < 0) return null;
+    if (st === fi) return [{ x: a.x, z: a.z, y: g.ny[fi], t: 'cammina' }];
+    const N = g.N, gs = new Float32Array(N).fill(Infinity), da0 = new Int32Array(N).fill(-1), dt0 = new Uint8Array(N), chiuso = new Uint8Array(N);
     const heap = [], push = (k, f) => { heap.push([f, k]); let i = heap.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; const q = heap[p]; heap[p] = heap[i]; heap[i] = q; i = p; } };
     const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === i) break; const q = heap[m]; heap[m] = heap[i]; heap[i] = q; i = m; } } return top; };
-    const hx = s1[0], hz = s1[1], h = k => { const dx = Math.abs(k % W - hx), dz = Math.abs(((k / W) | 0) - hz); return Math.max(dx, dz) + 0.414 * Math.min(dx, dz); };
+    const hx = g.nx[fi], hz = g.nz[fi], hy = g.ny[fi], h = k => { const dx = Math.abs(g.nx[k] - hx) / g.passo, dz = Math.abs(g.nz[k] - hz) / g.passo; return Math.max(dx, dz) + 0.414 * Math.min(dx, dz) + Math.abs(g.ny[k] - hy) * 0.5; };
     gs[st] = 0; push(st, h(st)); let nodi = 0, trovato = false;
     while (heap.length) {
       const [, k] = pop(); if (chiuso[k]) continue; chiuso[k] = 1;
       if (k === fi) { trovato = true; break; }
       if (++nodi > (maxNodi || 60000)) break;
-      const i = k % W, j = (k / W) | 0;
-      for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
-        if (!di && !dj) continue; const ni = i + di, nj = j + dj; if (bloccata(g, ni, nj)) continue;
-        if (di && dj && (bloccata(g, i + di, j) || bloccata(g, i, j + dj))) continue;   // niente angoli tagliati
-        const nk = nj * W + ni, c = gs[k] + (di && dj ? 1.414 : 1); if (c < gs[nk]) { gs[nk] = c; da0[nk] = k; push(nk, c + h(nk)); }
-      }
+      for (let e = g.ep[k]; e < g.ep[k + 1]; e++) { const nk = g.ea[e], c = gs[k] + g.ec[e]; if (c < gs[nk]) { gs[nk] = c; da0[nk] = k; dt0[nk] = g.et[e]; push(nk, c + h(nk)); } }
     }
     if (!trovato) return null;
-    const celle = []; for (let k = fi; k !== -1; k = da0[k]) celle.push(k); celle.reverse();
-    // si tengono solo i punti dove cambia direzione, saltando quelli in linea retta libera
-    const pt = celle.map(k => centro(g, k % W, (k / W) | 0)); pt[pt.length - 1] = { x: a.x, z: a.z };
+    const nodi_ = []; for (let k = fi; k !== -1; k = da0[k]) nodi_.push(k); nodi_.reverse();
+    const pt = nodi_.map(k => ({ x: g.nx[k], z: g.nz[k], y: g.ny[k], t: MOSSE[dt0[k]] })); pt[0].t = 'cammina';
+    pt[pt.length - 1] = { x: a.x, z: a.z, y: pt[pt.length - 1].y, t: pt[pt.length - 1].t };
+    // si tengono solo i punti dove cambia direzione, saltando quelli in linea retta libera sullo stesso piano
+    // se il bot non sta proprio sul primo posto, ci passa prima (cosi' non taglia gli spigoli)
     const out = []; let cur = 0;
-    while (cur < pt.length - 1) { let nx = pt.length - 1; while (nx > cur + 1 && !lineaLibera(g, pt[cur], pt[nx])) nx--; out.push(pt[nx]); cur = nx; }
+    if (Math.hypot(da.x - pt[0].x, da.z - pt[0].z) > 0.3 && !lineaLibera(g, { x: da.x, z: da.z, y: pt[0].y }, pt[Math.min(1, pt.length - 1)])) out.push(pt[0]);
+    while (cur < pt.length - 1) {
+      let nx = cur + 1;
+      for (let q = pt.length - 1; q > cur + 1; q--) {
+        let piatto = true; for (let r = cur + 1; r <= q; r++) if (pt[r].t !== 'cammina' || Math.abs(pt[r].y - pt[cur].y) > 0.01) { piatto = false; break; }
+        if (piatto && lineaLibera(g, pt[cur], pt[q])) { nx = q; break; }
+      }
+      out.push(pt[nx]); cur = nx;
+    }
     return out;
   }
+  // in linea retta da a a b sullo stesso piano: ogni punto ha un posto della griglia e c'e' spazio per il corpo intero
   function lineaLibera(g, a, b) {
-    const L = Math.hypot(b.x - a.x, b.z - a.z), n = Math.max(1, Math.ceil(L / (g.passo * 0.45)));
-    for (let k = 1; k < n; k++) { const x = a.x + (b.x - a.x) * k / n, z = a.z + (b.z - a.z) * k / n, [i, j] = cella(g, x, z); if (bloccata(g, i, j)) return false; }
+    const y = a.y || 0, L = Math.hypot(b.x - a.x, b.z - a.z), n = Math.max(1, Math.ceil(L / Math.min(0.2, g.passo * 0.45)));
+    for (let k = 1; k < n; k++) {
+      const x = a.x + (b.x - a.x) * k / n, z = a.z + (b.z - a.z) * k / n, [i, j] = cella(g, x, z), c = j * g.W + i; let ok = false;
+      for (let q = g.inizio[c]; q < g.inizio[c + 1]; q++) if (Math.abs(g.ny[q] - y) < 0.01) { ok = true; break; }
+      if (!ok) return false;
+      if (g.vic && !liberoIn(g.vic(x, z), g.AXm, g.AZm, x, z, FIS.r + 0.04, y, FIS.alt)) return false;
+    }
     return true;
+  }
+  /* dove si arriva partendo da certi posti (avanti = seguendo gli archi, indietro = al contrario) */
+  function raggiungibili(g, partenze, indietro) {
+    const vis = new Uint8Array(g.N), coda = partenze.filter(k => k >= 0); coda.forEach(k => { vis[k] = 1; });
+    let inv = null;
+    if (indietro) { inv = Array.from({ length: g.N }, () => []); for (let k = 0; k < g.N; k++) for (let e = g.ep[k]; e < g.ep[k + 1]; e++) inv[g.ea[e]].push(k); }
+    while (coda.length) { const k = coda.pop(); if (indietro) { for (const q of inv[k]) if (!vis[q]) { vis[q] = 1; coda.push(q); } } else for (let e = g.ep[k]; e < g.ep[k + 1]; e++) { const q = g.ea[e]; if (!vis[q]) { vis[q] = 1; coda.push(q); } } }
+    return vis;
+  }
+  /* un bot segue la via: dove spingere e quando saltare. Restituisce { mx, mz, salta, arrivato } */
+  function guida(s, p) {
+    if (!p) return { mx: 0, mz: 0, salta: false, arrivato: true };
+    const dx = p.x - s.x, dz = p.z - s.z, d = Math.hypot(dx, dz), dy = (p.y || 0) - s.y;
+    if (d < 0.3 && dy < 0.6 && dy > -1.2) return { mx: 0, mz: 0, salta: false, arrivato: true };
+    if (d < 0.15) return { mx: 0, mz: 0, salta: false, arrivato: dy > -2 };
+    return { mx: dx / d, mz: dz / d, salta: p.t === 'salto' && !s.scala && d < (dy > FIS.passo ? 1.3 : 2.4) && d > 0.35, arrivato: false };
   }
 
   /* ---------- grado del giocatore (punti esperienza) ---------- */
@@ -20973,9 +21201,167 @@ body.nc-attivo #nc-hud{display:block}
     MODALITA, ORDINE, limiteScontro, esitoScontro, DOMINIO, aggLampione, puntiDominio, esitoDominio,
     SIGILLO, attaccaNelRound, esitoSigillo, fineSigillo,
     MAPPE, ELENCO_MAPPE, rinascite, strutture, ULTIMA, mappaUltima, bottinoUltima, partenzeUltima, cerchiZona, zona, fuoriZona,
-    liberoIn, ostacolo, colpisceSoldato, colpo, vista, direzione, SAGOMA, griglia, cella, percorso, lineaLibera,
+    liberoIn, ostacolo, colpisceSoldato, colpo, vista, direzione, SAGOMA, griglia, cella, percorso, lineaLibera, postoVicino, raggiungibili, guida,
+    FIS, suolo, soffitto, dentro, scalette, scalaVicina, passoFisico, muovi3, gradini, limiti,
     XP, GRADI, grado, premio, LIVELLI
   };
+})();
+</script>
+<script>
+/* =====================================================================
+   THE BORG - FRONTE DELLA COMETA: le mappe con i piani (dicembre 2026).
+   Quattro campi in stili diversi, tutti con posti in alto dove si sale:
+   - Hotel Aurora: dentro un grande albergo, atrio a due piani con lo scalone,
+     camere al primo piano e il tetto con la scaletta di servizio.
+   - Tetti di Neon: un isolato di citta' di notte, insegne accese, palazzi di
+     altezze diverse con scalette, una scala antincendio e tetti collegati.
+   - Porto dei Container: container uno sopra l'altro, scalette, salti da un
+     container all'altro, una gru enorme sul molo.
+   - Fabbrica: un capannone al chiuso con le passerelle in alto lungo i muri,
+     un ponte sospeso in mezzo, scale e scalette.
+   Come le altre mappe (regole.js): ogni mappa e' scritta per meta' (lato ovest)
+   e ribaltata intorno al centro. y = dove comincia il pezzo (pavimenti, architravi,
+   ringhiere stanno in alto), t: 'l' = scaletta a pioli, passa = i colpi passano
+   (ringhiere). piani: true = la griglia dei bot conosce piani, salti e scalette.
+   ===================================================================== */
+(function () {
+  'use strict';
+  const B = window.B3, RG = B && B.FronteRegole;
+  if (!RG) return;
+  const G = RG.gradini;
+  const b = (tipo, x, z, w, d, h, o) => Object.assign({ t: 'b', tipo, x, z, w, d, h }, o || {});
+  const c = (tipo, x, z, r, h, o) => Object.assign({ t: 'c', tipo, x, z, r, h }, o || {});
+  const scaletta = (x, z, nx, nz, y0, y1, o) => Object.assign({ t: 'l', x, z, nx, nz, w: 0.8, y0, y1 }, o || {});
+  // rettangolo da x0 a x1, z0 a z1 (comodo per muri e pavimenti)
+  const R = (tipo, x0, x1, z0, z1, h, o) => b(tipo, +((x0 + x1) / 2).toFixed(3), +((z0 + z1) / 2).toFixed(3), +(x1 - x0).toFixed(3), +(z1 - z0).toFixed(3), h, o);
+
+  /* ---------------- HOTEL AURORA ----------------
+     Albergo da x -21 a 21, z -16 a 16. Piano terra fino a 3,4 (soletta 3,4-3,6), primo piano fino a 7,0 (tetto 7,0-7,2).
+     Atrio al centro (x e z tra -8 e 8) aperto fino al lucernario, con due scaloni che salgono al ballatoio. */
+  const hotel = [
+    // facciata ovest, piano terra: porta grande (z -1,6..1,6) e porta laterale (z 10..12)
+    R('facciata', -21, -20.6, -16, -1.6, 3.6), R('facciata', -21, -20.6, 1.6, 10, 3.6), R('facciata', -21, -20.6, 12, 16, 3.6),
+    R('architrave', -21, -20.6, -1.6, 1.6, 0.8, { y: 2.8 }), R('architrave', -21, -20.6, 10, 12, 0.8, { y: 2.8 }),
+    // facciata ovest, primo piano: due finestroni sulla terrazza
+    R('facciata', -21, -20.6, -16, -6, 3.6, { y: 3.6 }), R('facciata', -21, -20.6, -3.5, 3.5, 3.6, { y: 3.6 }), R('facciata', -21, -20.6, 6, 16, 3.6, { y: 3.6 }),
+    R('davanzale', -21, -20.6, -6, -3.5, 0.9, { y: 3.6 }), R('davanzale', -21, -20.6, 3.5, 6, 0.9, { y: 3.6 }),
+    R('architrave', -21, -20.6, -6, -3.5, 1.0, { y: 6.2 }), R('architrave', -21, -20.6, 3.5, 6, 1.0, { y: 6.2 }),
+    // lati lunghi (nord e sud): ribaltati fanno tutto il giro
+    R('facciata', -21, 0, -16, -15.6, 7.2), R('facciata', -21, 0, 15.6, 16, 7.2),
+    // soletta del primo piano (moquette sopra), tutto tranne l'atrio
+    R('solaio', -20.6, -8, -15.6, 15.6, 0.2, { y: 3.4 }), R('solaio', -8, 0, -15.6, -8, 0.2, { y: 3.4 }), R('solaio', -8, 0, 8, 15.6, 0.2, { y: 3.4 }),
+    // tetto (si cammina sopra) e lucernario sull'atrio
+    R('tetto', -20.6, -8, -15.6, 15.6, 0.2, { y: 7.0 }), R('tetto', -8, 0, -15.6, -8, 0.2, { y: 7.0 }), R('tetto', -8, 0, 8, 15.6, 0.2, { y: 7.0 }),
+    b('lucernario', 0, 0, 16, 16, 0.8, { y: 7.0, sim: false }),
+    // parapetti del tetto (varco per la scaletta di servizio sul lato nord)
+    R('parapetto', -21, -20.6, -15.6, 15.6, 1.0, { y: 7.2 }), R('parapetto', -21, -14.6, -16, -15.6, 1.0, { y: 7.2 }), R('parapetto', -13.4, 0, -16, -15.6, 1.0, { y: 7.2 }), R('parapetto', -21, 0, 15.6, 16, 1.0, { y: 7.2 }),
+    scaletta(-14, -16, 0, -1, 0, 7.2),
+    // colonne dell'atrio e della hall
+    b('pilastro', -8, 4, 0.6, 0.6, 7.0), b('pilastro', -8, -4, 0.6, 0.6, 7.0), b('pilastro', -8, 8, 0.6, 0.6, 7.0),
+    b('pilastro', -14.3, -8, 0.5, 0.5, 3.4), b('pilastro', -14.3, 8, 0.5, 0.5, 3.4),
+    // lo scalone: sale verso ovest e arriva al ballatoio
+    ...G(-3.2, -7.2, 'O', 1.6, 0, 3.6, { tipo: 'scalone' }),
+    // ringhiere di vetro del ballatoio (i colpi passano)
+    R('ringhiera', -8.12, -8, -6.4, 8, 1.0, { y: 3.6, passa: true }), R('ringhiera', -8, 0, 8, 8.12, 1.0, { y: 3.6, passa: true }), R('ringhiera', -8, 0, -8.12, -8, 1.0, { y: 3.6, passa: true }),
+    // piano terra: hall con la reception, ristorante (nord) e salotto (sud)
+    b('banco', -12.5, -4.5, 1.0, 3.6, 1.1), R('parete', -20.6, -15, -8.12, -7.88, 3.4), R('parete', -20.6, -15, 7.88, 8.12, 3.4),
+    b('banco', -18, -13, 4, 0.9, 1.1), c('tavolo', -12, -12, 0.55, 0.78), c('tavolo', -15.5, -11, 0.55, 0.78), c('tavolo', -10, -14, 0.55, 0.78),
+    b('divano', -18.5, 12.5, 2.4, 0.9, 0.85), b('divano', -12, 12.6, 0.9, 2.4, 0.85), b('divano', -4.6, 2.6, 0.9, 2.4, 0.85),
+    c('vaso', -9.6, 14.4, 0.42, 1.3), c('vaso', -20, -9.4, 0.42, 1.3), c('vaso', -5.6, -4.6, 0.42, 1.3), c('vaso', -1.4, 14.6, 0.42, 1.3),
+    // primo piano: corridoio lungo l'atrio, tre camere verso la facciata
+    R('parete', -12.12, -11.88, -15.6, -11, 3.4, { y: 3.6 }), R('parete', -12.12, -11.88, -9.4, -1, 3.4, { y: 3.6 }), R('parete', -12.12, -11.88, 1, 9.4, 3.4, { y: 3.6 }), R('parete', -12.12, -11.88, 11, 15.6, 3.4, { y: 3.6 }),
+    R('architrave', -12.12, -11.88, -11, -9.4, 1.0, { y: 6.0 }), R('architrave', -12.12, -11.88, -1, 1, 1.0, { y: 6.0 }), R('architrave', -12.12, -11.88, 9.4, 11, 1.0, { y: 6.0 }),
+    R('parete', -20.6, -12, -6.12, -5.88, 3.4, { y: 3.6 }), R('parete', -20.6, -12, 5.88, 6.12, 3.4, { y: 3.6 }),
+    b('letto', -18.6, -12, 2.0, 2.2, 0.6, { y: 3.6 }), b('letto', -18.6, 12, 2.0, 2.2, 0.6, { y: 3.6 }), b('armadio', -14, -15.1, 1.6, 0.6, 2.2, { y: 3.6 }),
+    b('scrivania', -15, 0, 0.8, 1.8, 0.8, { y: 3.6 }), c('vaso', -6, 14.6, 0.42, 1.3, { y: 3.6 }), b('divano', -4, 13.6, 2.4, 0.9, 0.85, { y: 3.6 }),
+    // tetto: macchine dell'aria e un serbatoio
+    b('condizionatore', -16, -6, 1.6, 1.2, 1.1, { y: 7.2 }), b('condizionatore', -11, 10, 1.2, 1.6, 1.1, { y: 7.2 }), b('condizionatore', -4, -12.5, 1.6, 1.2, 1.1, { y: 7.2 }),
+    // fuori: terrazza d'ingresso e giardini
+    b('aiuola', -23.6, -6.2, 1.2, 3.2, 0.9), b('aiuola', -23.6, 6.2, 1.2, 3.2, 0.9), b('carro', -27, -15.5, 3.2, 1.6, 1.6), b('carro', -22.6, 17.8, 1.6, 3.2, 1.6),
+    b('siepe', -8, -18.2, 6, 0.9, 1.2), b('siepe', -16, 18.4, 5, 0.9, 1.2), c('albero', -27.5, 17, 0.45, 6), c('albero', -18, -18.6, 0.45, 6), c('albero', -27, -11.8 - 6.5, 0.45, 6)
+  ];
+
+  /* ---------------- TETTI DI NEON ----------------
+     Isolato di citta' di notte: quattro palazzi per lato (4,2 / 7,2 / 6,0 / 3,6 m), insegne al neon, strade strette. */
+  const neon = [
+    R('palazzo', -22, -13, -20, -12, 4.2, { insegna: 1 }), R('palazzo', -13, -6, -20, -13, 7.2, { insegna: 2 }), R('palazzo', -22, -14, 10, 20, 6.0, { insegna: 3 }), R('palazzo', -10, -4, 7, 14, 3.6, { insegna: 4 }),
+    // scalette: sul palazzo basso, dal tetto basso a quello alto, sul palazzino, sul palazzo nord
+    scaletta(-19.5, -12, 0, 1, 0, 4.2), scaletta(-13, -16, -1, 0, 4.2, 7.2), scaletta(-7, 7, 0, -1, 0, 3.6), scaletta(-14, 17, 1, 0, 0, 6.0),
+    // scala antincendio (sale verso sud fino al tetto del palazzo nord) e scala del palazzino
+    ...G(-14.8, 2, 'S', 1.6, 0, 6.0, { tipo: 'scala_ferro' }), ...G(-4.8, 2.2, 'S', 1.6, 0, 3.6, { tipo: 'scala_ferro' }),
+    // parapetti (varchi dove arrivano scale e scalette)
+    R('parapetto', -22, -20.1, -12.3, -12, 0.9, { y: 4.2 }), R('parapetto', -18.9, -13, -12.3, -12, 0.9, { y: 4.2 }),
+    R('parapetto', -13, -6, -13.3, -13, 0.9, { y: 7.2 }), R('parapetto', -6.3, -6, -20, -13.3, 0.9, { y: 7.2 }),
+    R('parapetto', -22, -15.6, 10, 10.3, 0.9, { y: 6.0 }), R('parapetto', -14.3, -14, 10.3, 16.4, 0.9, { y: 6.0 }), R('parapetto', -14.3, -14, 17.6, 20, 0.9, { y: 6.0 }),
+    R('parapetto', -10, -7.6, 7, 7.3, 0.9, { y: 3.6 }), R('parapetto', -4.3, -4, 7.3, 14, 0.9, { y: 3.6 }),
+    // sui tetti: macchine dell'aria e un cartellone luminoso
+    b('condizionatore', -16, -17, 1.6, 1.2, 1.0, { y: 4.2 }), b('condizionatore', -9, -18, 1.2, 1.6, 1.0, { y: 7.2 }), b('condizionatore', -19, 15.5, 1.6, 1.2, 1.0, { y: 6.0 }),
+    b('cartellone', -8, 12.6, 3.2, 0.3, 2.0, { y: 3.6 }),
+    // strada: auto, cassonetti, barriere, casse
+    b('carro', -20, -6, 3.2, 1.6, 1.6), b('carro', -9.5, -3, 1.6, 3.2, 1.6), b('cassone', -12, -10.8, 1.8, 1.1, 1.3), b('cassone', -22.6, 7, 1.1, 1.8, 1.3),
+    b('muretto', -2, 4.5, 0.6, 3, 1.0), b('casse', -17, 6, 1.6, 1.6, 2.2), b('cassa', -6, -9, 1.4, 1.4, 1.2), c('botte', -2.5, -13, 0.5, 1.1),
+    c('lampione', 0, 0, 0.22, 4.2, { sim: false, neon: 1 })
+  ];
+
+  /* ---------------- PORTO DEI CONTAINER ----------------
+     Container da 6 x 2,4 x 2,6 m. Pile da uno e due, scalette, salti tra i container, una gru sul molo. */
+  const CT = 2.6;
+  const cont = (x, z, lungoX, piano, o) => b('container', x, z, lungoX ? 6 : 2.4, lungoX ? 2.4 : 6, CT, Object.assign({ y: piano * CT }, o || {}));
+  const porto = [
+    cont(-17, -12, true, 0), cont(-17, -12, true, 1), scaletta(-14, -12, 1, 0, 0, 2 * CT),
+    cont(-9, -12, true, 0), scaletta(-12, -12, -1, 0, 0, CT),
+    cont(-20, 4, false, 0), cont(-20, 4, false, 1), scaletta(-20, 1, 0, -1, 0, 2 * CT),
+    cont(-16.4, 4, false, 0), scaletta(-15.2, 4, 1, 0, 0, CT),
+    // due container vicini: dal piu' alto si salta sull'altro
+    cont(-9.5, 12.5, true, 0), cont(-9.5, 12.5, true, 1), cont(-17, 12.5, true, 0), scaletta(-6.5, 12.5, 1, 0, 0, 2 * CT),
+    cont(-3.6, -5, false, 0),
+    // la gru: quattro gambe e due travi in alto
+    b('gru', -6, -9, 1.0, 1.0, 12), b('gru', -6, 9, 1.0, 1.0, 12), R('gru_trave', -7, 7, -9.5, -8.5, 1.2, { y: 11.4, sim: false }), R('gru_trave', -7, 7, 8.5, 9.5, 1.2, { y: 11.4, sim: false }),
+    b('muletto', -9, 3.5, 1.3, 2.4, 2.1), b('casse', -12, -5, 1.6, 1.6, 2.2), b('cassa', -24, -16, 1.4, 1.4, 1.2), b('cassa', -14, 8, 1.4, 1.4, 1.2),
+    c('bitta', -23, -18.6, 0.35, 0.7), c('bitta', -11, -18.6, 0.35, 0.7), c('botte', -3.5, 9, 0.5, 1.1), c('botte', -25, 15, 0.5, 1.1),
+    b('sacchi', -24.2, -3, 0.8, 4, 1.0), b('sacchi', -12.8, 0, 0.8, 3.2, 1.0), c('lampione', 0, 0, 0.22, 4.2, { sim: false })
+  ];
+
+  /* ---------------- FABBRICA ----------------
+     Capannone da x -24 a 24, z -17 a 17, alto 9 m. Passerelle a 4,2 m lungo i muri lunghi, ponte sospeso in mezzo. */
+  const fabbrica = [
+    R('muro_fab', -24, -23.6, -17, -3, 9), R('muro_fab', -24, -23.6, 3, 9, 9), R('muro_fab', -24, -23.6, 12, 17, 9),
+    R('architrave', -24, -23.6, -3, 3, 4.8, { y: 4.2 }), R('architrave', -24, -23.6, 9, 12, 5.5, { y: 3.5 }),
+    R('muro_fab', -24, 0, -17, -16.6, 9), R('muro_fab', -24, 0, 16.6, 17, 9),
+    R('tetto_fab', -23.6, 0, -16.6, 16.6, 0.3, { y: 9 }),
+    // passerelle lungo i muri (ribaltate fanno i due lati) e ponte in mezzo
+    R('passerella', -23.6, 0, -16.6, -14.2, 0.2, { y: 4.0 }), R('passerella', -23.6, 0, 14.2, 16.6, 0.2, { y: 4.0 }),
+    R('passerella', -1.2, 1.2, -14.2, 14.2, 0.2, { y: 4.0, sim: false }),
+    R('ringhiera', -1.32, -1.2, -14.2, 14.2, 1.0, { y: 4.2, sim: false, passa: true }), R('ringhiera', 1.2, 1.32, -14.2, 14.2, 1.0, { y: 4.2, sim: false, passa: true }),
+    R('ringhiera', -23.6, -19, -14.26, -14.14, 1.0, { y: 4.2, passa: true }), R('ringhiera', -17.4, -1.2, -14.26, -14.14, 1.0, { y: 4.2, passa: true }),
+    R('ringhiera', -23.6, -8.6, 14.14, 14.26, 1.0, { y: 4.2, passa: true }), R('ringhiera', -7.4, -1.2, 14.14, 14.26, 1.0, { y: 4.2, passa: true }),
+    b('pilastro', 0, -7, 0.5, 0.5, 4.0, { sim: false }), b('pilastro', 0, 7, 0.5, 0.5, 4.0, { sim: false }),
+    // scala alla passerella nord e scaletta a quella sud
+    ...G(-18.2, -8.6, 'N', 1.6, 0, 4.2, { tipo: 'scala_ferro' }), scaletta(-8, 14.2, 0, -1, 0, 4.2),
+    // macchine, serbatoi, scaffali, nastro, casse
+    b('macchinario', -14, -3, 3, 2, 2.2), b('macchinario', -8, 4, 2.5, 2.5, 1.8), c('serbatoio', -20, 6.6, 1.3, 5), c('serbatoio', -5, -11.5, 1.1, 3.6),
+    b('scaffale', -15, 9.2, 5, 1.0, 3.2), b('scaffale', -15, 12.2, 5, 1.0, 3.2), b('nastro', -9, -8.4, 7, 1.2, 1.0),
+    b('casse', -5, -5, 1.6, 1.6, 2.2), b('cassa', -11, -11.2, 1.4, 1.4, 1.2), c('botte', -4, 10, 0.5, 1.1), b('casse', -21, -11, 1.6, 1.6, 2.2),
+    // cortile fuori (dove si nasce)
+    b('container', -27, -15.5, 6, 2.4, 2.6), b('casse', -26, 15.5, 1.6, 1.6, 2.2), b('sacchi', -26.5, 0, 0.8, 3, 1.0), c('lampione', 0, 0, 0.22, 4.0, { sim: false })
+  ];
+
+  const MAPPE = {
+    hotel: { id: 'hotel', nome: 'Hotel Aurora', desc: 'Dentro un grande albergo: scalone, ballatoio, camere e tetto', stile: 'hotel', piani: true, interno: true, AX: 30, AZ: 20, cielo: ['#7ab0e0', '#f2d9b8'], terra: '#b8b0a4', erba: '#6f9a58',
+      meta: hotel, lampioni: [{ x: -16, z: 2 }, { x: 0, z: 0 }, { x: 16, z: -2 }], siti: [{ id: 'A', x: 16.5, z: -12 }, { id: 'B', x: 17.5, z: 10 }],
+      suolo: [{ c: 'g', x0: -30, x1: -21, z0: -20, z1: 20 }, { c: 'g', x0: -30, x1: 30, z0: -20, z1: -16 }, { c: 'r', x0: -20.6, x1: -15, z0: -15.6, z1: -8 }, { c: 'r', x0: -20.6, x1: -8, z0: 8, z1: 15.6 }] },
+    neon: { id: 'neon', nome: 'Tetti di Neon', desc: 'Citta\' di notte: palazzi, insegne e tetti da conquistare', stile: 'neon', piani: true, AX: 30, AZ: 20, cielo: ['#1a1238', '#3a2a5e'], terra: '#3a3a44', erba: '#2c3a2c',
+      meta: neon, lampioni: [{ x: -19, z: -2 }, { x: 0, z: 1.8 }, { x: 19, z: 2 }], siti: [{ id: 'A', x: 18.5, z: -2.5 }, { id: 'B', x: 12, z: 6 }],
+      suolo: [{ c: 'g', x0: -30, x1: -24, z0: -20, z1: 20 }, { c: 'r', x0: -3, x1: 3, z0: -20, z1: 20 }] },
+    porto: { id: 'porto', nome: 'Porto dei Container', desc: 'Container uno sopra l\'altro, scalette e una gru sul molo', stile: 'porto', piani: true, AX: 30, AZ: 20, cielo: ['#e89a6a', '#ffe0b8'], terra: '#8a8478', erba: '#7a8058',
+      meta: porto, lampioni: [{ x: -19, z: -4 }, { x: 0, z: 1.8 }, { x: 19, z: 4 }], siti: [{ id: 'A', x: 13, z: -4.5 }, { id: 'B', x: 12.5, z: 8 }],
+      suolo: [{ c: 'g', x0: -30, x1: 30, z0: -20, z1: -17.4 }, { c: 'r', x0: -30, x1: -23, z0: -20, z1: 20 }] },
+    fabbrica: { id: 'fabbrica', nome: 'Fabbrica', desc: 'Capannone al chiuso: passerelle in alto, ponte sospeso, scale e scalette', stile: 'fabbrica', piani: true, interno: true, AX: 30, AZ: 20, cielo: ['#9aa8b4', '#d8d4c8'], terra: '#8c8a84', erba: '#6a7350',
+      meta: fabbrica, lampioni: [{ x: -16, z: 1 }, { x: 0, z: 1.8 }, { x: 16, z: -1 }], siti: [{ id: 'A', x: 18, z: -5 }, { id: 'B', x: 7, z: 10.5 }],
+      suolo: [{ c: 'g', x0: -30, x1: -24, z0: -20, z1: 20 }, { c: 'g', x0: -30, x1: 30, z0: -20, z1: -17 }, { c: 'r', x0: -20, x1: -8, z0: -6, z1: 6 }] }
+  };
+  Object.assign(RG.MAPPE, MAPPE);
+  ['hotel', 'neon', 'porto', 'fabbrica'].forEach(id => { if (RG.ELENCO_MAPPE.indexOf(id) < 0) RG.ELENCO_MAPPE.push(id); });
 })();
 </script>
 <script>
@@ -21301,6 +21687,26 @@ body.nc-attivo #nc-hud{display:block}
     }
     const t = B.tex(cv); t.anisotropy = 4; return t;
   }
+  /* superfici delle mappe coi piani (dicembre 2026): marmo dell'hotel, moquette, grigliato delle passerelle */
+  RICETTE.marmo = () => crea({ seme: 31, c0: [214, 208, 198], c1: [238, 234, 226], ka: 0.6, kb: 0.4, kg: 0.05,
+    disegna(x, R, s) {
+      for (let i = 0; i < 22; i++) { const px = R() * s, py = R() * s, l = 80 + R() * 260, a = R() * PI; x.strokeStyle = rgba(120 + R() * 40, 116 + R() * 36, 112 + R() * 30, 0.16 + R() * 0.2); x.lineWidth = 0.6 + R() * 1.6; giro(s, px, py, l, (X, Y) => { x.beginPath(); x.moveTo(X, Y); let cx = X, cy = Y; for (let k = 0; k < 6; k++) { cx += Math.cos(a + (R() - 0.5) * 1.2) * l / 6; cy += Math.sin(a + (R() - 0.5) * 1.2) * l / 6; x.lineTo(cx, cy); } x.stroke(); }); }
+      x.strokeStyle = rgba(150, 144, 136, 0.55); x.lineWidth = 2; [0, s / 2].forEach(v => { x.beginPath(); x.moveTo(0, v + 1); x.lineTo(s, v + 1); x.stroke(); x.beginPath(); x.moveTo(v + 1, 0); x.lineTo(v + 1, s); x.stroke(); });
+    }, rilievo(x, R, s) { x.fillStyle = '#5a5a5a'; [0, s / 2].forEach(v => { x.fillRect(0, v, s, 2); x.fillRect(v, 0, 2, s); }); }, forza: 0.5 });
+  RICETTE.moquette = () => crea({ seme: 32, c0: [110, 34, 44], c1: [142, 52, 60], ka: 0.4, kb: 0.3, kg: 0.32,
+    disegna(x, R, s) {
+      const n = 4, w = s / n; x.strokeStyle = rgba(214, 170, 90, 0.5); x.lineWidth = 3;
+      for (let i = 0; i <= n; i++) for (let j = 0; j <= n; j++) { const cx = i * w, cy = j * w; x.beginPath(); x.moveTo(cx, cy - w * 0.3); x.lineTo(cx + w * 0.3, cy); x.lineTo(cx, cy + w * 0.3); x.lineTo(cx - w * 0.3, cy); x.closePath(); x.stroke(); x.fillStyle = rgba(60, 14, 22, 0.35); x.fillRect(cx + w * 0.45, cy + w * 0.45, w * 0.1, w * 0.1); }
+      for (let i = 0; i < 4000; i++) { const v = R() < 0.5 ? 40 : 190; x.fillStyle = rgba(v, v * 0.5, v * 0.5, 0.06); x.fillRect(R() * s, R() * s, 1 + R() * 2, 1 + R() * 2); }
+    } });
+  RICETTE.griglia = () => crea({ seme: 33, c0: [96, 98, 100], c1: [128, 130, 130], ka: 0.7, kb: 0.4, kg: 0.12,
+    disegna(x, R, s) {
+      const n = 16, w = s / n; x.fillStyle = rgba(22, 22, 24, 0.92);
+      for (let i = 0; i < n; i++) for (let j = 0; j < n * 2; j++) x.fillRect(i * w + 3, j * w / 2 + 2, w - 6, w / 2 - 4);
+      for (let i = 0; i < 10; i++) macchia(x, s, R() * s, R() * s, 20 + R() * 50, rgba(110, 66, 36, 0.3));
+    }, rilievo(x, R, s) { const n = 16, w = s / n; x.fillStyle = '#404040'; for (let i = 0; i < n; i++) for (let j = 0; j < n * 2; j++) x.fillRect(i * w + 3, j * w / 2 + 2, w - 6, w / 2 - 4); }, forza: 0.8 });
+  RICETTE.stucco = () => crea({ seme: 34, c0: [214, 208, 196], c1: [234, 230, 220], ka: 0.5, kb: 0.35, kg: 0.06,
+    disegna(x, R, s) { for (let i = 0; i < 6; i++) macchia(x, s, R() * s, R() * s, 40 + R() * 80, rgba(180, 170, 150, 0.08)); } });
   RICETTE.foglio = foglio;
 
   const fatte = {};
@@ -21458,6 +21864,7 @@ body.nc-attivo #nc-hud{display:block}
       if (nome === 'luce') m = new T.MeshBasicMaterial({ vertexColors: true });
       else if (nome === 'lontano') m = new T.MeshBasicMaterial({ vertexColors: true, fog: false, side: T.DoubleSide });
       else if (nome === 'liscio') m = new T.MeshLambertMaterial({ vertexColors: true });
+      else if (nome === 'vetro') m = new T.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.3, depthWrite: false, side: T.DoubleSide });
       else if (nome === 'foglio') m = new T.MeshLambertMaterial({ map: TX.prendi('foglio'), vertexColors: true, alphaTest: 0.35, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
       else m = new T.MeshLambertMaterial({ map: TX.prendi(nome), vertexColors: true, side: nome === 'tegole' || nome === 'lamiera' ? T.DoubleSide : T.FrontSide });
       m.name = 'fronte:' + nome; return (fatti[nome] = m);
@@ -21531,6 +21938,13 @@ body.nc-attivo #nc-hud{display:block}
       [[-17, 9, 1.6], [12, -12, 1.4], [22, 5, 1.8], [-24, -7, 1.3], [7, 14, 1.2]].forEach(c => pozza(c[0], c[1], c[2]));
       [[-11, 12, 1.2], [16, -6, 1.3], [24, 14, 1.1], [-22, -15, 1.2]].forEach(c => { if (libero(c[0], c[1], 0.2)) cratere(c[0], c[1], c[2]); });
       for (let i = 0; i < 40; i++) chiazza((R() * 2 - 1) * AX, (R() * 2 - 1) * AZ, 1 + R() * 2.5, 'r', 0.7);
+    } else if (mp.piani) {
+      // mappe coi piani: le zone di pavimento le dice la mappa (r = seconda superficie, g = terza), ribaltate come le strutture
+      (mp.suolo || []).forEach(q => {
+        const rett = [[q.x0, q.x1, q.z0, q.z1]]; if (q.sim !== false) rett.push([-q.x1, -q.x0, -q.z1, -q.z0]);
+        m.fillStyle = q.c === 'r' ? 'rgba(255,0,0,1)' : 'rgba(0,255,0,1)'; rett.forEach(r => m.fillRect(X(r[0]), Z(r[2]), (r[1] - r[0]) * kx, (r[3] - r[2]) * kz));
+      });
+      for (let i = 0; i < 30; i++) alone((R() * 2 - 1) * AX, (R() * 2 - 1) * AZ, 1 + R() * 2.5, R() < 0.6 ? '40,36,34' : '150,146,140', 0.12 + R() * 0.12);
     } else {
       // valle: sentieri di terra tra i villaggi, piazzette di ghiaia
       const V = mp.villaggi || [];
@@ -21543,7 +21957,8 @@ body.nc-attivo #nc-hud{display:block}
     const q = 4, [co, o] = B.tela(W / q, H / q), ax = v => X(v) / q, az = v => Z(v) / q;
     o.fillStyle = '#000';
     lista.forEach(s => {
-      const hh = s.h + (s.tipo === 'casa' ? 0.7 : s.tipo === 'torre' ? 1 : 0), dx = ox * hh, dz = oz * hh;
+      if (s.passa || s.tipo === 'lucernario' || (mp.piani && s.y0 > 0.5)) return;   // vetro e ringhiere: niente ombra piena
+      const hh = (s.y1 === undefined ? s.h : s.y1) + (s.tipo === 'casa' ? 0.7 : s.tipo === 'torre' ? 1 : 0), dx = ox * hh, dz = oz * hh;
       if (s.t === 'b') {
         const c = [[s.x0, s.z0], [s.x1, s.z0], [s.x1, s.z1], [s.x0, s.z1]];
         for (let i = 0; i < 4; i++) { const a = c[i], b = c[(i + 1) % 4]; o.beginPath(); o.moveTo(ax(a[0]), az(a[1])); o.lineTo(ax(b[0]), az(b[1])); o.lineTo(ax(b[0] + dx), az(b[1] + dz)); o.lineTo(ax(a[0] + dx), az(a[1] + dz)); o.fill(); }
@@ -21560,7 +21975,7 @@ body.nc-attivo #nc-hud{display:block}
     lista.forEach(s => { const e = 0.3; if (s.t === 'b') o.fillRect(ax(s.x0 - e), az(s.z0 - e), (s.x1 - s.x0 + 2 * e) * kx / q, (s.z1 - s.z0 + 2 * e) * kz / q); else { o.beginPath(); o.arc(ax(s.x), az(s.z), Math.max(1, (s.r + e) * kx / q), 0, 7); o.fill(); } });
     t.save(); t.globalAlpha = 0.34; t.drawImage(co, 0, 0, W, H); t.restore();
     // fuori dal campo: bordo neutro (i colori del bordo si allungano fino all'orizzonte)
-    const bordo = mp.id === 'borgo' ? '#ff0000' : mp.id === 'cava' ? '#00ff00' : '#000000';
+    const bordo = mp.id === 'borgo' ? '#ff0000' : mp.id === 'cava' ? '#00ff00' : mp.piani ? (mp.bordo || '#00ff00') : '#000000';
     m.globalCompositeOperation = 'source-over'; m.fillStyle = bordo; m.fillRect(0, 0, W, 3); m.fillRect(0, H - 3, W, 3); m.fillRect(0, 0, 3, H); m.fillRect(W - 3, 0, 3, H);
     t.fillStyle = mp.id === 'ultima' ? '#7c7c7c' : '#747474'; t.fillRect(0, 0, W, 3); t.fillRect(0, H - 3, W, 3); t.fillRect(0, 0, 3, H); t.fillRect(W - 3, 0, 3, H);
     const tt = B.tex(ct), tm = B.tex(cm); tt.anisotropy = 2; tm.anisotropy = 2; return { tinta: tt, maschera: tm };
@@ -21609,10 +22024,12 @@ body.nc-attivo #nc-hud{display:block}
   /* minimappa vista dall'alto (per l'HUD): sfondo e strutture */
   function minimappa(mp, S) {
     const [cv, x] = B.tela(S, S), k = S / (2 * Math.max(mp.AX, mp.AZ)), ox = S / 2, oz = S / 2;
-    x.fillStyle = mp.id === 'borgo' ? '#8d8676' : mp.id === 'cava' ? '#9a8566' : '#6f8452'; x.fillRect(0, 0, S, S);
+    x.fillStyle = mp.id === 'borgo' ? '#8d8676' : mp.id === 'cava' ? '#9a8566' : mp.piani ? (mp.terra || '#8a8478') : '#6f8452'; x.fillRect(0, 0, S, S);
     x.fillStyle = 'rgba(0,0,0,.25)'; x.fillRect(0, 0, S, oz - mp.AZ * k); x.fillRect(0, oz + mp.AZ * k, S, S); x.fillRect(0, 0, ox - mp.AX * k, S); x.fillRect(ox + mp.AX * k, 0, S, S);
-    (RG.strutture(mp)).forEach(s => {
-      x.fillStyle = s.tipo === 'albero' ? '#46703f' : s.h > 2.2 ? '#3d3a40' : '#6d6870';
+    // mappe coi piani: si disegna prima quello che sta in alto (pavimenti, passerelle) chiaro, poi muri e coperture a terra
+    const SOPRA = { solaio: 1, tetto: 1, lucernario: 1, tetto_fab: 1, gru_trave: 1 };
+    (RG.strutture(mp)).filter(s => !SOPRA[s.tipo]).sort((a, b) => (a.y0 || 0) - (b.y0 || 0) || a.h - b.h).forEach(s => {
+      x.fillStyle = s.tipo === 'albero' ? '#46703f' : (s.y0 || 0) > 0.5 ? 'rgba(200,196,186,.55)' : s.h > 2.2 ? '#3d3a40' : '#6d6870';
       if (s.t === 'b') x.fillRect(ox + s.x0 * k, oz + s.z0 * k, (s.x1 - s.x0) * k, (s.z1 - s.z0) * k);
       else { x.beginPath(); x.arc(ox + s.x * k, oz + s.z * k, Math.max(1, s.r * k), 0, 7); x.fill(); }
     });
@@ -21620,7 +22037,7 @@ body.nc-attivo #nc-hud{display:block}
   }
 
 
-  const RICETTE = {};
+  const RICETTE = {}, CONTORNI = {};
   /* ---------- edifici: muri veri (intonaco scrostato, mattoni, cemento), finestre, porte, danni, tetti ---------- */
   const INTONACI = [[1.0, 0.96, 0.88], [1.0, 0.9, 0.72], [1.0, 0.88, 0.8], [0.9, 0.93, 0.88], [1.05, 1.04, 1.0], [0.86, 0.9, 0.95], [0.98, 0.84, 0.66], [0.92, 0.9, 0.86]];
   const SCURO = [0.2, 0.2, 0.21], RUGGINE = [0.62, 0.38, 0.24];
@@ -21906,6 +22323,7 @@ body.nc-attivo #nc-hud{display:block}
     C.quad('foglio', [x - c, 0, z - s], [x + c, 0, z + s], [x + c, hh, z + s], [x - c, hh, z - s], r, per(col, 0.7), col); C.quad('foglio', [x + s, 0, z - c], [x - s, 0, z + c], [x - s, hh, z + c], [x + s, hh, z - c], r, per(col, 0.7), col);
   }
   function arredi(C, mp, lista, R) {
+    if (mp.piani) return;   // le mappe coi piani hanno i loro dettagli (scenario-piani.js)
     const G = geo(), A = mp.AX, Z = mp.AZ, big = mp.id === 'ultima', erba = mp.id === 'ultima' ? [0.8, 1, 0.66] : mp.id === 'cava' ? [1, 0.86, 0.6] : [0.92, 0.92, 0.66];
     const libero = (x, z, r) => RG.liberoIn(lista, A, Z, x, z, r);
     lista.forEach(s => {
@@ -21979,6 +22397,7 @@ body.nc-attivo #nc-hud{display:block}
     C.zona(); C.porta();
     const A = mp.AX, Cz = mp.AZ, big = Math.max(A, Cz);
     if (mp.id === 'borgo') { colline(C, ar, R, 230, 380, 52, [0.34, 0.39, 0.42], 1.7); colline(C, ar, R, 140, 240, 26, [0.33, 0.35, 0.32], 4.1); }
+    else if (mp.piani && CONTORNI[mp.id]) { if (mp.colline) colline(C, ar, R, mp.colline[0], mp.colline[1], mp.colline[2], mp.colline[3], 2.9); CONTORNI[mp.id](C, mp, ar, R); }
     else if (mp.id === 'cava') { colline(C, ar, R, 220, 380, 80, [0.44, 0.36, 0.32], 2.2); scogliere(C, mp, R); }
     else { colline(C, ar, R, 300, 460, 100, [0.32, 0.41, 0.50], 3.3); colline(C, ar, R, big * 1.7, big * 2.9, 40, [0.24, 0.34, 0.27], 5.2); recinto(C, mp); }
     if (mp.id === 'borgo') dintorni(C, mp, R);
@@ -22004,6 +22423,7 @@ body.nc-attivo #nc-hud{display:block}
       const r = RICETTE[s.tipo]; if (r) { C.zona(s.x, s.z); C.porta(); r(C, s, mp); }
     });
     arredi(C, mp, lista, R);
+    if (mp.piani && B.FronteScenario.scalette) { C.zona(); C.porta(); B.FronteScenario.scalette(C, mp); }
     C.porta();
     contorno(C, mp, ar, R);
     const mesh = C.chiudi(scena, mats);
@@ -22031,7 +22451,446 @@ body.nc-attivo #nc-hud{display:block}
     return { mesh, anim, libera, minimappa: S => minimappa(mp, S), aria: ar };
   }
 
-  B.FronteScenario = { costruisci, minimappa, RICETTE, ARIA, cantiere };
+  B.FronteScenario = { costruisci, minimappa, RICETTE, ARIA, CONTORNI, cantiere, geo, mtx, h };
+})();
+</script>
+<script>
+/* =====================================================================
+   THE BORG - FRONTE DELLA COMETA: la grafica delle mappe coi piani (dicembre 2026).
+   Hotel Aurora, Tetti di Neon, Porto dei Container, Fabbrica (le regole stanno in mappe.js).
+   Come scenario.js: ogni pezzo delle regole diventa forme raccolte nel cantiere (una maglia per
+   materiale), sta dentro il suo ingombro e comincia alla sua y (pavimenti, passerelle, architravi).
+   Luci vere niente: lampade, finestre accese e insegne al neon sono colori pieni (materiale "luce").
+   ===================================================================== */
+(function () {
+  'use strict';
+  const B = window.B3, T = B && B.T, SC = B && B.FronteScenario, RG = B && B.FronteRegole, PI = Math.PI;
+  if (!SC || !SC.CONTORNI) return;
+  const RIC = SC.RICETTE, h = SC.h, mtx = SC.mtx, G = () => SC.geo();
+  const per = (c, m) => [c[0] * m, c[1] * m, c[2] * m], pick = (l, i, k) => l[Math.floor(h(i, k || 0) * l.length)];
+  const stile = mp => (mp && mp.stile) || 'hotel';
+
+  /* ---------- scalette a pioli: due montanti, i pioli ogni 30 cm, staffe al muro, maniglie sopra il bordo ---------- */
+  SC.scalette = (C, mp) => {
+    const col = { hotel: [0.32, 0.33, 0.35], neon: [0.9, 0.72, 0.16], porto: [0.86, 0.62, 0.12], fabbrica: [0.92, 0.76, 0.12] }[stile(mp)] || [0.5, 0.5, 0.5];
+    RG.scalette(mp).forEach(L => {
+      const o = 0.14, rx = L.nz, rz = -L.nx, at = (u, y) => [L.x + L.nx * o + rx * u, y, L.z + L.nz * o + rz * u], w = L.w / 2 - 0.04;
+      [-w, w].forEach(u => {
+        asta(C, 'liscio', at(u, L.y0), at(u, L.y1 + 0.9), 0.028, col);
+        for (let y = L.y0 + 0.6; y < L.y1; y += 1.5) asta(C, 'liscio', [L.x + rx * u, y, L.z + rz * u], at(u, y), 0.02, per(col, 0.7));
+      });
+      for (let y = L.y0 + 0.3; y < L.y1 + 0.05; y += 0.3) asta(C, 'liscio', at(-w, y), at(w, y), 0.018, per(col, 0.85));
+    });
+  };
+
+  /* ---------- luce e aria ---------- */
+  Object.assign(SC.ARIA, {
+    hotel: { sole: [-0.5, 0.62, 0.4], cSole: [1.0, 0.9, 0.76], kSole: 0.92, cCielo: [0.8, 0.76, 0.72], cSuolo: [0.56, 0.46, 0.38], kEmi: 0.78, nebbia: [0.8, 0.78, 0.74], vicino: 26, lontano: 240, zenit: [0.3, 0.46, 0.68], nuvole: 0.45, base: ['marmo', 'moquette', 'selciato'], passo: [2, 2, 2.6] },
+    neon: { sole: [0.4, 0.55, -0.5], cSole: [0.56, 0.6, 0.92], kSole: 0.55, cCielo: [0.44, 0.36, 0.66], cSuolo: [0.2, 0.16, 0.26], kEmi: 0.8, nebbia: [0.15, 0.1, 0.24], vicino: 20, lontano: 160, zenit: [0.04, 0.03, 0.11], nuvole: 0.22, base: ['asfalto', 'cemento', 'selciato'], passo: [4.2, 3, 2.5] },
+    porto: { sole: [0.6, 0.38, 0.5], cSole: [1.0, 0.78, 0.56], kSole: 1.1, cCielo: [0.72, 0.64, 0.66], cSuolo: [0.5, 0.42, 0.36], kEmi: 0.62, nebbia: [0.86, 0.71, 0.6], vicino: 18, lontano: 230, zenit: [0.32, 0.4, 0.6], nuvole: 0.55, base: ['asfalto', 'cemento', 'ghiaia'], passo: [4.2, 3, 3] },
+    fabbrica: { sole: [-0.4, 0.7, -0.45], cSole: [0.96, 0.95, 0.92], kSole: 0.86, cCielo: [0.72, 0.74, 0.77], cSuolo: [0.46, 0.44, 0.4], kEmi: 0.8, nebbia: [0.66, 0.67, 0.69], vicino: 22, lontano: 210, zenit: [0.36, 0.44, 0.55], nuvole: 0.7, base: ['cemento', 'asfalto', 'ghiaia'], passo: [3, 4.2, 3] }
+  });
+
+  /* ---------- attrezzi ---------- */
+  // le facce di una scatola: S(+z) N(-z) E(+x) O(-x)
+  const FACCE = [[0, 1], [0, -1], [1, 0], [-1, 0]];
+  const faccia = (s, k) => { const nx = FACCE[k][0], nz = FACCE[k][1]; return { cx: s.x + nx * s.w / 2, cz: s.z + nz * s.d / 2, nx, nz, L: nx ? s.d : s.w }; };
+  // muro sottile: la faccia verso fuori (lontano dal centro della mappa) e quella verso dentro
+  const esterno = s => (s.w >= s.d ? { nx: 0, nz: s.z >= 0 ? 1 : -1 } : { nx: s.x >= 0 ? 1 : -1, nz: 0 });
+  // un pannello piatto su una faccia verticale (finestra accesa, insegna): u = spostamento lungo la faccia
+  function pannello(C, m, f, u, y0, w, hh, col, sp, colAlto) {
+    const o = sp === undefined ? 0.03 : sp, rx = f.nz, rz = -f.nx, ox = f.cx + f.nx * o, oz = f.cz + f.nz * o;
+    C.quad(m, [ox + rx * (u - w / 2), y0, oz + rz * (u - w / 2)], [ox + rx * (u + w / 2), y0, oz + rz * (u + w / 2)], [ox + rx * (u + w / 2), y0 + hh, oz + rz * (u + w / 2)], [ox + rx * (u - w / 2), y0 + hh, oz + rz * (u - w / 2)], [0, 0, 1, 1], col, colAlto);
+  }
+  // rettangolo orizzontale: verso il basso (lampade sui soffitti) o verso l'alto (tappeti)
+  function piatto(C, m, x0, x1, z0, z1, y, col, giu, uv) {
+    const u = uv || [x0 / 2, z0 / 2, x1 / 2, z1 / 2];
+    if (giu) C.quad(m, [x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1], u, col);
+    else C.quad(m, [x0, y, z1], [x1, y, z1], [x1, y, z0], [x0, y, z0], u, col);
+  }
+  // asta dritta da a a b (cilindro sottile, per tralicci e corrimano)
+  function asta(C, m, a, b, r, col) {
+    const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], l = Math.hypot(dx, dy, dz); if (l < 1e-3) return;
+    const v = new T.Vector3(dx / l, dy / l, dz / l), q = new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), v);
+    C.forma(m, G().cil8, new T.Matrix4().compose(new T.Vector3(a[0], a[1], a[2]), q, new T.Vector3(r * 2, l, r * 2)), col, { su: 1, sv: 1 });
+  }
+  // lampade quadrate sotto un soffitto, a griglia
+  function lampade(C, s, passo, lato, col) {
+    const nx = Math.max(1, Math.floor(s.w / passo)), nz = Math.max(1, Math.floor(s.d / passo));
+    for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) { const x = s.x0 + (i + 0.5) * s.w / nx, z = s.z0 + (j + 0.5) * s.d / nz; piatto(C, 'luce', x - lato / 2, x + lato / 2, z - lato / 2, z + lato / 2, s.y0 - 0.012, col, true); }
+  }
+  const CREMA = [1.0, 0.95, 0.86], LEGNO_SC = [0.5, 0.34, 0.24], BIANCO = [1, 1, 1], ACCIAIO = [0.62, 0.64, 0.66], GIALLO = [0.92, 0.72, 0.16], SCURO = [0.18, 0.18, 0.2];
+  const CALDA = [1.0, 0.88, 0.62], FREDDA = [0.72, 0.86, 1.0];
+
+  /* ==================== HOTEL ==================== */
+  RIC.facciata = (C, s) => {
+    const lx = s.w >= s.d, L = lx ? s.w : s.d, sp = lx ? s.d : s.w, e = esterno(s), y0 = s.y0, y1 = s.y1;
+    C.box('stucco', s.x, y0, s.z, s.w, s.h, s.d, { c: CREMA, t: 3, ao: 0.1 });
+    // zoccolo di pietra e fascia marcapiano (escono di 3 cm)
+    if (y0 < 0.1) C.box('marmo', s.x, 0, s.z, lx ? s.w : s.w + 0.06, 0.7, lx ? s.d + 0.06 : s.d, { c: [0.7, 0.67, 0.63], t: 1.6, ao: 0.3 });
+    if (y0 < 3.4 && y1 > 3.6) C.box('cemento', s.x, 3.4, s.z, lx ? s.w : s.w + 0.08, 0.22, lx ? s.d + 0.08 : s.d, { c: [0.95, 0.92, 0.86], ao: 0, sotto: true });
+    if (y1 > 6.9 && y1 < 7.3) C.box('cemento', s.x, y1 - 0.25, s.z, lx ? s.w : s.w + 0.1, 0.25, lx ? s.d + 0.1 : s.d, { c: [0.92, 0.9, 0.85], ao: 0, sotto: true, no: 'T' });
+    // finestre verso fuori, una ogni 2,6 m per piano
+    const f = { cx: s.x + e.nx * sp / 2, cz: s.z + e.nz * sp / 2, nx: e.nx, nz: e.nz }, n = Math.floor((L - 1.2) / 2.6);
+    [0.95, 4.5].forEach(yb => {
+      if (yb < y0 - 0.01 || yb + 1.6 > y1) return;
+      for (let j = 0; j < n; j++) { const u = ((j + 0.5) / n - 0.5) * (L - 1.2); C.decal(h(s.i, j) < 0.8 ? 'finestra0' : 'finestra3', f.cx, f.cz, f.nx, f.nz, u, yb, 1.15, 1.55, 0.03); }
+    });
+    // dentro: boiserie di legno fino a un metro
+    const fi = { cx: s.x - e.nx * sp / 2, cz: s.z - e.nz * sp / 2, nx: -e.nx, nz: -e.nz };
+    [0, 3.6].forEach(yb => { if (yb >= y0 - 0.01 && yb + 1 <= y1) { pannello(C, 'legno', fi, 0, yb, L, 1.0, LEGNO_SC, 0.015); pannello(C, 'luce', fi, 0, yb + 2.85, L, 0.05, CALDA, 0.02); } });
+  };
+  RIC.architrave = (C, s, mp) => {
+    if (stile(mp) === 'fabbrica') { C.box('lamiera', s.x, s.y0, s.z, s.w, s.h, s.d, { c: [0.62, 0.66, 0.72], t: 2, ao: 0 }); C.box('metallo', s.x, s.y0, s.z, s.w + (s.w < s.d ? 0.08 : 0), 0.3, s.d + (s.w < s.d ? 0 : 0.08), { c: GIALLO, ao: 0, sotto: true }); return; }
+    C.box('stucco', s.x, s.y0, s.z, s.w, s.h, s.d, { c: CREMA, t: 3, ao: 0, sotto: true });
+  };
+  RIC.davanzale = (C, s) => { C.box('stucco', s.x, s.y0, s.z, s.w, s.h - 0.06, s.d, { c: CREMA, t: 3, ao: 0 }); C.box('marmo', s.x, s.y1 - 0.06, s.z, s.w + 0.06, 0.06, s.d + 0.06, { c: [0.88, 0.86, 0.82], t: 1, ao: 0 }); };
+  RIC.solaio = (C, s) => {
+    C.box('stucco', s.x, s.y0, s.z, s.w, s.h, s.d, { c: [0.96, 0.95, 0.92], mCima: 'moquette', cima: [1, 1, 1], t: 2, ao: 0 });
+    piatto(C, 'stucco', s.x0, s.x1, s.z0, s.z1, s.y0, [0.9, 0.89, 0.86], true);
+    lampade(C, s, 3.4, 0.55, CALDA);
+  };
+  RIC.tetto = (C, s) => {
+    C.box('stucco', s.x, s.y0, s.z, s.w, s.h, s.d, { c: [0.96, 0.95, 0.92], mCima: 'ghiaia', cima: [0.8, 0.8, 0.82], t: 2.4, ao: 0 });
+    piatto(C, 'stucco', s.x0, s.x1, s.z0, s.z1, s.y0, [0.92, 0.91, 0.88], true);
+    lampade(C, s, 3.4, 0.5, CALDA);
+  };
+  RIC.lucernario = (C, s) => {
+    const y0 = s.y0, y1 = s.y1, fr = [0.22, 0.22, 0.24];
+    // telaio sul bordo e costoloni ogni 2 m, vetro sopra e sui lati
+    [[s.x, s.z0 + 0.06, s.w, 0.12], [s.x, s.z1 - 0.06, s.w, 0.12], [s.x0 + 0.06, s.z, 0.12, s.d], [s.x1 - 0.06, s.z, 0.12, s.d]].forEach(q => C.box('metallo', q[0], y0, q[1], q[2], s.h, q[3], { c: fr, ao: 0, sotto: true }));
+    for (let x = s.x0 + 2; x < s.x1 - 0.5; x += 2) C.box('metallo', x, y1 - 0.08, s.z, 0.08, 0.08, s.d, { c: fr, ao: 0, sotto: true });
+    for (let z = s.z0 + 2; z < s.z1 - 0.5; z += 2) C.box('metallo', s.x, y1 - 0.08, z, s.w, 0.08, 0.08, { c: fr, ao: 0, sotto: true });
+    piatto(C, 'vetro', s.x0, s.x1, s.z0, s.z1, y1 - 0.04, [0.7, 0.86, 0.95]);
+    for (let k = 0; k < 4; k++) { const f = faccia(s, k); pannello(C, 'vetro', f, 0, y0, f.L, s.h, [0.7, 0.86, 0.95], -0.02); }
+  };
+  RIC.parapetto = (C, s, mp) => {
+    const c = stile(mp) === 'neon' ? [0.4, 0.38, 0.42] : [0.84, 0.82, 0.78];
+    C.box('cemento', s.x, s.y0, s.z, s.w, s.h - 0.06, s.d, { c, t: 2, ao: 0.25 });
+    C.box('metallo', s.x, s.y1 - 0.06, s.z, s.w + 0.04, 0.06, s.d + 0.04, { c: [0.5, 0.5, 0.52], ao: 0 });
+  };
+  RIC.pilastro = (C, s, mp) => {
+    if (stile(mp) === 'fabbrica' || stile(mp) === 'porto') {
+      C.box('cemento', s.x, s.y0, s.z, s.w, s.h, s.d, { c: [0.8, 0.8, 0.78], t: 2, ao: 0.3 });
+      for (let k = 0; k < 4; k++) C.box('metallo', s.x, s.y0 + k * 0.3, s.z, s.w + 0.03, 0.15, s.d + 0.03, { c: k % 2 ? SCURO : GIALLO, ao: 0, no: 'T' });
+      return;
+    }
+    C.box('marmo', s.x, s.y0, s.z, s.w, s.h, s.d, { c: [0.98, 0.96, 0.93], t: 1.6, ao: 0.15 });
+    C.box('marmo', s.x, s.y0, s.z, s.w + 0.1, 0.25, s.d + 0.1, { c: [0.7, 0.66, 0.62], t: 1, ao: 0 });
+    [3.2, s.h - 0.3].forEach(y => { if (y > 0.4 && y < s.h - 0.2) C.box('cemento', s.x, s.y0 + y, s.z, s.w + 0.1, 0.2, s.d + 0.1, { c: [0.95, 0.92, 0.86], ao: 0, sotto: true }); });
+  };
+  RIC.scalone = (C, s) => {
+    C.box('marmo', s.x, s.y0, s.z, s.w, s.h, s.d, { c: [0.97, 0.95, 0.91], t: 1.2, ao: 0.12 });
+    // passatoia rossa al centro della pedata e alzata scura
+    const lx = s.dir === 'E' || s.dir === 'O', y = s.y1 + 0.006, lw = (lx ? s.d : s.w) * 0.32;
+    if (lx) piatto(C, 'moquette', s.x0, s.x1, s.z - lw, s.z + lw, y, [1, 1, 1]); else piatto(C, 'moquette', s.x - lw, s.x + lw, s.z0, s.z1, y, [1, 1, 1]);
+  };
+  RIC.gradino = (C, s) => C.box('cemento', s.x, s.y0, s.z, s.w, s.h, s.d, { c: [0.86, 0.85, 0.82], t: 1.2, ao: 0.2 });
+  RIC.scala_ferro = (C, s, mp) => {
+    const ruggine = stile(mp) === 'neon' ? [0.42, 0.24, 0.3] : [0.86, 0.66, 0.2];
+    C.box('lamiera', s.x, s.y0, s.z, s.w, s.h - 0.05, s.d, { c: ruggine, t: 1, ao: 0.35, no: 'T' });
+    C.box('griglia', s.x, s.y1 - 0.05, s.z, s.w, 0.05, s.d, { c: [0.9, 0.9, 0.9], t: 1, ao: 0 });
+    // corrimano sui due lati, un montante ogni tre gradini
+    if (s.k % 3 === 0 || s.k === s.n) {
+      const lx = s.dir === 'E' || s.dir === 'O';
+      [-1, 1].forEach(sg => { const px = lx ? s.x : s.x + sg * (s.w / 2 - 0.04), pz = lx ? s.z + sg * (s.d / 2 - 0.04) : s.z; asta(C, 'metallo', [px, s.y1, pz], [px, s.y1 + 0.95, pz], 0.025, SCURO); });
+    }
+  };
+  RIC.ringhiera = (C, s, mp) => {
+    const lx = s.w >= s.d, L = lx ? s.w : s.d, fab = stile(mp) === 'fabbrica', col = fab ? GIALLO : [0.75, 0.66, 0.42], y0 = s.y0, y1 = s.y1;
+    C.box('metallo', s.x, y1 - 0.06, s.z, s.w, 0.06, s.d, { c: col, ao: 0, sotto: true });
+    C.box('metallo', s.x, y0, s.z, s.w, 0.08, s.d, { c: fab ? SCURO : col, ao: 0 });
+    if (fab) C.box('metallo', s.x, y0 + 0.5, s.z, lx ? s.w : 0.05, 0.05, lx ? 0.05 : s.d, { c: col, ao: 0, sotto: true });
+    const n = Math.max(1, Math.round(L / 1.5));
+    for (let k = 0; k <= n; k++) { const u = -L / 2 + 0.03 + (L - 0.06) * k / n; C.box('metallo', s.x + (lx ? u : 0), y0, s.z + (lx ? 0 : u), 0.05, s.h - 0.06, 0.05, { c: col, ao: 0 }); }
+    if (!fab) { const f = lx ? { cx: s.x, cz: s.z, nx: 0, nz: 1 } : { cx: s.x, cz: s.z, nx: 1, nz: 0 }; pannello(C, 'vetro', f, 0, y0 + 0.08, L, s.h - 0.14, [0.75, 0.9, 0.95], 0); }
+  };
+  RIC.banco = (C, s) => {
+    C.box('legno', s.x, s.y0, s.z, s.w - 0.04, s.h - 0.06, s.d - 0.04, { c: [0.42, 0.28, 0.2], t: 1.2, ao: 0.3 });
+    C.box('marmo', s.x, s.y1 - 0.06, s.z, s.w + 0.04, 0.06, s.d + 0.04, { c: [0.3, 0.29, 0.3], t: 1, ao: 0 });
+    for (let k = 0; k < 4; k++) { const f = faccia(s, k); if (f.L > 1.5) pannello(C, 'luce', f, 0, s.y1 - 0.2, f.L - 0.2, 0.03, CALDA, -0.01); }
+  };
+  RIC.parete = (C, s, mp) => {
+    const lx = s.w >= s.d, L = lx ? s.w : s.d, sp = lx ? s.d : s.w;
+    C.box('stucco', s.x, s.y0, s.z, s.w, s.h, s.d, { c: [0.95, 0.9, 0.82], t: 3, ao: 0.12 });
+    if (stile(mp) !== 'hotel') return;
+    [1, -1].forEach(sg => { const f = lx ? { cx: s.x, cz: s.z + sg * sp / 2, nx: 0, nz: sg } : { cx: s.x + sg * sp / 2, cz: s.z, nx: sg, nz: 0 }; pannello(C, 'legno', f, 0, s.y0, L, 1.0, LEGNO_SC, 0.015); pannello(C, 'metallo', f, 0, s.y0 + 1.0, L, 0.05, [0.78, 0.66, 0.38], 0.02); });
+  };
+  RIC.tavolo = (C, s) => {
+    const g = G(), y0 = s.y0 || 0, d = s.r * 2;
+    C.forma('legno', g.cil, mtx(s.x, y0 + s.h - 0.05, s.z, d, 0.05, d, 0), [0.62, 0.42, 0.28], { su: 2 });
+    C.forma('metallo', g.cil8, mtx(s.x, y0 + 0.02, s.z, 0.1, s.h - 0.07, 0.1, 0), [0.72, 0.62, 0.36], { su: 1 });
+    C.forma('metallo', g.cil8, mtx(s.x, y0, s.z, d * 0.6, 0.03, d * 0.6, 0), [0.72, 0.62, 0.36], { su: 1 });
+    C.forma('luce', g.cil8, mtx(s.x, y0 + s.h, s.z, 0.08, 0.1, 0.08, 0), [1, 0.85, 0.55]);
+  };
+  RIC.divano = (C, s) => {
+    const lx = s.w >= s.d, L = lx ? s.w : s.d, W = lx ? s.d : s.w, col = pick([[0.42, 0.2, 0.34], [0.2, 0.32, 0.42], [0.55, 0.44, 0.3], [0.24, 0.38, 0.3]], s.i, 1), y0 = s.y0 || 0;
+    const sg = (lx ? s.z : s.x) >= 0 ? 1 : -1;   // lo schienale dalla parte lontana dal centro
+    C.porta(s.x, s.z, lx ? 0 : PI / 2);
+    C.box('liscio', 0, y0 + 0.08, 0, L, 0.36, W, { c: col, ao: 0.3 });
+    C.box('liscio', 0, y0 + 0.44, -sg * (W / 2 - 0.14) * (lx ? 1 : -1), L, s.h - 0.44, 0.28, { c: per(col, 0.92), ao: 0.2 });
+    [-1, 1].forEach(q => C.box('liscio', q * (L / 2 - 0.1), y0 + 0.08, 0, 0.2, 0.55, W, { c: per(col, 0.86), ao: 0.2 }));
+    for (let k = 0; k < 2; k++) C.box('liscio', (k - 0.5) * (L - 0.5) / 2, y0 + 0.44, 0, (L - 0.5) / 2 - 0.04, 0.1, W - 0.35, { c: per(col, 1.1), ao: 0 });
+    C.box('legno', 0, y0, 0, L - 0.1, 0.08, W - 0.1, { c: SCURO, ao: 0 });
+    C.porta();
+  };
+  RIC.vaso = (C, s) => {
+    const g = G(), y0 = s.y0 || 0, d = s.r * 2;
+    C.forma('cemento', g.cil, mtx(s.x, y0, s.z, d * 0.85, 0.6, d * 0.85, 0), [0.32, 0.3, 0.3], { su: 2, ao: 0.3 });
+    C.forma('foglie', g.sfera, mtx(s.x, y0 + 0.5, s.z, d * 1.15, s.h - 0.5, d * 1.15, h(s.i) * 6), [0.7, 0.9, 0.62], { su: 2, ao: 0.4 });
+  };
+  RIC.letto = (C, s) => {
+    const y0 = s.y0, col = pick([[0.36, 0.42, 0.6], [0.6, 0.38, 0.36], [0.44, 0.52, 0.42]], s.i, 1), sg = s.x >= 0 ? 1 : -1;
+    C.box('legno', s.x, y0, s.z, s.w, 0.32, s.d, { c: [0.45, 0.3, 0.2], ao: 0.3 });
+    C.box('liscio', s.x, y0 + 0.32, s.z, s.w - 0.08, 0.2, s.d - 0.08, { c: [0.95, 0.93, 0.9], ao: 0 });
+    C.box('liscio', s.x + sg * 0.25, y0 + 0.52, s.z, s.w - 0.6, 0.05, s.d - 0.04, { c: col, ao: 0 });
+    C.box('liscio', s.x - sg * (s.w / 2 - 0.32), y0 + 0.52, s.z, 0.38, 0.12, s.d - 0.5, { c: BIANCO, ao: 0 });
+    C.box('legno', s.x - sg * (s.w / 2 - 0.04), y0, s.z, 0.08, 1.1, s.d, { c: [0.4, 0.26, 0.18], ao: 0.2 });
+  };
+  RIC.armadio = (C, s) => {
+    C.box('legno', s.x, s.y0, s.z, s.w, s.h, s.d, { c: [0.55, 0.38, 0.26], t: 1.4, ao: 0.25 });
+    for (let k = 0; k < 2; k++) { const f = faccia(s, k); pannello(C, 'metallo', f, 0, s.y0 + 0.1, 0.03, s.h - 0.2, SCURO, 0.012); [-0.12, 0.12].forEach(u => pannello(C, 'metallo', f, u, s.y0 + 1.0, 0.04, 0.2, [0.8, 0.7, 0.4], 0.02)); }
+  };
+  RIC.scrivania = (C, s) => {
+    C.box('legno', s.x, s.y1 - 0.05, s.z, s.w, 0.05, s.d, { c: [0.5, 0.34, 0.22], ao: 0 });
+    [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(q => C.box('metallo', s.x + q[0] * (s.w / 2 - 0.05), s.y0, s.z + q[1] * (s.d / 2 - 0.05), 0.05, s.h - 0.05, 0.05, { c: SCURO, ao: 0 }));
+    C.box('luce', s.x, s.y1, s.z + s.d * 0.3, 0.14, 0.04, 0.14, { c: CALDA, ao: 0 });
+  };
+  RIC.condizionatore = (C, s) => {
+    const g = G();
+    C.box('metallo', s.x, s.y0, s.z, s.w, s.h, s.d, { c: [0.78, 0.79, 0.8], t: 1, ao: 0.35 });
+    const r = Math.min(s.w, s.d) * 0.36;
+    C.forma('metallo', g.cil, mtx(s.x, s.y1, s.z, r * 2, 0.04, r * 2, 0), SCURO, { su: 1 });
+    for (let k = 0; k < 2; k++) { const f = faccia(s, s.w > s.d ? k : k + 2); for (let q = 0; q < 5; q++) pannello(C, 'metallo', f, 0, s.y0 + 0.2 + q * 0.14, f.L - 0.2, 0.04, [0.45, 0.46, 0.48], 0.01); }
+  };
+  RIC.aiuola = (C, s) => {
+    const g = G();
+    C.box('cemento', s.x, 0, s.z, s.w, s.h, s.d, { c: [0.8, 0.78, 0.74], t: 1.5, ao: 0.3 });
+    const n = Math.max(2, Math.round(Math.max(s.w, s.d) / 0.8));
+    for (let k = 0; k < n; k++) { const f = (k + 0.5) / n - 0.5, x = s.x + (s.w > s.d ? f * s.w * 0.9 : 0), z = s.z + (s.w > s.d ? 0 : f * s.d * 0.9), d = Math.min(s.w, s.d) * 0.95; C.forma('foglie', g.sfera, mtx(x, s.h - 0.15, z, d, 0.5 + h(s.i, k) * 0.3, d, h(s.i, k + 9) * 6), [0.75, 0.95, 0.6], { su: 2, ao: 0.4 }); }
+  };
+  RIC.siepe = (C, s) => {
+    const g = G(), lx = s.w >= s.d, L = lx ? s.w : s.d, W = lx ? s.d : s.w, n = Math.max(2, Math.round(L / 0.9));
+    C.box('foglie', s.x, 0, s.z, s.w * 0.96, s.h - 0.12, s.d * 0.96, { c: [0.62, 0.82, 0.5], t: 1.2, ao: 0.45 });
+    for (let k = 0; k < n; k++) { const u = ((k + 0.5) / n - 0.5) * L * 0.95; C.forma('foglie', g.sfera, mtx(s.x + (lx ? u : 0), s.h - 0.4, s.z + (lx ? 0 : u), lx ? L / n * 1.2 : W, 0.5, lx ? W : L / n * 1.2, h(s.i, k) * 6), [0.66, 0.86, 0.52], { su: 2, ao: 0.3 }); }
+  };
+
+  /* ==================== TETTI DI NEON ==================== */
+  const NEON = [[1.0, 0.2, 0.8], [0.2, 0.95, 1.0], [0.62, 0.35, 1.0], [1.0, 0.7, 0.2], [0.3, 1.0, 0.55]];
+  const MURI = [[0.38, 0.34, 0.4], [0.46, 0.36, 0.32], [0.3, 0.33, 0.4], [0.5, 0.46, 0.44], [0.36, 0.3, 0.34]];
+  RIC.palazzo = (C, s) => {
+    const base = pick(MURI, s.i, 1), mat = h(s.i, 2) < 0.5 ? 'mattoni' : 'intonaco', piani = Math.max(1, Math.floor((s.h - 0.4) / 3));
+    C.box(mat, s.x, 0, s.z, s.w, s.h, s.d, { c: base, t: 2.6, ao: 0.3, mCima: 'cemento', cima: [0.42, 0.42, 0.45] });
+    C.box('cemento', s.x, s.h - 0.3, s.z, s.w + 0.12, 0.3, s.d + 0.12, { c: [0.5, 0.48, 0.52], ao: 0, sotto: true, no: 'T' });
+    C.box('cemento', s.x, 0, s.z, s.w + 0.06, 0.5, s.d + 0.06, { c: [0.32, 0.31, 0.33], ao: 0.2, no: 'T' });
+    const neon = NEON[(s.insegna || 0) % NEON.length], dentro = (f) => -(f.cx * f.nx + f.cz * f.nz) < 0;   // facce che guardano verso il centro
+    for (let k = 0; k < 4; k++) {
+      const f = faccia(s, k), n = Math.max(1, Math.floor((f.L - 1) / 2.3));
+      // piano terra: vetrina accesa e insegna al neon sulle facce verso le strade
+      if (f.L > 3) {
+        const cv = h(s.i, k + 30) < 0.5 ? CALDA : FREDDA, lv = f.L - 1.6, nm = Math.max(2, Math.round(lv / 1.3));
+        pannello(C, 'luce', f, 0, 0.6, lv, 1.9, per(cv, 0.42), 0.03, per(cv, 0.2));
+        // telaio della vetrina: montanti scuri e una fascia bassa, cosi' non sembra un muro di luce
+        for (let q = 0; q <= nm; q++) pannello(C, 'metallo', f, -lv / 2 + q * lv / nm, 0.6, 0.08, 1.9, SCURO, 0.045);
+        pannello(C, 'metallo', f, 0, 0.6, lv, 0.1, SCURO, 0.045); pannello(C, 'metallo', f, 0, 1.75, lv, 0.05, SCURO, 0.045);
+        pannello(C, 'metallo', f, 0, 2.5, f.L - 1.4, 0.12, SCURO, 0.04);
+        if (!dentro(f) || k === s.i % 4) {
+          const w = Math.min(f.L - 1.4, 4.2), y = 2.75;
+          [[0, y, w, 0.07], [0, y + 0.62, w, 0.07]].forEach(q => pannello(C, 'luce', f, q[0], q[1], q[2], q[3], neon, 0.07));
+          [-w / 2 + 0.035, w / 2 - 0.035].forEach(u => pannello(C, 'luce', f, u, y, 0.07, 0.69, neon, 0.07));
+          for (let q = 0; q < 4; q++) pannello(C, 'luce', f, -w / 2 + 0.5 + q * (w - 1) / 3, y + 0.2, 0.42, 0.3, NEON[(s.i + q + k) % NEON.length], 0.06);
+        }
+      }
+      // finestre dei piani: accese (calde o fredde) o spente
+      for (let p = 1; p < piani; p++) for (let j = 0; j < n; j++) {
+        const u = ((j + 0.5) / n - 0.5) * (f.L - 1), y = p * 3 + 0.6, r = h(s.i * 17 + k * 5 + j, p);
+        if (y + 1.4 > s.h - 0.3) continue;
+        const col = r < 0.35 ? CALDA : r < 0.55 ? FREDDA : r < 0.65 ? NEON[(j + p) % NEON.length] : [0.08, 0.08, 0.12];
+        pannello(C, r < 0.65 ? 'luce' : 'liscio', f, u, y, 1.0, 1.35, r < 0.65 ? per(col, 0.85) : col, 0.03);
+        pannello(C, 'cemento', f, u, y - 0.08, 1.2, 0.08, [0.55, 0.54, 0.56], 0.05);
+      }
+    }
+  };
+  RIC.cartellone = (C, s) => {
+    const lx = s.w >= s.d, L = lx ? s.w : s.d, col = NEON[s.i % NEON.length], col2 = NEON[(s.i + 2) % NEON.length];
+    [-1, 1].forEach(q => C.box('metallo', s.x + (lx ? q * (L / 2 - 0.1) : 0), s.y0, s.z + (lx ? 0 : q * (L / 2 - 0.1)), 0.12, s.h, 0.12, { c: SCURO, ao: 0 }));
+    C.box('metallo', s.x, s.y0 + 0.6, s.z, s.w, s.h - 0.6, s.d, { c: [0.14, 0.14, 0.18], ao: 0 });
+    [1, -1].forEach(sg => { const f = lx ? { cx: s.x, cz: s.z + sg * s.d / 2, nx: 0, nz: sg } : { cx: s.x + sg * s.w / 2, cz: s.z, nx: sg, nz: 0 }; pannello(C, 'luce', f, 0, s.y0 + 0.7, L - 0.2, s.h - 0.8, per(col, 0.6), 0.01, per(col2, 0.8)); pannello(C, 'luce', f, 0, s.y0 + 1.1, L * 0.6, 0.14, BIANCO, 0.02); });
+  };
+  RIC.cassone = (C, s) => {
+    const col = pick([[0.24, 0.42, 0.3], [0.3, 0.36, 0.5], [0.5, 0.3, 0.2]], s.i, 1);
+    C.box('metallo', s.x, 0.12, s.z, s.w - 0.06, s.h - 0.22, s.d - 0.06, { c: col, t: 1, ao: 0.4 });
+    C.box('metallo', s.x, s.h - 0.1, s.z, s.w, 0.1, s.d, { c: SCURO, ao: 0 });
+    C.box('metallo', s.x, 0, s.z, s.w - 0.3, 0.12, s.d - 0.3, { c: SCURO, ao: 0 });
+  };
+
+  /* ==================== PORTO ==================== */
+  const TINTE = [[0.72, 0.24, 0.18], [0.2, 0.42, 0.62], [0.26, 0.52, 0.34], [0.86, 0.62, 0.2], [0.5, 0.5, 0.52], [0.62, 0.3, 0.5]];
+  RIC.container = (C, s) => {
+    const lx = s.w >= s.d, L = lx ? s.w : s.d, W = lx ? s.d : s.w, y0 = s.y0, hh = s.h, tinta = pick(TINTE, s.i, 1), tel = per(tinta, 0.62), o = { c: tel, t: 1, ao: 0.15 };
+    C.porta(s.x, s.z, lx ? 0 : PI / 2);
+    C.box('lamiera', 0, y0 + 0.14, 0, L - 0.08, hh - 0.27, W - 0.08, { c: tinta, t: 1.1, ao: 0.3, no: 'T' });
+    C.box('metallo', 0, y0, 0, L, 0.15, W, o); C.box('metallo', 0, y0 + hh - 0.13, 0, L, 0.13, W, { c: tel, t: 1, ao: 0, cima: per(tinta, 0.82) });
+    [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(q => C.box('metallo', q[0] * (L / 2 - 0.07), y0 + 0.15, q[1] * (W / 2 - 0.07), 0.14, hh - 0.28, 0.14, o));
+    // porte in fondo: aste di chiusura
+    [-0.38, -0.12, 0.12, 0.38].forEach(v => C.box('metallo', L / 2 - 0.02, y0 + 0.22, v * W, 0.04, hh - 0.44, 0.035, { c: per(tinta, 0.4), ao: 0 }));
+    C.decal('st5', 0, W / 2 - 0.02, 0, 1, L * 0.2, y0 + hh * 0.66, 1.2, 0.37, 0.02); C.decal('st0', 0, -W / 2 + 0.02, 0, -1, -L * 0.2, y0 + hh * 0.66, 1.2, 0.37, 0.02);
+    C.porta();
+  };
+  RIC.gru = (C, s) => {
+    const x0 = s.x0 + 0.08, x1 = s.x1 - 0.08, z0 = s.z0 + 0.08, z1 = s.z1 - 0.08, H = s.h;
+    [[x0, z0], [x1, z0], [x1, z1], [x0, z1]].forEach(p => C.box('metallo', p[0], 0, p[1], 0.16, H, 0.16, { c: GIALLO, ao: 0.2 }));
+    for (let y = 0.8; y < H - 0.3; y += 2.2) {
+      [[x0, z0, x1, z0], [x1, z0, x1, z1], [x1, z1, x0, z1], [x0, z1, x0, z0]].forEach(q => { asta(C, 'metallo', [q[0], y, q[1]], [q[2], y, q[3]], 0.04, GIALLO); if (y + 2.2 < H) asta(C, 'metallo', [q[0], y, q[1]], [q[2], y + 2.2, q[3]], 0.035, per(GIALLO, 0.9)); });
+    }
+    C.box('cemento', s.x, 0, s.z, s.w, 0.3, s.d, { c: [0.6, 0.6, 0.6], ao: 0.3 });
+  };
+  RIC.gru_trave = (C, s) => {
+    const lx = s.w >= s.d, L = lx ? s.w : s.d, W = lx ? s.d : s.w, y0 = s.y0, y1 = s.y1;
+    C.porta(s.x, s.z, lx ? 0 : PI / 2);
+    [-1, 1].forEach(q => { C.box('metallo', 0, y0, q * (W / 2 - 0.08), L, 0.16, 0.16, { c: GIALLO, ao: 0, sotto: true }); C.box('metallo', 0, y1 - 0.16, q * (W / 2 - 0.08), L, 0.16, 0.16, { c: GIALLO, ao: 0 }); });
+    for (let u = -L / 2 + 0.1; u <= L / 2 - 0.1 + 1e-6; u += (L - 0.2) / 8) [-1, 1].forEach(q => { C.box('metallo', u, y0 + 0.16, q * (W / 2 - 0.08), 0.1, y1 - y0 - 0.32, 0.1, { c: GIALLO, ao: 0 }); });
+    for (let k = 0; k < 8; k++) { const u0 = -L / 2 + 0.1 + k * (L - 0.2) / 8, u1 = u0 + (L - 0.2) / 8; [-1, 1].forEach(q => asta(C, 'metallo', [u0, y0 + 0.16, q * (W / 2 - 0.08)], [u1, y1 - 0.16, q * (W / 2 - 0.08)], 0.035, per(GIALLO, 0.9))); }
+    C.box('metallo', 0, y0, 0, 1.4, y1 - y0, W - 0.3, { c: [0.3, 0.32, 0.36], ao: 0 });   // carrello
+    C.porta();
+  };
+  RIC.muletto = (C, s) => {
+    const g = G(), lx = s.w >= s.d, L = lx ? s.w : s.d, W = lx ? s.d : s.w;
+    C.porta(s.x, s.z, lx ? PI / 2 : 0);
+    C.box('metallo', 0, 0.25, -0.15, W - 0.1, 0.85, L - 0.7, { c: GIALLO, ao: 0.35 });
+    C.box('metallo', 0, 0.25, -L / 2 + 0.25, W - 0.1, 0.7, 0.5, { c: SCURO, ao: 0.2 });   // contrappeso
+    [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(q => C.box('metallo', q[0] * (W / 2 - 0.1), 1.1, q[1] * 0.55 - 0.15, 0.06, s.h - 1.16, 0.06, { c: SCURO, ao: 0 }));
+    C.box('metallo', 0, s.h - 0.06, -0.15, W - 0.1, 0.06, 1.2, { c: SCURO, ao: 0 });
+    [-0.3, 0.3].forEach(u => C.box('metallo', u, 0.1, L / 2 - 0.45, 0.08, s.h - 0.2, 0.1, { c: [0.3, 0.3, 0.32], ao: 0 }));
+    [-0.25, 0.25].forEach(u => C.box('metallo', u, 0.08, L / 2 - 0.3, 0.1, 0.05, 0.6, { c: [0.3, 0.3, 0.32], ao: 0 }));
+    [[-1, 0.5], [1, 0.5], [-1, -0.7], [1, -0.7]].forEach(q => C.forma('metallo', g.ruota, mtx(q[0] * (W / 2 - 0.12), 0.25, q[1], 0.2, 0.5, 0.5, PI / 2), [0.14, 0.14, 0.15], { su: 1 }));
+    C.porta();
+  };
+  RIC.bitta = (C, s) => { const g = G(), d = s.r * 2; C.forma('metallo', g.cil, mtx(s.x, 0, s.z, d * 0.8, s.h - 0.1, d * 0.8, 0), [0.25, 0.26, 0.28], { su: 1, ao: 0.4 }); C.forma('metallo', g.cil, mtx(s.x, s.h - 0.12, s.z, d, 0.12, d, 0), [0.22, 0.22, 0.24], { su: 1 }); };
+
+  /* ==================== FABBRICA ==================== */
+  RIC.muro_fab = (C, s) => {
+    const lx = s.w >= s.d, L = lx ? s.w : s.d, sp = lx ? s.d : s.w, e = esterno(s);
+    C.box('mattoni', s.x, 0, s.z, s.w, 2.2, s.d, { c: [0.86, 0.6, 0.5], t: 2.4, ao: 0.3 });
+    C.box('lamiera', s.x, 2.2, s.z, s.w, s.h - 2.2, s.d, { c: [0.66, 0.7, 0.76], t: 1.6, ao: 0 });
+    C.box('cemento', s.x, 2.1, s.z, lx ? s.w : s.w + 0.06, 0.16, lx ? s.d + 0.06 : s.d, { c: [0.7, 0.7, 0.68], ao: 0, sotto: true });
+    // finestroni a nastro: chiari dentro (luce del giorno), scuri fuori
+    const n = Math.max(1, Math.floor(L / 2.4));
+    [-1, 1].forEach(sg => {
+      const f = { cx: s.x + e.nx * sg * sp / 2, cz: s.z + e.nz * sg * sp / 2, nx: e.nx * sg, nz: e.nz * sg }, dentro = sg < 0;
+      for (let j = 0; j < n; j++) { const u = ((j + 0.5) / n - 0.5) * L; pannello(C, dentro ? 'luce' : 'liscio', f, u, 5.6, L / n - 0.25, 1.6, dentro ? [0.78, 0.82, 0.86] : [0.2, 0.24, 0.28], 0.02, dentro ? [0.9, 0.93, 0.96] : [0.32, 0.36, 0.4]); }
+    });
+  };
+  RIC.tetto_fab = (C, s) => {
+    C.box('lamiera', s.x, s.y0, s.z, s.w, s.h, s.d, { c: [0.62, 0.64, 0.68], t: 1.6, ao: 0 });
+    piatto(C, 'lamiera', s.x0, s.x1, s.z0, s.z1, s.y0, [0.5, 0.52, 0.55], true, [s.x0 / 1.6, s.z0 / 1.6, s.x1 / 1.6, s.z1 / 1.6]);
+    // lucernari a nastro e travi reticolari sotto il tetto
+    for (let x = s.x0 + 3; x < s.x1 - 1; x += 6) { piatto(C, 'luce', x - 0.7, x + 0.7, s.z0 + 1, s.z1 - 1, s.y0 - 0.01, [0.86, 0.9, 0.94], true); }
+    for (let x = s.x0 + 6; x < s.x1 - 0.5; x += 6) { C.box('metallo', x, s.y0 - 0.12, s.z, 0.14, 0.12, s.d, { c: [0.4, 0.42, 0.45], ao: 0, sotto: true }); C.box('metallo', x, s.y0 - 0.7, s.z, 0.12, 0.1, s.d, { c: [0.4, 0.42, 0.45], ao: 0, sotto: true }); for (let z = s.z0 + 1; z < s.z1 - 1; z += 2.4) asta(C, 'metallo', [x, s.y0 - 0.6, z], [x, s.y0 - 0.12, z + 1.2], 0.03, [0.4, 0.42, 0.45]); }
+    for (let x = s.x0 + 3; x < s.x1 - 1; x += 6) for (let z = s.z0 + 4; z < s.z1 - 2; z += 8) { C.box('metallo', x, s.y0 - 0.9, z, 0.5, 0.18, 0.5, { c: SCURO, ao: 0 }); piatto(C, 'luce', x - 0.22, x + 0.22, z - 0.22, z + 0.22, s.y0 - 0.91, [1, 0.96, 0.84], true); }
+  };
+  RIC.passerella = (C, s) => {
+    C.box('metallo', s.x, s.y0, s.z, s.w, s.h, s.d, { c: [0.5, 0.5, 0.5], mCima: 'griglia', cima: [1, 1, 1], t: 1, ao: 0 });
+    piatto(C, 'griglia', s.x0, s.x1, s.z0, s.z1, s.y0, [0.5, 0.5, 0.5], true, [s.x0, s.z0, s.x1, s.z1]);
+    const lx = s.w >= s.d;
+    [-1, 1].forEach(sg => C.box('metallo', lx ? s.x : s.x + sg * (s.w / 2 - 0.06), s.y0 - 0.22, lx ? s.z + sg * (s.d / 2 - 0.06) : s.z, lx ? s.w : 0.12, 0.22, lx ? 0.12 : s.d, { c: GIALLO, ao: 0, sotto: true }));
+  };
+  RIC.macchinario = (C, s) => {
+    const g = G(), col = pick([[0.34, 0.5, 0.44], [0.4, 0.44, 0.52], [0.56, 0.5, 0.3]], s.i, 1);
+    C.box('metallo', s.x, 0, s.z, s.w, 0.25, s.d, { c: SCURO, ao: 0 });
+    C.box('metallo', s.x, 0.25, s.z, s.w - 0.1, s.h - 0.55, s.d - 0.1, { c: col, t: 1.2, ao: 0.35 });
+    C.box('metallo', s.x - s.w * 0.15, s.h - 0.3, s.z, s.w * 0.6, 0.3, s.d * 0.7, { c: per(col, 0.8), ao: 0 });
+    C.forma('metallo', g.cil8, mtx(s.x + s.w / 2 - 0.25, 0.25, s.z + s.d / 2 - 0.25, 0.22, s.h - 0.25, 0.22, 0), ACCIAIO, { su: 1 });
+    const f = faccia(s, 0); pannello(C, 'metallo', f, -s.w * 0.2, 0.9, 0.7, 0.5, [0.2, 0.22, 0.24], 0.02);
+    [[0.2, 1.0, 0.3], [1, 0.3, 0.2], [1, 0.8, 0.2]].forEach((c, k) => pannello(C, 'luce', f, -s.w * 0.2 - 0.2 + k * 0.2, 1.2, 0.08, 0.08, c, 0.03));
+    for (let k = 0; k < 6; k++) pannello(C, 'metallo', faccia(s, 1), -s.w / 2 + 0.3 + k * (s.w - 0.6) / 5, 0.28, 0.14, 0.12, k % 2 ? SCURO : GIALLO, 0.01);
+  };
+  RIC.serbatoio = (C, s) => {
+    const g = G(), d = s.r * 2;
+    C.forma('metallo', g.cil, mtx(s.x, 0, s.z, d, s.h - s.r * 0.35, d, 0), [0.86, 0.87, 0.85], { su: 3, ao: 0.3 });
+    C.forma('metallo', g.sfera, mtx(s.x, s.h - s.r * 0.7, s.z, d, s.r * 0.7, d, 0), [0.82, 0.83, 0.81], { su: 2 });
+    for (let k = 1; k < 4; k++) C.forma('metallo', g.cil, mtx(s.x, (s.h - 0.6) * k / 4, s.z, d * 1.02, 0.08, d * 1.02, 0), [0.55, 0.56, 0.58], { su: 3, sv: 0.05 });
+    C.forma('metallo', g.cil, mtx(s.x, 0, s.z, d * 1.02, 0.3, d * 1.02, 0), [0.35, 0.36, 0.38], { su: 3 });
+  };
+  RIC.scaffale = (C, s) => {
+    const lx = s.w >= s.d, L = lx ? s.w : s.d, W = lx ? s.d : s.w, campate = Math.max(1, Math.round(L / 2.5)), livelli = [0.12, 1.12, 2.12, s.h - 0.08];
+    C.porta(s.x, s.z, lx ? 0 : PI / 2);
+    for (let k = 0; k <= campate; k++) { const u = -L / 2 + 0.05 + (L - 0.1) * k / campate; [-1, 1].forEach(q => C.box('metallo', u, 0, q * (W / 2 - 0.05), 0.08, s.h, 0.08, { c: [0.9, 0.42, 0.12], ao: 0 })); }
+    livelli.forEach(y => [-1, 1].forEach(q => C.box('metallo', 0, y - 0.08, q * (W / 2 - 0.05), L, 0.08, 0.06, { c: [0.2, 0.36, 0.62], ao: 0 })));
+    livelli.slice(0, 3).forEach((y, li) => { for (let k = 0; k < campate * 2; k++) { const id = s.i * 37 + li * 7 + k, u = -L / 2 + (k + 0.5) * L / (campate * 2), hb = 0.55 + h(id) * 0.35; C.box(h(id, 2) < 0.6 ? 'legno' : 'sacco', u, y, 0, L / (campate * 2) - 0.12, hb, W - 0.15, { c: h(id, 2) < 0.6 ? [0.8, 0.62, 0.42] : [0.9, 0.86, 0.78], t: 1, ao: 0.3 }); } });
+    C.porta();
+  };
+  RIC.nastro = (C, s) => {
+    const g = G(), lx = s.w >= s.d, L = lx ? s.w : s.d, W = lx ? s.d : s.w;
+    C.porta(s.x, s.z, lx ? 0 : PI / 2);
+    for (let u = -L / 2 + 0.3; u <= L / 2 - 0.3 + 1e-6; u += (L - 0.6) / 4) [-1, 1].forEach(q => C.box('metallo', u, 0, q * (W / 2 - 0.1), 0.08, s.h - 0.25, 0.08, { c: SCURO, ao: 0 }));
+    C.box('metallo', 0, s.h - 0.3, 0, L, 0.2, W - 0.1, { c: [0.6, 0.62, 0.64], ao: 0, sotto: true });
+    C.box('metallo', 0, s.h - 0.1, 0, L - 0.1, 0.06, W - 0.3, { c: [0.12, 0.12, 0.13], ao: 0 });
+    [-1, 1].forEach(q => C.box('metallo', 0, s.h - 0.12, q * (W / 2 - 0.05), L, 0.12, 0.1, { c: GIALLO, ao: 0 }));
+    C.porta();
+  };
+
+  /* ==================== quello che c'e' intorno ==================== */
+  // palazzi semplici fuori dal campo, con le finestre (accese di sera)
+  function quartiere(C, mp, R, o) {
+    const A = mp.AX, Z = mp.AZ, notte = o.notte;
+    const blocco = (x, z, w, d, hh, i) => {
+      const s = { i, x, z, w, d, h: hh, x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2 };
+      C.box(i % 3 ? 'intonaco' : 'mattoni', x, 0, z, w, hh, d, { c: notte ? per(pick(MURI, i, 1), 0.8) : pick([[0.95, 0.9, 0.82], [0.86, 0.84, 0.8], [0.92, 0.82, 0.72], [0.8, 0.82, 0.86]], i, 1), t: 3, ao: 0.25, mCima: 'cemento', cima: [0.5, 0.5, 0.52] });
+      for (let k = 0; k < 4; k++) {
+        const f = faccia(s, k); if (-(f.cx * f.nx + f.cz * f.nz) < -(Math.abs(f.cx) + Math.abs(f.cz)) * 0.2) continue;   // solo le facce verso il campo
+        const n = Math.max(1, Math.floor(f.L / 3)), pi = Math.floor(hh / 3.2);
+        for (let p = 0; p < pi; p++) for (let j = 0; j < n; j++) {
+          const r = h(i * 13 + k * 7 + j, p), u = ((j + 0.5) / n - 0.5) * (f.L - 1.5);
+          if (notte) pannello(C, r < 0.5 ? 'luce' : 'liscio', f, u, p * 3.2 + 1.2, 1.2, 1.4, r < 0.3 ? CALDA : r < 0.5 ? per(FREDDA, 0.8) : [0.08, 0.08, 0.12], 0.03);
+          else C.decal(r < 0.7 ? 'finestra0' : 'finestra3', f.cx, f.cz, f.nx, f.nz, u, p * 3.2 + 1.0, 1.15, 1.55, 0.03);
+        }
+        if (notte && h(i, k + 40) < 0.5) pannello(C, 'luce', f, 0, Math.min(hh - 2, 6 + h(i, k) * 8), Math.min(f.L - 2, 5), 0.8, NEON[(i + k) % NEON.length], 0.05);
+      }
+    };
+    let id = 900;
+    const fila = (lungoX, sg) => {
+      const L = lungoX ? A + 14 : Z + 2, bordo = (lungoX ? Z : A) + (o.stacco || 4);
+      for (let u = -L; u < L;) { const w = 7 + R() * 6, d = 8 + R() * 5, hh = o.hMin + R() * (o.hMax - o.hMin), c = sg * (bordo + d / 2); if (lungoX) blocco(u + w / 2, c, w, d, hh, id++); else blocco(c, u + w / 2, d, w, hh, id++); u += w + 0.4 + R() * 2; }
+    };
+    (o.lati || [[true, -1], [true, 1], [false, -1], [false, 1]]).forEach(q => fila(q[0], q[1]));
+  }
+  // recinto basso tutto intorno al campo
+  function recinto(C, mp, col) {
+    const A = mp.AX, Z = mp.AZ;
+    [[0, -Z - 0.15, 2 * A + 0.6, 0.3], [0, Z + 0.15, 2 * A + 0.6, 0.3], [-A - 0.15, 0, 0.3, 2 * Z], [A + 0.15, 0, 0.3, 2 * Z]].forEach(q => C.box('cemento', q[0], 0, q[1], q[2], 0.6, q[3], { c: col, t: 2, ao: 0.3 }));
+  }
+  SC.CONTORNI.hotel = (C, mp, ar, R) => {
+    recinto(C, mp, [0.8, 0.78, 0.74]);
+    quartiere(C, mp, R, { hMin: 9, hMax: 22, stacco: 6 });
+    // viale alberato davanti alle due terrazze
+    for (let z = -26; z <= 26; z += 6.5) [-1, 1].forEach(sg => RIC.albero(C, { i: 700 + z * 3 + sg, t: 'c', x: sg * (mp.AX + 3), z, r: 0.45, h: 6.5 }, mp));
+  };
+  SC.CONTORNI.neon = (C, mp, ar, R) => {
+    recinto(C, mp, [0.3, 0.3, 0.34]);
+    quartiere(C, mp, R, { hMin: 14, hMax: 42, stacco: 5, notte: true });
+  };
+  SC.CONTORNI.porto = (C, mp, ar, R) => {
+    const A = mp.AX, Z = mp.AZ;
+    // il mare a nord, oltre la banchina
+    C.box('cemento', 0, -1.4, -Z - 0.6, 2 * A + 40, 1.4, 1.2, { c: [0.66, 0.64, 0.6], t: 2, ao: 0.4 });
+    piatto(C, 'liscio', -400, 400, -420, -Z - 1.2, 0.03, [0.16, 0.3, 0.36]);   // sopra al terreno, se no il piano grande lo copre
+    for (let x = -A; x <= A; x += 4) C.forma('metallo', G().cil, mtx(x, -0.7, -Z - 1.25, 0.5, 0.7, 0.5, 0), [0.18, 0.18, 0.2], { su: 1 });   // parabordi
+    // navi alla fonda e gru lontane
+    [[-60, -90, 70, 14, 10], [80, -140, 110, 18, 14], [-170, -200, 90, 16, 12]].forEach((n, i) => {
+      C.box('metallo', n[0], -0.9, n[1], n[2], n[4], n[3], { c: pick(TINTE, i + 2), t: 4, ao: 0.4 });
+      for (let k = 0; k < 6; k++) C.box('lamiera', n[0] - n[2] * 0.35 + k * n[2] * 0.12, n[4] - 0.9, n[1], n[2] * 0.1, 2.6 * (1 + (k % 2)), n[3] * 0.8, { c: pick(TINTE, i * 7 + k), t: 1.5, ao: 0.2 });
+      C.box('intonaco', n[0] + n[2] * 0.38, n[4] - 0.9, n[1], n[2] * 0.12, 9, n[3] * 0.7, { c: [0.92, 0.92, 0.9], t: 3, ao: 0.2 });
+    });
+    for (let k = 0; k < 4; k++) { const x = -90 + k * 60, z = -Z - 6; C.box('metallo', x, 0, z, 1.2, 30, 1.2, { c: GIALLO, ao: 0.2 }); C.box('metallo', x, 30, z - 12, 1.4, 1.4, 30, { c: GIALLO, ao: 0 }); }
+    quartiere(C, mp, R, { hMin: 6, hMax: 12, stacco: 5, lati: [[true, 1], [false, -1], [false, 1]] });
+  };
+  SC.CONTORNI.fabbrica = (C, mp, ar, R) => {
+    recinto(C, mp, [0.7, 0.7, 0.68]);
+    quartiere(C, mp, R, { hMin: 6, hMax: 14, stacco: 5 });
+    // ciminiere
+    [[-50, -40], [62, 35]].forEach((p, i) => { C.forma('mattoni', G().cil, mtx(p[0], 0, p[1], 3, 38, 3, 0), [0.8, 0.5, 0.4], { su: 3, sv: 8 }); C.forma('metallo', G().cil, mtx(p[0], 36, p[1], 3.2, 1.2, 3.2, 0), [0.3, 0.3, 0.32], { su: 2 }); });
+  };
 })();
 </script>
 <script>
@@ -22987,7 +23846,7 @@ body.nc-attivo #nc-hud{display:block}
    Ogni soldato sono 4 maglie + l'arma (prima erano una ventina di pezzi
    e 20 mila triangoli l'uno), le ombre a terra sono un colpo solo per tutti.
    B3.FronteSoldato.crea({ look, squadra, arma }) -> { root, parti, arma(id), aggiorna(dt, s, t), libera() }
-   B3.FronteSoldato.ombre(scena, quanti)       -> { metti(i, x, z, r), fine(n), mesh }
+   B3.FronteSoldato.ombre(scena, quanti)       -> { metti(i, x, z, r, y), fine(n), mesh }
    ===================================================================== */
 (function () {
   'use strict';
@@ -23077,7 +23936,7 @@ body.nc-attivo #nc-hud{display:block}
     const im = new T.InstancedMesh(geo, new T.MeshBasicMaterial({ name: 'fronte:ombre', vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), quanti);
     im.name = 'fronte:ombre'; im.frustumCulled = false; im.count = 0; im.renderOrder = 19; scena.add(im);
     const M = new T.Matrix4();
-    return { mesh: im, metti(i, x, z, r) { if (i >= quanti) return; M.makeScale(r, 1, r); M.setPosition(x, 0.035, z); im.setMatrixAt(i, M); }, fine(n) { im.count = Math.min(n, quanti); im.instanceMatrix.needsUpdate = true; } };
+    return { mesh: im, metti(i, x, z, r, y) { if (i >= quanti) return; M.makeScale(r, 1, r); M.setPosition(x, (y || 0) + 0.035, z); im.setMatrixAt(i, M); }, fine(n) { im.count = Math.min(n, quanti); im.instanceMatrix.needsUpdate = true; } };
   }
   B.FronteSoldato = { crea, ombre, libera() { } };
 })();
@@ -23110,10 +23969,10 @@ body.nc-attivo #nc-hud{display:block}
   const salvaSel = () => { try { localStorage.setItem('theborg.fronte', JSON.stringify(sel)); } catch (e) { } };
   const salvaStat = () => { try { localStorage.setItem('theborg.fronte.stat', JSON.stringify(stat)); } catch (e) { } };
 
-  const VEL = 5.0, GRAV = 17, SALTO = 5.4, RAGGIO = 0.38, GITTATA = 160;
+  const VEL = 5.0, RAGGIO = 0.38, GITTATA = 160;
 
   /* ---------- stato della partita ---------- */
-  let scena = null, camFps = null, scen = null, fx = null, ombre = null, mp = null, lista = [], grid = null, mini = null;
+  let scena = null, camFps = null, scen = null, fx = null, ombre = null, mp = null, lista = [], grid = null, mini = null, fis = null, postiBot = [];
   let stato = 'menu', tStato = 0, tGara = 0, modo = RG.MODALITA.scontro, soldati = [], io = null, punti = [0, 0], limite = 0;
   let lampioni = [], sig = null, round = 0, vinti = [0, 0], cerchi = null, bottino = [], gufo = [0, 0], fineInfo = null, nPartita = 0;
   let C = null, corpo = null, vista = null, mirK = 0, tCambio = 0, tCalcio = 0, scossa = 0, tColpo = 0, tFlash = 0, azione = null, spettaI = 0, tZonaDanno = 0;
@@ -23125,7 +23984,11 @@ body.nc-attivo #nc-hud{display:block}
     liberaScena();
     scena = new T.Scene(); mp = mappa; lista = RG.strutture(mp);
     scen = B.FronteScenario.costruisci(scena, mp);
-    grid = RG.griglia(mp, mp.id === 'ultima' ? 1.5 : 1, 0.45);
+    grid = RG.griglia(mp, mp.piani ? 0.5 : mp.id === 'ultima' ? 1.5 : 1, 0.45);
+    fis = { lista, scal: RG.scalette(mp), AX: mp.AX, AZ: mp.AZ, r: RAGGIO };
+    // dove possono andare i bot (sui piani alti e sui tetti compresi): i posti che si raggiungono da dove si nasce
+    postiBot = [];
+    if (mp.piani) { const vis = RG.raggiungibili(grid, [0, 1].flatMap(t => RG.rinascite(mp, t).map(p => RG.postoVicino(grid, p)))); for (let k = 0; k < grid.N; k++) if (vis[k]) postiBot.push(k); }
     mini = scen.minimappa(512);
     camFps = new T.PerspectiveCamera(75, 2, 0.05, 420); camFps.rotation.order = 'YXZ'; scena.add(camFps);
     vista = { g: new T.Group(), m: null, id: '', fatte: {}, oy: 0, op: 0, yaw: 0, pitch: 0 }; camFps.add(vista.g);
@@ -23193,17 +24056,10 @@ body.nc-attivo #nc-hud{display:block}
     if (s.av.vero) { s.av.arma(id); s.gunId = id; return; }
     s.av.parti.busto.remove(s.gun); s.gun = AR.sagoma(id); posaArma(s.gun); s.av.parti.busto.add(s.gun); s.gunId = id;
   }
-  function muovi(s, dx, dz) {
-    const n = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dz)) / 0.18)), sx = dx / n, sz = dz / n; let mosso = false;
-    for (let i = 0; i < n; i++) {
-      if (RG.liberoIn(lista, mp.AX, mp.AZ, s.x + sx, s.z + sz, RAGGIO)) { s.x += sx; s.z += sz; mosso = true; continue; }
-      let asse = false;
-      if (Math.abs(sx) > 1e-5 && RG.liberoIn(lista, mp.AX, mp.AZ, s.x + sx, s.z, RAGGIO)) { s.x += sx; mosso = asse = true; }
-      if (Math.abs(sz) > 1e-5 && RG.liberoIn(lista, mp.AX, mp.AZ, s.x, s.z + sz, RAGGIO)) { s.z += sz; mosso = asse = true; }
-      if (!asse) break;
-    }
-    return mosso;
-  }
+  // camminare, gradini, salti, cadute e scalette: la fisica e' nelle regole (uguale per me e per i bot)
+  function corpoFisico(s, vx, vz, salta, dt) { const f = RG.passoFisico(fis, s, { vx, vz, salta }, dt); s.aTerra = f.aTerra; return f.mosso; }
+  // caduta dal cielo di Ultima Luce: si scende dritti fino al primo piano sotto i piedi
+  function scendiDalCielo(s, dt) { const g = RG.suolo(lista, s.x, s.z, s.y); s.y = Math.max(g, s.y - dt * 8); if (s.y <= g) { s.cade = false; s.vy = 0; } }
   const occhio = s => ({ x: s.x, y: s.y + s.occhi, z: s.z });
   const petto = s => ({ x: s.x, y: s.y + s.alt * 0.62, z: s.z });
 
@@ -23217,7 +24073,7 @@ body.nc-attivo #nc-hud{display:block}
   }
   function nasci(s, p) {
     p = p || puntoRinascita(s);
-    s.x = p.x; s.z = p.z; s.yaw = p.yaw; s.pitch = 0; s.y = 0; s.vy = 0; s.vivo = true; s.hp = RG.VITA; s.tDanno = 9; s.serie = 0; s.danniDa = {}; s.via = null; s.cade = false; s.alt = 1.8; s.occhi = 1.55;
+    s.x = p.x; s.z = p.z; s.yaw = p.yaw; s.pitch = 0; s.y = p.y || 0; s.vy = 0; s.scala = null; s.aTerra = true; s.vivo = true; s.hp = RG.VITA; s.tDanno = 9; s.serie = 0; s.danniDa = {}; s.via = null; s.cade = false; s.alt = 1.8; s.occhi = 1.55;
     if (s.classeNuova !== undefined) { s.classe = s.classeNuova; s.classeNuova = undefined; }
     if (modo.id !== 'ultima') equipaggia(s, s.classe);
     s.armi.forEach(a => { a.arma.cur = a.arma.def.cap; a.arma.ris = a.arma.def.ris; a.arma.annulla(); });
@@ -23296,9 +24152,12 @@ body.nc-attivo #nc-hud{display:block}
     for (let i = granate.length - 1; i >= 0; i--) {
       const g = granate[i]; g.t += dt; g.vy -= 14 * dt;
       const nx = g.x + g.vx * dt, nz = g.z + g.vz * dt;
-      const muro = Math.abs(nx) > mp.AX || Math.abs(nz) > mp.AZ || lista.some(s => g.y < s.h && (s.t === 'b' ? nx > s.x0 && nx < s.x1 && nz > s.z0 && nz < s.z1 : Math.hypot(nx - s.x, nz - s.z) < s.r));
+      // rimbalza sui muri, sui pavimenti dei piani e sotto i soffitti
+      const muro = Math.abs(nx) > mp.AX || Math.abs(nz) > mp.AZ || !!RG.dentro(lista, nx, g.y, nz);
       if (muro) { g.vx *= -0.4; g.vz *= -0.4; } else { g.x = nx; g.z = nz; }
-      g.y += g.vy * dt; if (g.y < 0.1) { g.y = 0.1; g.vy *= -0.35; g.vx *= 0.6; g.vz *= 0.6; }
+      const pav = RG.suolo(lista, g.x, g.z, g.y - 0.35, 0.05) + 0.1, ny = g.y + g.vy * dt;
+      if (g.vy > 0 && RG.dentro(lista, g.x, ny + 0.1, g.z)) g.vy *= -0.3; else g.y = ny;
+      if (g.y < pav) { g.y = pav; g.vy *= -0.35; g.vx *= 0.6; g.vz *= 0.6; }
       g.m.position.set(g.x, g.y, g.z); g.m.rotation.x += dt * 8;
       if (g.t >= 1.8) { scena.remove(g.m); granate.splice(i, 1); esplodi(g.x, g.y, g.z, 6, 130, g.da, 'granata', true); }
     }
@@ -23350,19 +24209,19 @@ body.nc-attivo #nc-hud{display:block}
   let wasRic = false, vuotoT = 0;
   function aggIo(dt) {
     const c = C.leggi(dt, mirinoSu), w = io.armi[io.ai] || io.armi[0], def = RG.ARMI[w.id];
-    const aTerra = io.y <= 0.001 && !io.cade;
+    const aTerra = io.aTerra !== false && !io.cade && !io.scala;
     corpo.tick(dt, c, aTerra);
     io.alt = corpo.alt * 1.11; io.occhi = corpo.alt * 0.955;
     const blocca = azione && azione.k > 0;
     const s = Math.sin(io.yaw), co = Math.cos(io.yaw), mx = blocca ? 0 : c.dir.x, my = blocca ? 0 : c.dir.y;
     const vx = s * -my - co * mx, vz = co * -my + s * mx, L = Math.hypot(vx, vz);
-    let sp = VEL * corpo.vel * def.vel * (io.cade ? 1.6 : 1);
-    if (L > 0.05) muovi(io, vx * sp * dt, vz * sp * dt); io.vel = L * sp;
-    // salto e caduta dal cielo (Ultima Luce)
-    if (io.cade) { io.y = Math.max(0, io.y - dt * 8); if (io.y <= 0) io.cade = false; }
+    let sp = VEL * corpo.vel * def.vel * (io.cade ? 1.6 : 1); io.vel = L * sp;
+    // muoversi, saltare, salire gradini e scalette; caduta dal cielo (Ultima Luce)
+    if (io.cade) { if (L > 0.05) RG.muovi3(fis, io, vx * sp * dt, vz * sp * dt, false); scendiDalCielo(io, dt); c.prendi('salto'); }
     else {
-      if (c.prendi('salto')) { if (c.giu || c.terra) c.alzati(); else if (io.y <= 0) io.vy = SALTO; }
-      if (io.vy || io.y > 0) { io.vy -= GRAV * dt; io.y = Math.max(0, io.y + io.vy * dt); if (io.y <= 0) io.vy = 0; }
+      let salta = false;
+      if (c.prendi('salto')) { if (c.giu || c.terra) c.alzati(); else salta = true; }
+      corpoFisico(io, L > 0.05 ? vx * sp : 0, L > 0.05 ? vz * sp : 0, salta, dt);
     }
     // mirino
     const mira = (c.mira || F._mira) && !w.arma.inRicarica() && tCambio <= 0 && !blocca; mirK += ((mira ? 1 : 0) - mirK) * Math.min(1, dt * 12);
@@ -23375,7 +24234,7 @@ body.nc-attivo #nc-hud{display:block}
     tCalcio -= dt; tCambio -= dt;
     if (c.prendi('corpo') && tCalcio <= 0 && !blocca) calcio(io);
     // sparare
-    const colpo = w.arma.tick(dt, c.sparo && !c.corsa && tCambio <= 0 && !blocca && tCalcio < 0.6, { mira, moto: c.dir.L, giu: c.giu, terra: c.terra, aria: io.y > 0 });
+    const colpo = w.arma.tick(dt, c.sparo && !c.corsa && tCambio <= 0 && !blocca && tCalcio < 0.6, { mira, moto: c.dir.L, giu: c.giu, terra: c.terra, aria: !io.aTerra || !!io.scala });
     if (colpo) {
       let a = io.yaw, p = io.pitch; if (B.touch) { const z = aiuto(a, p, mira ? 0.025 : 0.045); a = z.y; p = z.p; }
       spara(io, a, p, w, colpo.disp);
@@ -23446,7 +24305,10 @@ body.nc-attivo #nc-hud{display:block}
 
   /* ---------- i bot ---------- */
   function obiettivoBot(b) {
-    const casuale = () => { for (let k = 0; k < 20; k++) { const x = rnd(-mp.AX + 3, mp.AX - 3), z = rnd(-mp.AZ + 3, mp.AZ - 3); if (RG.liberoIn(lista, mp.AX, mp.AZ, x, z, 0.8)) return { x, z }; } return { x: 0, z: 0 }; };
+    const casuale = () => {
+      // mappe coi piani: un posto qualsiasi dove si arriva (anche su un tetto o al primo piano)
+      if (postiBot.length) { const k = postiBot[Math.floor(Math.random() * postiBot.length)]; return { x: grid.nx[k], z: grid.nz[k], y: grid.ny[k] }; }
+      for (let k = 0; k < 20; k++) { const x = rnd(-mp.AX + 3, mp.AX - 3), z = rnd(-mp.AZ + 3, mp.AZ - 3); if (RG.liberoIn(lista, mp.AX, mp.AZ, x, z, 0.8)) return { x, z }; } return { x: 0, z: 0 }; };
     if (modo.id === 'dominio') {
       const l = lampioni.map((q, i) => ({ q, i, d: Math.hypot(q.x - b.x, q.z - b.z) + (q.own === b.team ? 25 : 0) + (b.idx % 3 === i ? -8 : 0) + Math.random() * 10 })).sort((a, c) => a.d - c.d)[0];
       // nel lampione c'e' qualcuno dell'altra squadra: si va a stanarlo
@@ -23468,8 +24330,9 @@ body.nc-attivo #nc-hud{display:block}
       const p = casuale(); return Math.hypot(p.x - z.x, p.z - z.z) < z.r * 0.8 ? p : { x: z.x, z: z.z };
     }
     // scontro: verso dove si combatte (l'ultimo avversario sentito) o un punto a caso nella meta' avversaria
-    if (b.sentito && tGara - b.sentito.t < 8) return { x: b.sentito.x + rnd(-3, 3), z: b.sentito.z + rnd(-3, 3) };
-    const p = casuale(); if (Math.random() < 0.6) p.x = Math.abs(p.x) * (b.team ? -1 : 1) * 0.7; return p;
+    if (b.sentito && tGara - b.sentito.t < 8) return { x: b.sentito.x + rnd(-3, 3), z: b.sentito.z + rnd(-3, 3), y: b.sentito.y || 0 };
+    const p = casuale(); if (postiBot.length) { if (Math.random() < 0.6 && (p.x > 0) === !!b.team) { const q = casuale(); if ((q.x > 0) !== !!b.team) return q; } return p; }
+    if (Math.random() < 0.6) p.x = Math.abs(p.x) * (b.team ? -1 : 1) * 0.7; return p;
   }
   // l'obiettivo e' vicino e conta piu' del combattimento: ci si va anche sparando
   function urgente(b) {
@@ -23483,7 +24346,7 @@ body.nc-attivo #nc-hud{display:block}
   }
   function aggBot(b, dt) {
     const w = b.armi[b.ai] || b.armi[0], def = RG.ARMI[w.id], L = b.lvl;
-    if (b.cade) { b.y = Math.max(0, b.y - dt * 8); if (b.y <= 0) b.cade = false; }
+    if (b.cade) scendiDalCielo(b, dt);
     // percezione: ogni tanto cerca avversari visibili
     if ((b.tVede -= dt) <= 0) {
       b.tVede = 0.14 + Math.random() * 0.08; const o = occhio(b); let best = null, bd = L.vista;
@@ -23497,10 +24360,10 @@ body.nc-attivo #nc-hud{display:block}
       if (best && best !== b.bers) b.reaz = L.reaz * (0.75 + Math.random() * 0.6) + (b.bers ? 0 : 0.1);
       if (best) b.vistoT = tGara; b.bers = best || (b.bers && b.bers.vivo && tGara - (b.vistoT || 0) < 1.2 ? b.bers : null);
       // si sente sparare da lontano: si gira e ci va
-      if (!b.bers) soldati.forEach(e => { if (e.vivo && nemici(b, e) && e.tRadar > 1.7 && Math.hypot(e.x - b.x, e.z - b.z) < 38) b.sentito = { x: e.x, z: e.z, t: tGara }; });
+      if (!b.bers) soldati.forEach(e => { if (e.vivo && nemici(b, e) && e.tRadar > 1.7 && Math.hypot(e.x - b.x, e.z - b.z) < 38) b.sentito = { x: e.x, z: e.z, y: e.y, t: tGara }; });
     }
     b.tMinaccia = (b.tMinaccia || 0) - dt;
-    let mx = 0, mz = 0, vel = VEL * L.vel * def.vel, spara_ = false;
+    let mx = 0, mz = 0, vel = VEL * L.vel * def.vel, spara_ = false, salta = false;
     const e = b.bers && b.bers.vivo ? b.bers : null, urg = urgente(b), fermo = b.azione && b.azione.k > 0;
     // mira e fuoco
     if (e) {
@@ -23526,18 +24389,23 @@ body.nc-attivo #nc-hud{display:block}
       if (!b.via || b.vi >= b.via.length || (b.tVia -= dt) <= 0) {
         const ob = obiettivoBot(b); b.meta = ob; b.via = RG.percorso(grid, b, ob, mp.id === 'ultima' ? 9000 : 6000) || [ob]; b.vi = 0; b.tVia = (urg ? 2.5 : 5) + Math.random() * 4;
       }
-      const p = b.via[b.vi]; if (p) {
-        const dx = p.x - b.x, dz = p.z - b.z, d = Math.hypot(dx, dz);
-        if (d < 0.7) b.vi++; else { mx = dx / d; mz = dz / d; if (!e) { b.yaw += clamp(angDiff(b.yaw, Math.atan2(dx, dz)), -dt * 6, dt * 6); b.pitch *= 1 - dt * 3; } else vel *= 0.8; }
-      }
+      // la via: camminare, saltare, scendere, salire le scalette (le regole dicono dove spingere)
+      let p = b.via[b.vi], q = RG.guida(b, p);
+      while (p && q.arrivato) { b.vi++; p = b.via[b.vi]; q = RG.guida(b, p); }
+      if (p) { mx = q.mx; mz = q.mz; salta = q.salta; if (!e) { b.yaw += clamp(angDiff(b.yaw, Math.atan2(mx, mz)), -dt * 6, dt * 6); b.pitch *= 1 - dt * 3; } else vel *= 0.8; }
       // fermo sull'obiettivo: si guarda intorno
       if (!e && b.vi >= (b.via ? b.via.length : 0)) { b.yaw += Math.sin(tGara * 0.7 + b.idx) * dt * 0.8; if (b.meta && b.meta.preso) raccogli(b, b.meta.preso); }
       if (!e && w.arma.cur < w.arma.def.cap * 0.4) w.arma.ricarica();
     }
     // obiettivi a tasto: piazzare e spegnere il Sigillo
     if (modo.id === 'sigillo') botSigillo(b, dt, !!(e && e.vivo));
-    const m = Math.hypot(mx, mz);
-    if (m > 0.01 && !(b.azione && b.azione.k > 0)) { mx /= m; mz /= m; const x0 = b.x, z0 = b.z; muovi(b, mx * vel * dt, mz * vel * dt); b.vel = Math.hypot(b.x - x0, b.z - z0) / dt; b.bloc = (b.bloc || 0) + (b.vel < vel * 0.25 ? dt : -dt); if (b.bloc > 0.8) { b.bloc = 0; b.via = null; b.lato = -(b.lato || 1); } } else b.vel = 0;
+    const m = Math.hypot(mx, mz), x0 = b.x, y0 = b.y, z0 = b.z;
+    if (b.cade) { if (m > 0.01) RG.muovi3(fis, b, mx / m * vel * dt, mz / m * vel * dt, false); b.vel = 0; }
+    else if (m > 0.01 && !(b.azione && b.azione.k > 0)) {
+      mx /= m; mz /= m; corpoFisico(b, mx * vel, mz * vel, salta, dt);
+      const fatta = Math.hypot(b.x - x0, b.z - z0, b.y - y0) / dt; b.vel = Math.hypot(b.x - x0, b.z - z0) / dt;
+      b.bloc = (b.bloc || 0) + (fatta < vel * 0.25 ? dt : -dt); if (b.bloc > 0.8) { b.bloc = 0; b.via = null; b.lato = -(b.lato || 1); }
+    } else { corpoFisico(b, 0, 0, false, dt); b.vel = 0; }
     b.alt = b.giu ? 1.3 : 1.8; b.occhi = b.giu ? 1.12 : 1.55;
     const colpo = w.arma.tick(dt, spara_, { mira: true, moto: b.vel / VEL, giu: b.giu });
     if (colpo && e && e.vivo) { const err = L.err * (1 + Math.hypot(e.x - b.x, e.z - b.z) / 40) * (b.vel > 1 ? 1.3 : 1) * (e.vel > 3 ? 1.25 : 1); spara(b, b.yaw + rnd(-err, err), b.pitch + rnd(-err, err) * 0.7, w, colpo.disp * 0.5); }
@@ -23549,14 +24417,14 @@ body.nc-attivo #nc-hud{display:block}
   /* ---------- Dominio dei Lampioni ---------- */
   function preparaLampioni() {
     lampioni = mp.lampioni.map((p, i) => {
-      const g = new T.Group(); g.position.set(p.x, 0, p.z); scena.add(g);
+      const g = new T.Group(); g.position.set(p.x, p.y || 0, p.z); scena.add(g);
       const anello = new T.Mesh(new T.RingGeometry(RG.DOMINIO.raggio - 0.25, RG.DOMINIO.raggio, 48), new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.75, side: T.DoubleSide, depthWrite: false })); anello.rotation.x = -PI / 2; anello.position.y = 0.04; g.add(anello);
       const disco = new T.Mesh(new T.CircleGeometry(RG.DOMINIO.raggio - 0.25, 48), new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.12, depthWrite: false })); disco.rotation.x = -PI / 2; disco.position.y = 0.03; g.add(disco);
       const palo = mp.id === 'borgo' && i === 1 ? null : B.mesh(new T.CylinderGeometry(0.09, 0.12, 3.6, 8), B.M('#2c2431'), { y: 1.8, cast: false }); if (palo) g.add(palo);
       const fiamma = new T.Mesh(new T.SphereGeometry(0.3, 12, 10), new T.MeshBasicMaterial({ color: 0xffffff })); fiamma.position.y = mp.id === 'borgo' && i === 1 ? 3.95 : 3.75; g.add(fiamma);
       const fascio = new T.Mesh(new T.CylinderGeometry(0.35, 0.35, 30, 12, 1, true), new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.12, depthWrite: false, side: T.DoubleSide })); fascio.position.y = 18; g.add(fascio);
       const lettera = lettera3d('ABC'[i]); lettera.position.y = 5.2; g.add(lettera);
-      return { x: p.x, z: p.z, own: -1, cap: -1, k: 0, g, anello, disco, fiamma, fascio, nome: 'ABC'[i] };
+      return { x: p.x, z: p.z, y: p.y || 0, own: -1, cap: -1, k: 0, g, anello, disco, fiamma, fascio, nome: 'ABC'[i] };
     });
   }
   function lettera3d(l) {
@@ -23569,9 +24437,9 @@ body.nc-attivo #nc-hud{display:block}
     const host = !gara || capo();
     lampioni.forEach(l => {
       if (host) {
-        const dentro = [0, 0]; soldati.forEach(s => { if (s.vivo && Math.hypot(s.x - l.x, s.z - l.z) < RG.DOMINIO.raggio) dentro[s.team]++; });
+        const dentro = [0, 0]; soldati.forEach(s => { if (s.vivo && Math.hypot(s.x - l.x, s.z - l.z) < RG.DOMINIO.raggio && Math.abs(s.y - l.y) < 2.5) dentro[s.team]++; });
         const prima = l.own, preso = RG.aggLampione(l, dentro, dt);
-        if (preso >= 0) { punti[preso] += RG.DOMINIO.conquista; conquistato(l, preso, prima); soldati.forEach(s => { if (s.vivo && s.team === preso && Math.hypot(s.x - l.x, s.z - l.z) < RG.DOMINIO.raggio) s.obb++; }); }
+        if (preso >= 0) { punti[preso] += RG.DOMINIO.conquista; conquistato(l, preso, prima); soldati.forEach(s => { if (s.vivo && s.team === preso && Math.hypot(s.x - l.x, s.z - l.z) < RG.DOMINIO.raggio && Math.abs(s.y - l.y) < 2.5) s.obb++; }); }
       }
       const c = new T.Color(colSq(l.own)); l.anello.material.color.copy(c); l.disco.material.color.copy(c); l.fiamma.material.color.copy(c); l.fascio.material.color.copy(c);
       l.fascio.material.opacity = l.own < 0 ? 0.05 : 0.16; l.fiamma.scale.setScalar(1 + Math.sin(tGara * 5) * 0.08);
@@ -23582,47 +24450,47 @@ body.nc-attivo #nc-hud{display:block}
     if (!io) return; const nostro = team === io.team;
     annuncio('Lampione ' + l.nome + (nostro ? ' acceso dalla Milizia' : ' acceso dai Predoni').replace('Milizia', RG.SQUADRE[team].corto).replace('Predoni', RG.SQUADRE[team].corto), nostro ? 'buono' : 'cattivo');
     SN.cattura(nostro);
-    if (io.vivo && io.team === team && Math.hypot(io.x - l.x, io.z - l.z) < RG.DOMINIO.raggio) xp(RG.XP.conquista, 'Lampione acceso');
+    if (io.vivo && io.team === team && Math.hypot(io.x - l.x, io.z - l.z) < RG.DOMINIO.raggio && Math.abs(io.y - l.y) < 2.5) xp(RG.XP.conquista, 'Lampione acceso');
   }
 
   /* ---------- Il Sigillo ---------- */
   const attaccanti = () => RG.attaccaNelRound(round);
   function preparaSiti() {
-    sig = { siti: mp.siti.map(st => { const g = new T.Group(); g.position.set(st.x, 0, st.z); scena.add(g); const an = new T.Mesh(new T.RingGeometry(RG.SIGILLO.raggio - 0.2, RG.SIGILLO.raggio, 40), new T.MeshBasicMaterial({ color: 0xffd36a, transparent: true, opacity: 0.8, side: T.DoubleSide, depthWrite: false })); an.rotation.x = -PI / 2; an.position.y = 0.04; g.add(an); g.add(B.mesh(new T.CylinderGeometry(0.5, 0.6, 0.5, 8), B.M('#5d5a62'), { y: 0.25, cast: false })); const l = lettera3d(st.id); l.position.y = 3.2; g.add(l); return g; }) };
+    sig = { siti: mp.siti.map(st => { const g = new T.Group(); g.position.set(st.x, st.y || 0, st.z); scena.add(g); const an = new T.Mesh(new T.RingGeometry(RG.SIGILLO.raggio - 0.2, RG.SIGILLO.raggio, 40), new T.MeshBasicMaterial({ color: 0xffd36a, transparent: true, opacity: 0.8, side: T.DoubleSide, depthWrite: false })); an.rotation.x = -PI / 2; an.position.y = 0.04; g.add(an); g.add(B.mesh(new T.CylinderGeometry(0.5, 0.6, 0.5, 8), B.M('#5d5a62'), { y: 0.25, cast: false })); const l = lettera3d(st.id); l.position.y = 3.2; g.add(l); return g; }) };
     const m = new T.Mesh(new T.OctahedronGeometry(0.3), new T.MeshBasicMaterial({ color: 0x9fe9ff })); m.add(new T.Mesh(new T.OctahedronGeometry(0.42), new T.MeshBasicMaterial({ color: 0x9fe9ff, transparent: true, opacity: 0.25, depthWrite: false }))); scena.add(m); sig.m = m;
   }
   function nuovoRoundSigillo() {
-    const att = attaccanti(); Object.assign(sig, { chi: null, aTerra: false, piazzato: false, esploso: false, spento: false, miccia: 0, x: 0, z: 0, sito: -1, meta: Math.random() < 0.5 ? 0 : 1, tBip: 0 });
+    const att = attaccanti(); Object.assign(sig, { chi: null, aTerra: false, piazzato: false, esploso: false, spento: false, miccia: 0, x: 0, y: 0, z: 0, sito: -1, meta: Math.random() < 0.5 ? 0 : 1, tBip: 0 });
     const lista_ = soldati.filter(s => s.team === att); sig.chi = lista_.length ? lista_[Math.floor((gara ? 0 : Math.random()) * lista_.length)] : null;
     if (gara) sig.chi = lista_.sort((a, b) => (String(a.id) < String(b.id) ? -1 : 1))[round % Math.max(1, lista_.length)] || null;
     if (sig.chi && sig.chi.io) setTimeout(() => annuncio('Hai il Sigillo: portalo in A o in B e tieni premuto', 'buono'), 600);
   }
   function aggSigillo(dt) {
     const att = attaccanti();
-    if (sig.chi && !sig.chi.vivo) { sig.x = sig.chi.x; sig.z = sig.chi.z; sig.chi = null; sig.aTerra = true; }
+    if (sig.chi && !sig.chi.vivo) { sig.x = sig.chi.x; sig.z = sig.chi.z; sig.y = RG.suolo(lista, sig.chi.x, sig.chi.z, sig.chi.y); sig.chi = null; sig.aTerra = true; }
     // raccolta del Sigillo caduto (solo chi attacca)
-    if (sig.aTerra && !sig.piazzato) { const s = soldati.find(q => q.vivo && q.team === att && Math.hypot(q.x - sig.x, q.z - sig.z) < 1.3 && (!gara || q.io || !q.remoto)); if (s) { sig.chi = s; sig.aTerra = false; if (s.io) annuncio('Hai il Sigillo: piazzalo in A o in B', 'buono'); } }
+    if (sig.aTerra && !sig.piazzato) { const s = soldati.find(q => q.vivo && q.team === att && Math.hypot(q.x - sig.x, q.z - sig.z) < 1.3 && Math.abs(q.y - (sig.y || 0)) < 1.6 && (!gara || q.io || !q.remoto)); if (s) { sig.chi = s; sig.aTerra = false; if (s.io) annuncio('Hai il Sigillo: piazzalo in A o in B', 'buono'); } }
     if (sig.chi && sig.chi.vivo) { const s = sig.chi; sig.m.position.set(s.x - Math.sin(s.yaw) * 0.35, s.y + 1.3, s.z - Math.cos(s.yaw) * 0.35); sig.m.visible = !s.io; }
-    else { sig.m.position.set(sig.x, 0.5 + Math.sin(tGara * 3) * 0.1, sig.z); sig.m.visible = sig.aTerra || sig.piazzato; }
+    else { sig.m.position.set(sig.x, (sig.y || 0) + 0.5 + Math.sin(tGara * 3) * 0.1, sig.z); sig.m.visible = sig.aTerra || sig.piazzato; }
     sig.m.rotation.y += dt * 2;
     if (sig.piazzato) {
       if (!gara || capo()) sig.miccia -= dt;
       const k = sig.miccia / RG.SIGILLO.miccia; sig.tBip -= dt; if (sig.tBip <= 0) { sig.tBip = 0.15 + k * 0.85; SN.bip(k < 0.3); }
       sig.m.children[0].material.color.set(Math.sin(tGara * (20 - k * 15)) > 0 ? '#ff6a5a' : '#9fe9ff');
-      if (sig.miccia <= 0 && !sig.esploso) { sig.esploso = true; esplodi(sig.x, 0.5, sig.z, RG.SIGILLO.esplosione, 400, sig.chiPiazzo || null, 'sigillo', false); }
+      if (sig.miccia <= 0 && !sig.esploso) { sig.esploso = true; esplodi(sig.x, (sig.y || 0) + 0.5, sig.z, RG.SIGILLO.esplosione, 400, sig.chiPiazzo || null, 'sigillo', false); }
     }
     // la mia azione col tasto
-    const vicinoSito = mp.siti.findIndex(st => Math.hypot(io.x - st.x, io.z - st.z) < RG.SIGILLO.raggio);
+    const vicinoSito = mp.siti.findIndex(st => Math.hypot(io.x - st.x, io.z - st.z) < RG.SIGILLO.raggio && Math.abs(io.y - (st.y || 0)) < 2.5);
     let puo = null;
     if (io.vivo && sig.chi === io && !sig.piazzato && vicinoSito >= 0) puo = { tipo: 'piazza', sito: vicinoSito, tot: RG.SIGILLO.piazza, testo: 'Piazza il Sigillo in ' + mp.siti[vicinoSito].id };
-    if (io.vivo && sig.piazzato && !sig.spento && !sig.esploso && io.team !== att && Math.hypot(io.x - sig.x, io.z - sig.z) < 1.8) puo = { tipo: 'spegni', tot: RG.SIGILLO.spegni, testo: 'Spegni il Sigillo' };
+    if (io.vivo && sig.piazzato && !sig.spento && !sig.esploso && io.team !== att && Math.hypot(io.x - sig.x, io.z - sig.z) < 1.8 && Math.abs(io.y - (sig.y || 0)) < 2) puo = { tipo: 'spegni', tot: RG.SIGILLO.spegni, testo: 'Spegni il Sigillo' };
     pulsanteAzione(puo, dt);
   }
   function botSigillo(b, dt, combatte) {
     const att = b.team === attaccanti();
     let fa = null;
-    if (att && sig.chi === b && !sig.piazzato) { const i = mp.siti.findIndex(st => Math.hypot(b.x - st.x, b.z - st.z) < RG.SIGILLO.raggio - 0.3); if (i >= 0) fa = { tipo: 'piazza', sito: i, tot: RG.SIGILLO.piazza }; }
-    if (!att && sig.piazzato && !sig.spento && !sig.esploso && Math.hypot(b.x - sig.x, b.z - sig.z) < 1.6) fa = { tipo: 'spegni', tot: RG.SIGILLO.spegni };
+    if (att && sig.chi === b && !sig.piazzato) { const i = mp.siti.findIndex(st => Math.hypot(b.x - st.x, b.z - st.z) < RG.SIGILLO.raggio - 0.3 && Math.abs(b.y - (st.y || 0)) < 2.5); if (i >= 0) fa = { tipo: 'piazza', sito: i, tot: RG.SIGILLO.piazza }; }
+    if (!att && sig.piazzato && !sig.spento && !sig.esploso && Math.hypot(b.x - sig.x, b.z - sig.z) < 1.6 && Math.abs(b.y - (sig.y || 0)) < 2) fa = { tipo: 'spegni', tot: RG.SIGILLO.spegni };
     if (!fa) { b.azione = null; return; }
     if (!b.azione || b.azione.tipo !== fa.tipo) {
       // con un avversario vicino si aspetta un attimo, ma con la miccia corta si rischia
@@ -23634,7 +24502,7 @@ body.nc-attivo #nc-hud{display:block}
     if (b.azione.k >= b.azione.tot) { completaAzione(b, b.azione); b.azione = null; }
   }
   function completaAzione(s, a) {
-    if (a.tipo === 'piazza') { const st = mp.siti[a.sito]; Object.assign(sig, { piazzato: true, sito: a.sito, x: st.x, z: st.z, chi: null, aTerra: false, miccia: RG.SIGILLO.miccia, chiPiazzo: s }); s.obb++; annuncio('Sigillo piazzato in ' + st.id + '!', io && s.team === io.team ? 'buono' : 'cattivo'); SN.avviso(); if (s.io) xp(RG.XP.piazza, 'Sigillo piazzato'); }
+    if (a.tipo === 'piazza') { const st = mp.siti[a.sito]; Object.assign(sig, { piazzato: true, sito: a.sito, x: st.x, z: st.z, y: st.y || 0, chi: null, aTerra: false, miccia: RG.SIGILLO.miccia, chiPiazzo: s }); s.obb++; annuncio('Sigillo piazzato in ' + st.id + '!', io && s.team === io.team ? 'buono' : 'cattivo'); SN.avviso(); if (s.io) xp(RG.XP.piazza, 'Sigillo piazzato'); }
     else { sig.spento = true; s.obb++; annuncio('Sigillo spento!', io && s.team === io.team ? 'buono' : 'cattivo'); SN.cattura(io && s.team === io.team); if (s.io) xp(RG.XP.spegni, 'Sigillo spento'); }
     if (s.io && gara) { mieAzioni.push([++nSpari.n, a.tipo, a.sito === undefined ? -1 : a.sito]); if (mieAzioni.length > 3) mieAzioni.shift(); }
   }
@@ -23850,7 +24718,7 @@ body.nc-attivo #nc-hud{display:block}
       }
       r.visible = !(spetta && spetta === s); r.scale.setScalar(sc0);
       r.position.set(s.x, s.y, s.z); r.rotation.y = s.yaw; r.rotation.x = 0;
-      if (r.visible && s.y < 3) ombre.metti(nOmbre++, s.x, s.z, 1.15 - Math.min(0.5, s.y * 0.2));
+      if (r.visible) { const pav = mp.piani ? RG.suolo(lista, s.x, s.z, s.y + 0.05) : 0, su = s.y - pav; if (su < 3) ombre.metti(nOmbre++, s.x, s.z, 1.15 - Math.min(0.5, su * 0.2), pav); }
       if (s.av.vero) { s.av.aggiorna(dt, s, t); if (s.et) s.et.visible = true; return; }
       s.av.aggiorna(dt, s.vel, t);
       // posa con l'arma: braccia avanti, il busto segue lo sguardo
@@ -23955,7 +24823,7 @@ body.nc-attivo #nc-hud{display:block}
         else if (s.bot && !s.vivo && modo.rinascita && (s.tMorte -= dt) <= 0) nasci(s);
       });
       // non ci si attraversa
-      for (let i = 0; i < soldati.length; i++) for (let j = i + 1; j < soldati.length; j++) { const a = soldati[i], b = soldati[j]; if (!a.vivo || !b.vivo) continue; const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz); if (d < 0.75 && d > 0.001) { const p = (0.75 - d) / 2; if (!a.remoto) muovi(a, -dx / d * p, -dz / d * p); if (!b.remoto) muovi(b, dx / d * p, dz / d * p); } }
+      for (let i = 0; i < soldati.length; i++) for (let j = i + 1; j < soldati.length; j++) { const a = soldati[i], b = soldati[j]; if (!a.vivo || !b.vivo) continue; const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz); if (d < 0.75 && d > 0.001 && Math.abs(a.y - b.y) < 1.5) { const p = (0.75 - d) / 2; if (!a.remoto && !a.scala) RG.muovi3(fis, a, -dx / d * p, -dz / d * p, false); if (!b.remoto && !b.scala) RG.muovi3(fis, b, dx / d * p, dz / d * p, false); } }
       aggGranate(dt);
       if (modo.id === 'dominio') aggDominio(dt);
       if (modo.id === 'sigillo') aggSigillo(dt);
@@ -24027,7 +24895,7 @@ body.nc-attivo #nc-hud{display:block}
     ui.menu.innerHTML = '<div class="testa"><h1>FRONTE DELLA COMETA</h1><p><i style="color:' + RG.SQUADRE[0].colore + '">' + RG.SQUADRE[0].nome + '</i> contro <i style="color:' + RG.SQUADRE[1].colore + '">' + RG.SQUADRE[1].nome + '</i></p>' +
       '<div class="grado"><b>' + g.n + '</b><span>' + g.nome + '<small>' + stat.xp + (g.a ? ' / ' + g.a : '') + ' PE · ' + stat.vittorie + ' vittorie · ' + stat.elim + ' eliminazioni</small><u><i style="width:' + Math.round(g.k * 100) + '%"></i></u></span></div></div>' +
       '<div class="modi">' + carte + '</div>' +
-      (m.squadre ? '<div class="riga"><em>Mappa</em>' + scelta('mappa', [['borgo', 'Borgo Vecchio'], ['cava', 'Cava della Cometa'], ['caso', 'A caso']]) + '</div><div class="riga"><em>Squadre</em>' + scelta('n', [[3, '3 contro 3'], [4, '4 contro 4'], [5, '5 contro 5'], [6, '6 contro 6']]) + '</div>' : '<div class="riga"><em>Valle</em><span class="nota">Una valle nuova ogni partita, 16 soldati</span></div>') +
+      (m.squadre ? '<div class="riga"><em>Mappa</em>' + scelta('mappa', RG.ELENCO_MAPPE.map(id => [id, RG.MAPPE[id].nome]).concat([['caso', 'A caso']])) + '</div><div class="riga"><em>Squadre</em>' + scelta('n', [[3, '3 contro 3'], [4, '4 contro 4'], [5, '5 contro 5'], [6, '6 contro 6']]) + '</div>' : '<div class="riga"><em>Valle</em><span class="nota">Una valle nuova ogni partita, 16 soldati</span></div>') +
       '<div class="riga"><em>Avversari</em>' + scelta('liv', RG.LIVELLI.map((l, i) => [i, l.nome])) + '</div>' +
       (m.id !== 'ultima' ? (() => { const [p, q] = scelteDi(sel.classe | 0); return '<div class="riga equip"><em>Armi</em><button class="armeria" data-a="arm"><b>' + esc(RG.CLASSI[clamp(sel.classe | 0, 0, RG.CLASSI.length - 1)].nome) + '</b> · ' + esc(RG.ARMI[p].nome) + ' + ' + esc(RG.ARMI[q].nome) + ' <i>Armeria ▸</i></button></div>'; })() : '<div class="riga equip"><em>Armi</em><button class="armeria" data-a="arm">Pistola ' + esc(RG.ARMI[scelteDi(0)[1]].nome) + ' <i>Armeria ▸</i></button><span class="nota">Il resto si trova nella valle</span></div>') +
 '<p class="nota aiuto">' + (B.touch ? 'Telefono in orizzontale. Sinistra: muoviti (spingi in avanti per correre). Destra: trascina per guardare. Tasti: fuoco, mirino, salto, accovacciati, ricarica, granata, colpo col calcio, cambia arma.' : '<b>WASD</b> muoviti · <b>mouse</b> guarda · <b>clic</b> spara · <b>tasto destro</b> mirino · <b>R</b> ricarica · <b>G</b> granata · <b>V</b> colpo col calcio · <b>Q</b> cambia arma · <b>E</b> azione · <b>Maiusc</b> corri · <b>Esc</b> menu') + '</p>' +
@@ -24133,7 +25001,7 @@ body.nc-attivo #nc-hud{display:block}
     Object.assign(d, { mp: info.mappa, sd: info.seme, n: round, ts: +tStato.toFixed(2), tg: +tGara.toFixed(1), pt: punti.map(v => +v.toFixed(1)), vn: vinti.slice(), t: io.team, x: +io.x.toFixed(2), z: +io.z.toFixed(2), y: +io.y.toFixed(2), r: +io.yaw.toFixed(3), p: +io.pitch.toFixed(3), v: +(io.vel || 0).toFixed(1), a: +io.alt.toFixed(2), vi: io.vivo ? 1 : 0, hp: Math.round(io.hp), w: (io.armi[io.ai] || {}).id, sp: mieiSpari.slice(), mo: mieMorti.slice(), gr: mieGranate.slice(), az: mieAzioni.slice(), pk: mieiPresi.slice(), cl: io.classe, pr: (io.armi[0] || {}).id, se: (io.armi[1] || {}).id });
     if (capo()) {
       if (modo.id === 'dominio') d.lp = lampioni.map(l => [l.own, l.cap, +l.k.toFixed(2)]);
-      if (modo.id === 'sigillo' && sig) d.sg = { c: sig.chi ? sig.chi.id : '', at: sig.aTerra ? 1 : 0, pz: sig.piazzato ? 1 : 0, s: sig.sito, x: +sig.x.toFixed(1), z: +sig.z.toFixed(1), mc: +sig.miccia.toFixed(1), es: sig.esploso ? 1 : 0, sp: sig.spento ? 1 : 0 };
+      if (modo.id === 'sigillo' && sig) d.sg = { c: sig.chi ? sig.chi.id : '', at: sig.aTerra ? 1 : 0, pz: sig.piazzato ? 1 : 0, s: sig.sito, x: +sig.x.toFixed(1), y: +(sig.y || 0).toFixed(1), z: +sig.z.toFixed(1), mc: +sig.miccia.toFixed(1), es: sig.esploso ? 1 : 0, sp: sig.spento ? 1 : 0 };
     }
     return d;
   };
@@ -24200,7 +25068,7 @@ body.nc-attivo #nc-hud{display:block}
     const h = capoR(); if (!h) return; const hd = h.d;
     tGara = nn(hd.tg, tGara); if (Array.isArray(hd.pt)) punti = [nn(hd.pt[0], 0), nn(hd.pt[1], 0)];
     if (hd.lp && lampioni.length) hd.lp.forEach((q, i) => { const l = lampioni[i]; if (!l || !Array.isArray(q)) return; const prima = l.own; l.own = nn(q[0], -1); l.cap = nn(q[1], -1); l.k = nn(q[2], 0); if (l.own !== prima && l.own >= 0) conquistato(l, l.own, prima); });
-    if (hd.sg && sig) { const g = hd.sg; sig.chi = soldati.find(x => x.id === String(g.c) || (g.c === mioId && x.io)) || null; sig.aTerra = !!g.at; if (g.pz && !sig.piazzato) annuncio('Sigillo piazzato!', 'neutro'); sig.piazzato = !!g.pz; sig.sito = nn(g.s, -1); sig.x = nn(g.x, 0); sig.z = nn(g.z, 0); sig.miccia = nn(g.mc, 0); if (g.es && !sig.esploso) { sig.esploso = true; esplodi(sig.x, 0.5, sig.z, RG.SIGILLO.esplosione, 400, null, 'sigillo', false); } sig.spento = !!g.sp; }
+    if (hd.sg && sig) { const g = hd.sg; sig.chi = soldati.find(x => x.id === String(g.c) || (g.c === mioId && x.io)) || null; sig.aTerra = !!g.at; if (g.pz && !sig.piazzato) annuncio('Sigillo piazzato!', 'neutro'); sig.piazzato = !!g.pz; sig.sito = nn(g.s, -1); sig.x = nn(g.x, 0); sig.y = nn(g.y, 0); sig.z = nn(g.z, 0); sig.miccia = nn(g.mc, 0); if (g.es && !sig.esploso) { sig.esploso = true; esplodi(sig.x, (sig.y || 0) + 0.5, sig.z, RG.SIGILLO.esplosione, 400, null, 'sigillo', false); } sig.spento = !!g.sp; }
     if (modo.id === 'sigillo') {
       if (nn(hd.n, round) > round && (hd.st === 'conto' || hd.st === 'gara')) { vinti = Array.isArray(hd.vn) ? [nn(hd.vn[0], 0), nn(hd.vn[1], 0)] : vinti; round = nn(hd.n, round) - 1; nuovoRound(); }
       else if (hd.st === 'fineRound' && stato === 'gara' && Array.isArray(hd.vn)) { const prima = vinti.slice(); vinti = [nn(hd.vn[0], 0), nn(hd.vn[1], 0)]; const w = vinti[0] > prima[0] ? 0 : 1; stato = 'fineRound'; tStato = 3; mostraFineRound(w, ''); }

@@ -23,6 +23,7 @@
 | bicicletta (`src/borgo/bici.js`: modello in 2 chiamate di disegno e meno di 6 mila triangoli; ruote che girano per la strada fatta, rapporto fisso, pedali piani; piedi sui pedali entro 1,5 cm e mani sulle manopole a 2, 3,9, 7 e 11,5 unità/s, a 30 fps e in curva, per l'avatar chibi e per quello di codice; ruota libera rallentando, piede a terra da fermi, piega in curva con un tetto, salire e scendere senza scatti, geometria in comune mai buttata) | `bici.test.mjs` |
 | case vere e ruota panoramica vera (materiali fisici e riflessi, finestre con la stanza: stessi numeri nei 4 vertici e seme intero; case di tutte le misure dentro l'ingombro all'altezza delle persone, porta libera, poche mesh; ruota: 8 cabine, panca alla stessa altezza di prima, cabine fra gli anelli, parte che gira lontana dai cavalletti, InstancedMesh, pedana e biglietteria nei loro ingombri, LED accesi solo di sera; tetti di triangoli) | `case-ruota-vere.test.mjs` |
 | grafica del Fronte della Cometa (terreno, cielo, edifici, coperture: ingombri uguali alle regole, tetto di chiamate di disegno e triangoli, memoria liberata all'uscita) | `fronte-grafica.test.mjs` |
+| mappe coi piani del Fronte (scale, scalette, tetti, solai; bot che arrivano davvero sui tetti e agli obiettivi; nessun posto senza ritorno) | `fronte-mappe.test.mjs` |
 | agenti (prima `cd agenti && npm ci`) | `agenti`, `giochi-agenti`, `vita`, `registro`, `terreni`, `interni`, `banca` |
 | server Nakama | `server/test/stanza.test.mjs`, `bash server/test/produzione.test.sh` |
 
