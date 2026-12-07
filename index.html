@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="utf-8">
-  <meta name="versione" content="6c9c7c93e91e">
+  <meta name="versione" content="aed736995e8a">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
@@ -1112,6 +1112,11 @@ html.t30 #bv button.pri { background: linear-gradient(135deg, #fde68a, #d4a24c 5
         <p><strong>Funziona davvero (in locale):</strong> mondo 3D con joystick e collisioni, piazza con belvedere e scale, casa con terrazza, cambio stanza dalle porte, minimappa, avatar personalizzabile (capelli, colori, vestiti, accessori), nickname e aspetto salvati sul dispositivo, rotazione della visuale, zoom, atmosfere.</p>
         <p><strong>Dimostrativo (simulato):</strong> gli altri abitanti, la chat della piazza, i messaggi privati e le risposte, l'invio delle segnalazioni ai moderatori (per ora restano sul telefono), Negozio, Caffetteria, Sala Giochi, Forno, Biblioteca e Torre (porte non ancora apribili), la lista amici, i posti per i mobili.</p>
         <p><strong>Non esiste ancora:</strong> server, account, password, database e multiplayer reale.</p>
+      </div>
+      <h3 class="titolo-sezione">Comandi</h3>
+      <div class="info-box">
+        <p>Metti i tasti dove ti è comodo: trascinali e cambia la grandezza. Ogni gioco ha il suo pulsante "Sposta i tasti" nel menu.</p>
+        <button id="btn-sposta-tasti" class="btn-secondario" type="button">✥ Sposta i tasti della piazza</button>
       </div>
       <h3 class="titolo-sezione">Grafica</h3>
       <div id="grafica" class="catene"></div>
@@ -17448,6 +17453,282 @@ window.B3_LOGO = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAyAAAAC3CAIAAABl
 </script>
 <script>
 /* =====================================================================
+   THE BORG - TASTI SPOSTABILI (dicembre 2026, B3.Tasti)
+   In tutto il gioco il giocatore puo' spostare e ingrandire i tasti a schermo
+   (piazza, pesca, go-kart, nascondino, corsa in barca...). Gli sparatutto hanno
+   gia' il loro editor in comandi-fps.js (c.modifica), questo e' quello degli altri.
+
+   Ogni schermata si registra una volta:
+     B.Tasti.registra('kart', { nome: 'Go-kart', tasti: [{ k: 'gas', sel: '#k-bt [data-b=gas]', nome: 'Gas' }, ...],
+                                prepara(on) { ... mostra i tasti mentre si spostano ... } });
+   Lo spostamento NON tocca il CSS dei giochi: si usano le proprieta' `translate` e `scale`
+   (si sommano al transform che il tasto ha gia'). Si salva per schermata e per orientamento
+   (verticale / orizzontale) in localStorage theborg.tasti.v1, come frazione dell'app,
+   cosi' su telefoni diversi il tasto resta nello stesso punto. Un tasto non esce mai dallo schermo.
+   B.Tasti.bottone(id) da' il pulsante "Sposta i tasti" da mettere nei menu dei giochi.
+   ===================================================================== */
+(function () {
+  'use strict';
+  const B = window.B3 = window.B3 || {};
+  const CHIAVE = 'theborg.tasti.v1', S_MIN = 0.6, S_MAX = 1.8, BORDO = 4;
+  const schermate = {};
+  let dati = {};
+  try { dati = JSON.parse(localStorage.getItem(CHIAVE) || '{}') || {}; } catch (e) { dati = {}; }
+  if (typeof dati !== 'object' || Array.isArray(dati)) dati = {};
+  const salva = () => { try { localStorage.setItem(CHIAVE, JSON.stringify(dati)); } catch (e) { /* memoria piena o privata: resta per questa volta */ } };
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const num = (v, d) => (typeof v === 'number' && isFinite(v) ? v : d);
+
+  const app = () => document.getElementById('app') || document.body;
+  // l'app puo' essere ruotata di 90 gradi (orientamento.js): misure e tocchi vanno letti dentro l'app
+  const pt = (x, y) => (B.pt ? B.pt(x, y) : [x, y]);
+  const misuraApp = () => { const a = app(); return { w: a.clientWidth || innerWidth, h: a.clientHeight || innerHeight }; };
+  function rettangolo(el) {
+    const r = el.getBoundingClientRect(); if (!r.width && !r.height) return null;
+    const a = pt(r.left, r.top), b = pt(r.right, r.bottom), base = app().getBoundingClientRect(), o = pt(base.left, base.top), o2 = pt(base.right, base.bottom);
+    const ox = Math.min(o[0], o2[0]), oy = Math.min(o[1], o2[1]);
+    const x1 = Math.min(a[0], b[0]) - ox, y1 = Math.min(a[1], b[1]) - oy;
+    return { x: x1, y: y1, w: Math.abs(b[0] - a[0]), h: Math.abs(b[1] - a[1]) };
+  }
+  const visibile = el => !!(el && el.isConnected && rettangolo(el) && getComputedStyle(el).visibility !== 'hidden');
+  const orient = () => ((B.rot && B.rot.on) || document.body.classList.contains('orizz') || innerWidth > innerHeight ? 'o' : 'v');
+  const chiave = id => id + '|' + orient();
+  const posizioni = id => (dati[chiave(id)] = dati[chiave(id)] || {});
+  const letti = id => dati[chiave(id)] || {};
+
+  function elementi(t) { return Array.from(document.querySelectorAll(t.sel)); }
+  // se l'elemento (visibile) esce dallo schermo, corregge lo spostamento e lo rimette; da' lo spostamento finale
+  function dentro(el, dx, dy, w, h) {
+    const r = visibile(el) && rettangolo(el); if (!r) return [dx, dy];
+    let cx = 0, cy = 0;
+    if (r.x < BORDO) cx = BORDO - r.x; else if (r.x + r.w > w - BORDO) cx = (w - BORDO) - (r.x + r.w);
+    if (r.y < BORDO) cy = BORDO - r.y; else if (r.y + r.h > h - BORDO) cy = (h - BORDO) - (r.y + r.h);
+    if (r.w > w - 2 * BORDO) cx = 0; if (r.h > h - 2 * BORDO) cy = 0;
+    if (cx || cy) { dx += cx; dy += cy; el.style.translate = Math.round(dx) + 'px ' + Math.round(dy) + 'px'; }
+    return [dx, dy];
+  }
+  // mette lo spostamento salvato su un tasto (e su quello che gli va dietro, es. il menu delle emote)
+  function metti(t, p) {
+    const { w, h } = misuraApp();
+    let dx = num(p && p.x, 0) * w, dy = num(p && p.y, 0) * h; const s = clamp(num(p && p.s, 1), S_MIN, S_MAX);
+    elementi(t).forEach(el => {
+      if (!p || (!p.x && !p.y && s === 1)) { el.style.removeProperty('translate'); el.style.removeProperty('scale'); return; }
+      el.style.translate = Math.round(dx) + 'px ' + Math.round(dy) + 'px';
+      if (s !== 1) el.style.scale = String(s); else el.style.removeProperty('scale');
+      // mai fuori dallo schermo: se lo schermo e' cambiato (telefono girato) lo riporto dentro
+      [dx, dy] = dentro(el, dx, dy, w, h);
+    });
+    if (t.con) document.querySelectorAll(t.con).forEach(el => {
+      if (!(p && (p.x || p.y))) { el.style.removeProperty('translate'); return; }
+      el.style.translate = Math.round(dx) + 'px ' + Math.round(dy) + 'px';
+      let [ex, ey] = dentro(el, dx, dy, w, h);
+      // il menu non deve coprire il suo tasto (se no non si chiude piu'): se lo copre, lo metto dall'altra parte
+      const tasto = elementi(t).find(visibile), a = tasto && rettangolo(tasto), m = visibile(el) && rettangolo(el);
+      if (a && m && m.x < a.x + a.w && m.x + m.w > a.x && m.y < a.y + a.h && m.y + m.h > a.y) {
+        const sx = a.x - 6 - (m.x + m.w), dxs = a.x + a.w + 6 - m.x;
+        ex += (a.x - 6 - m.w >= BORDO) ? sx : dxs; el.style.translate = Math.round(ex) + 'px ' + Math.round(ey) + 'px';
+      }
+    });
+    return { dx, dy, s };
+  }
+  function applica(id) {
+    const sc = schermate[id]; if (!sc) return;
+    const pos = letti(id); sc.tasti.forEach(t => metti(t, pos[t.k]));
+  }
+  function applicaTutti() { Object.keys(schermate).forEach(applica); }
+
+  /* ---------- aspetto dell'editor (stile 2030, con colori di riserva se il tema e' spento) ---------- */
+  function stile() {
+    if (document.getElementById('tasti-stile')) return;
+    const st = document.createElement('style'); st.id = 'tasti-stile';
+    st.textContent = `
+#tasti-mod{position:absolute;inset:0;z-index:9000;background:rgba(4,3,10,.5);touch-action:none;-webkit-user-select:none;user-select:none;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--u-testo,#f4f2ff)}
+#tasti-mod .tm-barra{position:absolute;left:50%;top:calc(8px + env(safe-area-inset-top,0px));transform:translateX(-50%);display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:8px 10px;width:max-content;max-width:calc(100% - 16px);box-sizing:border-box;padding:9px 12px;border-radius:var(--u-r,14px);background:var(--u-vetro-forte,rgba(12,10,23,.94));border:1px solid var(--u-linea-2,rgba(255,255,255,.15));box-shadow:var(--u-ombra,0 24px 60px -18px rgba(0,0,0,.8));-webkit-backdrop-filter:var(--u-blur,blur(22px));backdrop-filter:var(--u-blur,blur(22px));z-index:2}
+#tasti-mod .tm-tit{display:flex;flex-direction:column;line-height:1.15;margin-right:4px}
+#tasti-mod .tm-tit small{font:600 9.5px/1.2 var(--u-mono,ui-monospace,monospace);letter-spacing:.16em;text-transform:uppercase;color:var(--u-acc-2,#a78bfa)}
+#tasti-mod .tm-tit b{font-size:14px;font-weight:700}
+#tasti-mod label{display:flex;align-items:center;gap:7px;font:600 10px var(--u-mono,ui-monospace,monospace);letter-spacing:.12em;text-transform:uppercase;color:var(--u-testo-2,#cdc8e6)}
+#tasti-mod input[type=range]{width:110px;accent-color:var(--u-acc,#8b5cf6)}
+#tasti-mod label output{min-width:38px;text-align:right;font-variant-numeric:tabular-nums;color:var(--u-testo,#f4f2ff)}
+#tasti-mod button{font:700 13px system-ui,sans-serif;border-radius:10px;padding:8px 14px;cursor:pointer;color:var(--u-testo,#f4f2ff);background:var(--u-strato-2,rgba(255,255,255,.08));border:1px solid var(--u-linea-2,rgba(255,255,255,.15))}
+#tasti-mod button.tm-ok{background:var(--u-grad,linear-gradient(135deg,#a78bfa,#7c3aed 52%,#5b21b6));border-color:transparent;box-shadow:var(--u-alone,0 0 0 1px rgba(167,139,250,.5))}
+#tasti-mod button:focus-visible{outline:2px solid var(--u-acc-2,#a78bfa);outline-offset:2px}
+#tasti-mod .tm-aiuto{position:absolute;left:50%;bottom:calc(10px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);max-width:92%;text-align:center;font:600 12px system-ui,sans-serif;color:var(--u-testo-2,#cdc8e6);background:var(--u-vetro,rgba(15,12,28,.78));border:1px solid var(--u-linea,rgba(255,255,255,.08));border-radius:999px;padding:6px 14px;pointer-events:none}
+#tasti-mod .tm-t{position:absolute;box-sizing:border-box;border:1.5px dashed var(--u-acc-2,#a78bfa);border-radius:12px;background:rgba(139,92,246,.12);cursor:grab;touch-action:none}
+#tasti-mod .tm-t span{position:absolute;left:50%;top:-19px;transform:translateX(-50%);white-space:nowrap;font:600 9.5px/1 var(--u-mono,ui-monospace,monospace);letter-spacing:.1em;text-transform:uppercase;color:var(--u-testo,#f4f2ff);background:var(--u-vetro-forte,rgba(12,10,23,.94));padding:3px 6px;border-radius:6px;pointer-events:none}
+#tasti-mod .tm-t.sel{border-style:solid;border-color:var(--u-ciano,#22d3ee);background:rgba(34,211,238,.16);box-shadow:0 0 0 3px rgba(34,211,238,.25),0 0 22px rgba(34,211,238,.35)}
+#tasti-mod .tm-t.sel span{color:#04121a;background:var(--u-ciano,#22d3ee)}
+#tasti-mod .tm-vuoto{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);text-align:center;font:600 14px system-ui,sans-serif;color:var(--u-testo-2,#cdc8e6);max-width:80%}
+.tasti-btn{font:inherit;cursor:pointer}
+`;
+    document.head.appendChild(st);
+  }
+
+  /* ---------- editor: trascina i tasti, grandezza col cursore, ripristina, fatto ---------- */
+  let aperto = null;
+  function modifica(id, fine) {
+    const sc = schermate[id]; if (!sc) return false;
+    if (aperto) aperto.chiudi();
+    stile();
+    try { sc.prepara && sc.prepara(true); } catch (e) { console.warn('[tasti] prepara', e); }
+    const box = document.createElement('div'); box.id = 'tasti-mod'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Sposta i tasti');
+    box.innerHTML = '<div class="tm-barra"><div class="tm-tit"><small>Sposta i tasti</small><b></b></div>' +
+      '<label>Grandezza <input type="range" min="' + S_MIN * 100 + '" max="' + S_MAX * 100 + '" step="5" value="100" disabled><output>—</output></label>' +
+      '<button type="button" class="tm-rip">Ripristina</button><button type="button" class="tm-ok">Fatto</button></div>' +
+      '<div class="tm-aiuto">Trascina un tasto dove ti è comodo · toccalo e cambia la grandezza</div>';
+    box.querySelector('.tm-tit b').textContent = sc.nome || id;
+    app().appendChild(box);
+    const rg = box.querySelector('input'), out = box.querySelector('output');
+    const pos = posizioni(id);
+    let sel = null; const maniglie = {};
+
+    function disegna() {
+      sc.tasti.forEach(t => {
+        const el = elementi(t).find(visibile), m = maniglie[t.k];
+        if (!el) { if (m) { m.remove(); delete maniglie[t.k]; } return; }
+        const r = rettangolo(el); let d = m;
+        if (!d) {
+          d = document.createElement('div'); d.className = 'tm-t'; d.dataset.k = t.k;
+          d.setAttribute('role', 'button'); d.setAttribute('aria-label', 'Sposta ' + (t.nome || t.k));
+          d.innerHTML = '<span></span>'; d.firstChild.textContent = t.nome || t.k;
+          d.addEventListener('pointerdown', e => afferra(e, t));
+          box.insertBefore(d, box.firstChild); maniglie[t.k] = d;
+        }
+        const g = 6; d.style.left = (r.x - g) + 'px'; d.style.top = (r.y - g) + 'px'; d.style.width = (r.w + 2 * g) + 'px'; d.style.height = (r.h + 2 * g) + 'px';
+        d.classList.toggle('sel', sel === t.k);
+      });
+      let v = box.querySelector('.tm-vuoto');
+      if (!Object.keys(maniglie).length) { if (!v) { v = document.createElement('div'); v.className = 'tm-vuoto'; v.textContent = 'Qui non ci sono tasti da spostare su questo schermo.'; box.appendChild(v); } }
+      else if (v) v.remove();
+    }
+    function scegli(k) {
+      sel = k; const p = pos[k] || {}; rg.disabled = !k; rg.value = Math.round(clamp(num(p.s, 1), S_MIN, S_MAX) * 100);
+      out.textContent = k ? rg.value + '%' : '—'; disegna();
+    }
+    function afferra(e, t) {
+      e.preventDefault(); e.stopPropagation(); scegli(t.k);
+      const d = maniglie[t.k]; try { d.setPointerCapture(e.pointerId); } catch (x) { /* ok */ }
+      let [lx, ly] = pt(e.clientX, e.clientY);
+      const p = pos[t.k] = Object.assign({ x: 0, y: 0, s: 1 }, pos[t.k] || {});
+      const muovi = ev => {
+        if (ev.pointerId !== e.pointerId) return;
+        const [x, y] = pt(ev.clientX, ev.clientY), { w, h } = misuraApp();
+        p.x += (x - lx) / w; p.y += (y - ly) / h; lx = x; ly = y;
+        const r = metti(t, p); p.x = r.dx / w; p.y = r.dy / h;   // il tasto si ferma al bordo dello schermo
+        disegna();
+      };
+      const su = ev => {
+        if (ev.pointerId !== e.pointerId) return;
+        d.removeEventListener('pointermove', muovi); d.removeEventListener('pointerup', su); d.removeEventListener('pointercancel', su);
+        salva();
+      };
+      d.addEventListener('pointermove', muovi); d.addEventListener('pointerup', su); d.addEventListener('pointercancel', su);
+    }
+    rg.addEventListener('input', () => {
+      if (!sel) return; const t = sc.tasti.find(x => x.k === sel), { w, h } = misuraApp();
+      const p = pos[sel] = Object.assign({ x: 0, y: 0, s: 1 }, pos[sel] || {}); p.s = +rg.value / 100; out.textContent = rg.value + '%';
+      const r = metti(t, p); p.x = r.dx / w; p.y = r.dy / h; salva(); disegna();
+    });
+    // toccare il vuoto toglie la scelta
+    box.addEventListener('pointerdown', e => { if (e.target === box) scegli(null); });
+    box.querySelector('.tm-rip').addEventListener('click', () => { delete dati[chiave(id)]; salva(); applica(id); Object.keys(pos).forEach(k => delete pos[k]); dati[chiave(id)] = pos; scegli(null); });
+    const tastiera = e => { if (e.key === 'Escape') { e.preventDefault(); chiudi(); } };
+    window.addEventListener('keydown', tastiera);
+    const ridisegna = () => setTimeout(() => { applica(id); disegna(); }, 60);
+    window.addEventListener('resize', ridisegna);
+    function chiudi() {
+      if (aperto !== stato) return; aperto = null;
+      window.removeEventListener('keydown', tastiera); window.removeEventListener('resize', ridisegna);
+      Object.keys(pos).forEach(k => { const p = pos[k]; if (!p || (!p.x && !p.y && num(p.s, 1) === 1)) delete pos[k]; });
+      if (!Object.keys(pos).length) delete dati[chiave(id)];
+      salva(); box.remove();
+      try { sc.prepara && sc.prepara(false); } catch (e) { console.warn('[tasti] prepara', e); }
+      applica(id);
+      if (fine) fine();
+    }
+    box.querySelector('.tm-ok').addEventListener('click', chiudi);
+    const stato = { id, chiudi, box }; aperto = stato;
+    applica(id);
+    // i giochi possono mostrare i tasti un fotogramma dopo: ridisegno anche dopo
+    disegna(); requestAnimationFrame(() => { if (aperto === stato) { applica(id); disegna(); } });
+    return true;
+  }
+
+  function registra(id, opz) {
+    const vecchia = schermate[id];
+    schermate[id] = { nome: opz.nome || id, tasti: (opz.tasti || []).filter(t => t && t.k && t.sel), prepara: opz.prepara || null };
+    if (vecchia) vecchia.tasti.forEach(t => { if (!schermate[id].tasti.some(n => n.sel === t.sel)) metti(t, null); });
+    applica(id);
+    return schermate[id];
+  }
+
+  // pulsante pronto per i menu dei giochi
+  function bottone(id, testo, classe) {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'tasti-btn' + (classe ? ' ' + classe : '');
+    b.textContent = testo || '✥ Sposta i tasti'; b.setAttribute('aria-label', 'Sposta i tasti di questo gioco');
+    b.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); modifica(id); });
+    return b;
+  }
+
+  // il telefono gira o la finestra cambia: rimetto i tasti (e li tengo dentro lo schermo)
+  let tRes = 0;
+  window.addEventListener('resize', () => { clearTimeout(tRes); tRes = setTimeout(applicaTutti, 420); });
+  // l'app si ruota da sola quando si entra in un gioco (B.orienta): anche allora rimetto i tasti dell'orientamento giusto
+  if (typeof B.orienta === 'function' && !B.orienta.tasti) {
+    const orig = B.orienta;
+    B.orienta = function () { const r = orig.apply(this, arguments); try { applicaTutti(); } catch (e) { /* ok */ } return r; };
+    B.orienta.tasti = true;
+  }
+
+  B.Tasti = {
+    registra, applica, applicaTutti, modifica, bottone,
+    ripristina(id) { Object.keys(dati).forEach(k => { if (k.split('|')[0] === id) delete dati[k]; }); salva(); applica(id); },
+    aperto: () => (aperto ? aperto.id : null),
+    chiudi: () => { if (aperto) aperto.chiudi(); },
+    schermate: () => Object.keys(schermate),
+    salvati: () => JSON.parse(JSON.stringify(dati)),
+    CHIAVE
+  };
+
+  /* ---------- la piazza (e casa, negozi: lo stesso HUD) ---------- */
+  let ctxPrima = null;
+  registra('piazza', {
+    nome: 'Piazza',
+    tasti: [
+      { k: 'joy', sel: '#joy', nome: 'Joystick' },
+      { k: 'contesto', sel: '#btn-contesto', nome: 'Azione' },
+      { k: 'casa', sel: '#btn-casa', nome: 'Casa' },
+      { k: 'musica', sel: '#btn-musica', nome: 'Musica' },
+      { k: 'audio', sel: '#btn-audio', nome: 'Suoni' },
+      { k: 'bici', sel: '#btn-bici', nome: 'Bici' },
+      { k: 'corri', sel: '#btn-corri', nome: 'Corri' },
+      { k: 'cam', sel: '#btn-cam', nome: 'Camera' },
+      { k: 'arreda', sel: '#btn-arreda', nome: 'Arreda' },
+      { k: 'emote', sel: '#btn-emote', nome: 'Emote', con: '#menu-emote' }
+    ],
+    prepara(on) {
+      const bc = document.getElementById('btn-contesto');
+      if (on) {
+        const mondo = document.querySelector('#tabbar [data-vai=mondo]'); if (mondo && document.querySelector('.pagina:not([hidden])')) mondo.click();
+        // il tasto Azione compare solo vicino a una porta: lo mostro finto per poterlo spostare
+        if (bc && bc.hidden) { ctxPrima = bc.textContent; bc.textContent = 'Azione'; bc.hidden = false; bc.dataset.tastiFinto = '1'; }
+      } else if (bc && bc.dataset.tastiFinto) { delete bc.dataset.tastiFinto; if (bc.textContent === 'Azione') { bc.hidden = true; bc.textContent = ctxPrima || ''; } ctxPrima = null; }
+    }
+  });
+  // un tasto portato sopra la chat deve restare toccabile: chi e' stato spostato sale sopra la chat (z 7)
+  const sopra = document.createElement('style'); sopra.id = 'tasti-sopra';
+  sopra.textContent = '#joy[style*="translate"],#btn-contesto[style*="translate"],#controlli:has(> [style*="translate"]){z-index:8}';
+  document.head.appendChild(sopra);
+  // il menu delle emote si apre dopo il tocco: lo rimetto dentro lo schermo appena compare
+  const be = document.getElementById('btn-emote');
+  if (be) be.addEventListener('click', () => requestAnimationFrame(() => applica('piazza')));
+  const bp = document.getElementById('btn-sposta-tasti');
+  if (bp) bp.addEventListener('click', () => modifica('piazza'));
+})();
+
+</script>
+<script>
+/* =====================================================================
    THE BORG - SUONI: musica del borgo e effetti (semaforo, motore del kart,
    paintball). Musica ed effetti hanno due tasti separati: spegnendo la musica
    si sentono ancora i kart. Tutto generato dal codice, nessun file.
@@ -18267,7 +18548,8 @@ body.kart-attivo #kart-hud #k-fine ol{max-height:30vh}
 #kart-hud #k-fine li.io{background:rgba(255,211,106,.25)}
 #kart-hud #k-fine button{border:0;border-radius:14px;padding:11px 18px;margin:4px;font:inherit;font-weight:800;font-size:15px;cursor:pointer;background:#ffd36a;color:#3b2a14}
 #kart-hud #k-amici{font-size:13px;font-weight:700;color:#c9f5da;text-shadow:0 1px 3px #000;margin:0 16px 10px;display:none}
-#kart-hud #k-fine button.s{background:#5a4a7a;color:#fff8e8}`;
+#kart-hud #k-fine button.s{background:#5a4a7a;color:#fff8e8}
+#kart-hud .k-tasti{display:block;margin:0 auto 10px;border:2px solid rgba(255,248,232,.6);background:rgba(30,18,50,.72);color:#fff8e8;border-radius:12px;padding:6px 14px;font-size:13px;font-weight:800}`;
     document.head.appendChild(st);
     hud = document.createElement('div'); hud.id = 'kart-hud';
     hud.innerHTML = '<div class="kb" id="k-pos">1°/4</div><div class="kb" id="k-giro">Giro 1/5</div><div class="kb" id="k-tempo">0:00.00</div><button class="kb" id="k-esci">✕ Esci</button><canvas id="k-mini" width="224" height="224"></canvas><div id="k-grande"></div><div id="k-aiuto"></div><div id="k-vel"><b>0</b><small>km/h</small><div class="bar"><i></i></div></div><div id="k-fine"></div><div id="k-scelta"><h3>Personalizza il tuo pilota</h3><div id="k-tabs"><button data-t="pista">Pista</button><button data-t="kart">Kart</button><button data-t="tuta">Tuta</button><button data-t="casco">Casco</button></div><div id="k-pat"></div><div id="k-num"></div><div id="k-liv"></div><div id="k-cols"></div><div id="k-amici"></div><button id="k-via">Via!</button></div><div id="k-bt"><button data-b="fr" class="f">STOP</button><button data-b="gas" class="g">GAS</button></div><div id="k-sterzo"><button data-b="sx">&#x25C0;</button><button data-b="dx">&#x25B6;</button></div>';
@@ -18279,6 +18561,17 @@ body.kart-attivo #kart-hud #k-fine ol{max-height:30vh}
     ui.liv.appendChild(document.createTextNode('Avversari:')); LIV.forEach((l, i) => { const b = document.createElement('button'); b.textContent = l[0]; b.dataset.l = i; b.addEventListener('click', () => { sel.liv = i; salva(); menu(); nuovo(); }); ui.liv.appendChild(b); });
     PATT.forEach((n, i) => { const b = document.createElement('button'); b.textContent = n; b.dataset.p = i; b.addEventListener('click', () => { sel.patt = i; applica(); }); ui.pat.appendChild(b); });
     ui.via.addEventListener('click', () => premiVia());
+    // tasti spostabili (B.Tasti): sterzo, gas, freno ed esci; il pulsante sta nel menu prima della gara
+    if (B.Tasti) {
+      let eraScelta = false;
+      B.Tasti.registra('kart', {
+        nome: 'Go-kart',
+        tasti: [{ k: 'sx', sel: '#k-sterzo [data-b=sx]', nome: 'Sinistra' }, { k: 'dx', sel: '#k-sterzo [data-b=dx]', nome: 'Destra' },
+          { k: 'gas', sel: '#k-bt [data-b=gas]', nome: 'Gas' }, { k: 'fr', sel: '#k-bt [data-b=fr]', nome: 'Stop' }, { k: 'esci', sel: '#k-esci', nome: 'Esci' }],
+        prepara(on) { if (on) { eraScelta = hud.classList.contains('scelta'); hud.classList.remove('scelta'); } else if (eraScelta) hud.classList.add('scelta'); }
+      });
+      ui.scelta.insertBefore(B.Tasti.bottone('kart', '✥ Sposta i tasti', 'k-tasti'), ui.via);
+    }
     hud.querySelectorAll('button[data-b]').forEach(b => { const n = b.dataset.b; const on = e => { bt[n] = true; b.classList.add('on'); try { b.setPointerCapture(e.pointerId); } catch (x) { } e.preventDefault(); }, off = e => { bt[n] = false; b.classList.remove('on'); }; b.addEventListener('pointerdown', on); ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(ev => b.addEventListener(ev, off)); });
     window.addEventListener('keydown', e => { tasti[e.key.toLowerCase()] = true; if (K.attivo && ['arrowleft', 'arrowright', 'arrowup', 'arrowdown'].includes(e.key.toLowerCase())) e.preventDefault(); });
     window.addEventListener('keyup', e => { tasti[e.key.toLowerCase()] = false; });
@@ -20376,6 +20669,7 @@ body.nc-attivo #nc-hud{display:block}
 #nc-hud .riga button{border:2px solid rgba(255,248,232,.6);background:rgba(30,18,50,.78);color:#fff8e8;border-radius:10px;padding:5px 11px;font:inherit;font-size:13px;font-weight:800;cursor:pointer}
 #nc-hud .riga button.on{background:#ffd36a;color:#3b2a14;border-color:#ffd36a}
 #nc-hud #nc-via{border:0;border-radius:18px;padding:11px 46px;font:inherit;font-weight:900;font-size:20px;background:#ffd36a;color:#3b2a14;cursor:pointer;box-shadow:0 4px 0 #b88a2a}
+#nc-hud .nc-tasti{display:block;margin:4px auto 10px;border:2px solid rgba(255,248,232,.6);background:rgba(30,18,50,.72);color:#fff8e8;border-radius:12px;padding:6px 14px;font:inherit;font-size:13px;font-weight:800;cursor:pointer}
 #nc-hud #nc-amici{font-size:12.5px;font-weight:700;color:#c9f5da;margin:0 0 8px;display:none}
 #nc-hud #nc-fine{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(86%,360px);background:rgba(30,18,50,.92);border:2px solid #ffd36a;border-radius:22px;padding:14px;pointer-events:auto;display:none;text-align:center}
 #nc-hud #nc-fine h3{margin:0 0 6px;font-size:21px;color:#ffe9a8}
@@ -20394,6 +20688,27 @@ body.nc-attivo #nc-hud{display:block}
     ui.guida.innerHTML = 'I <b>nascosti</b> hanno 30 secondi per trasformarsi in un oggetto del cortile (vaso, cassa, barile, lampione...) e sembrare veri. I <b>cercatori</b> toccano gli oggetti sospetti: un nascosto toccato diventa cercatore, un oggetto vero ti stordisce 2 secondi. Ogni 25 secondi i nascosti fanno un fischio. ' +
       (B.touch ? 'Sinistra: muoviti. Destra: trascina per girare la visuale.' : '<b>WASD</b> per muoverti, trascina col mouse per girare la visuale, <b>E</b> o <b>spazio</b> per il tasto grande, <b>R</b> per ruotare l\'oggetto.');
     ui.via.addEventListener('click', () => premiVia(false));
+    // tasti spostabili (B.Tasti): tasto grande, ruota ed esci; il pulsante sta nel menu prima della partita
+    if (B.Tasti) {
+      let eraScelta = false, ruotaPrima = '', azPrima = null;
+      B.Tasti.registra('nascondino', {
+        nome: 'Nascondino',
+        tasti: [{ k: 'az', sel: '#nc-az', nome: 'Tasto grande' }, { k: 'ruota', sel: '#nc-ruota', nome: 'Ruota' }, { k: 'esci', sel: '#nc-esci', nome: 'Esci' }],
+        prepara(on) {
+          if (on) {
+            eraScelta = hud.classList.contains('scelta'); hud.classList.remove('scelta');
+            ruotaPrima = ui.ruota.style.display; ui.ruota.style.display = 'block';
+            if (!ui.az.textContent) { azPrima = ui.az.innerHTML; ui.az.textContent = 'Azione'; }
+          } else {
+            if (eraScelta) hud.classList.add('scelta');
+            ui.ruota.style.display = ruotaPrima;
+            if (azPrima !== null) { if (ui.az.textContent === 'Azione') ui.az.innerHTML = azPrima; azPrima = null; }
+          }
+        }
+      });
+      const bt = B.Tasti.bottone('nascondino', '✥ Sposta i tasti', 'nc-tasti');
+      ui.via.parentNode.insertBefore(bt, ui.via);
+    }
     ui.esci.addEventListener('click', () => N.esci());
     ui.az.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); azione(); });
     ui.ruota.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); ruota(); });
@@ -26092,6 +26407,19 @@ body.pc #bc-sterzo,body.pc #bc-tb,body.pc #bc-og{display:none}
       el.addEventListener('pointerdown', giu); el.addEventListener('pointerup', su); el.addEventListener('pointercancel', su); el.addEventListener('lostpointercapture', su);
     };
     tieni(hud.querySelector('#bc-sx'), 'sx'); tieni(hud.querySelector('#bc-dx'), 'dx'); tieni(hud.querySelector('#bc-tb'), 'turbo'); tieni(ui.og, 'lascia');
+    // tasti spostabili (B.Tasti): sterzo, turbo, trappola ed esci; il pulsante sta nel menu prima della corsa
+    if (B.Tasti) {
+      let eraMenu = false, menuPrima = '';
+      B.Tasti.registra('barca', {
+        nome: 'Corsa in barca',
+        tasti: [{ k: 'sx', sel: '#bc-sx', nome: 'Sinistra' }, { k: 'dx', sel: '#bc-dx', nome: 'Destra' }, { k: 'tb', sel: '#bc-tb', nome: 'Turbo' },
+          { k: 'og', sel: '#bc-og', nome: 'Trappola' }, { k: 'esci', sel: '#bc-esci', nome: 'Esci' }],
+        prepara(on) {
+          if (on) { eraMenu = hud.classList.contains('menu'); hud.classList.remove('menu'); menuPrima = ui.menu.style.display; ui.menu.style.display = 'none'; }
+          else { if (eraMenu) hud.classList.add('menu'); ui.menu.style.display = menuPrima; }
+        }
+      });
+    }
     window.addEventListener('keydown', e => { if (!BA.attivo) return; const k = e.key.toLowerCase(); tasti[k] = true; if ([' ', 'arrowleft', 'arrowright', 'arrowup', 'arrowdown'].includes(k)) e.preventDefault(); });
     window.addEventListener('keyup', e => { tasti[e.key.toLowerCase()] = false; });
   }
@@ -26109,6 +26437,7 @@ body.pc #bc-sterzo,body.pc #bc-tb,body.pc #bc-og{display:none}
     ui.menu.querySelectorAll('#bc-mappe button').forEach(el => { el.onclick = () => { SAV.mappa = el.dataset.m; salva(); ui.menu.querySelectorAll('#bc-mappe button').forEach(x => x.classList.toggle('sc', x === el)); }; });
     ui.menu.querySelector('#bc-parti').onclick = () => nuovaGara();
     ui.menu.querySelector('#bc-no').onclick = () => BA.esci();
+    if (B.Tasti && B.touch) ui.menu.insertBefore(B.Tasti.bottone('barca', '✥ Sposta i tasti', 's'), ui.menu.querySelector('#bc-no'));
   }
 
   BA.avvia = function () {
@@ -36153,6 +36482,7 @@ body.arredando #joy,body.arredando #controlli,body.arredando #btn-contesto,body.
 #pesca-pan .barra .ago{position:absolute;top:-2px;bottom:-2px;width:5px;margin-left:-2.5px;background:#fff;border-radius:3px;box-shadow:0 0 6px #fff}
 #pesca-pan .sec{display:flex;gap:6px}
 #pesca-pan .sec button{flex:1;border:0;border-radius:10px;padding:7px 4px;font:700 12.5px inherit;font-family:inherit;color:#fbf3dc;background:rgba(255,255,255,.13);cursor:pointer;white-space:nowrap}
+#pesca-pan .sec button.pesca-tasti{flex:0 0 36px}
 body.pescando #controlli,body.pescando #btn-contesto{display:none!important}
 body.orizz #pesca-pan{left:auto;right:136px;bottom:16px}
 #pesca-carta{position:absolute;left:50%;top:calc(env(safe-area-inset-top,0px) + 92px);transform:translateX(-50%) scale(.9);z-index:13;opacity:0;pointer-events:none;transition:opacity .25s,transform .25s;width:min(260px,80vw);padding:12px 14px;border-radius:20px;background:linear-gradient(#3a2a52,#241a33);border:2px solid #f2c76e;color:#fbf3dc;text-align:center;box-shadow:0 10px 30px rgba(0,0,0,.5)}
@@ -36351,6 +36681,12 @@ body.orizz #pesca-pan{left:auto;right:136px;bottom:16px}
     (document.getElementById('app') || document.body).appendChild(pan);
     pan.querySelector('.main').addEventListener('click', e => { e.preventDefault(); Pesca.tocco(); });
     pan.querySelector('[data-a=coll]').addEventListener('click', () => apriCollezione());
+    // tasti spostabili (B.Tasti): il pannello della pesca si sposta e si ingrandisce tutto insieme
+    if (window.B3 && window.B3.Tasti) {
+      window.B3.Tasti.registra('pesca', { nome: 'Pesca', tasti: [{ k: 'pan', sel: '#pesca-pan', nome: 'Pannello pesca' }] });
+      const bt = window.B3.Tasti.bottone('pesca', '✥', 'pesca-tasti'); bt.title = 'Sposta i tasti';
+      pan.querySelector('.sec').appendChild(bt);
+    }
     pan.querySelector('[data-a=esci]').addEventListener('click', () => { if (app && app.io.seduto && app.io.seduto.pesca !== undefined) { const s = app.io.seduto; app.io.seduto = null; app.io.x = s.esci.x; app.io.z = s.esci.z; } Pesca.fine(); });
     window.addEventListener('keydown', e => { if (Pesca.attivo && (e.key === ' ' || e.key === 'Enter') && !(e.target && e.target.tagName === 'INPUT')) { e.preventDefault(); Pesca.tocco(); } });
     carta_ = el('div'); carta_.id = 'pesca-carta'; (document.getElementById('app') || document.body).appendChild(carta_);

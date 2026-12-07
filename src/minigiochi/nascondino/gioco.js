@@ -596,6 +596,7 @@ body.nc-attivo #nc-hud{display:block}
 #nc-hud .riga button{border:2px solid rgba(255,248,232,.6);background:rgba(30,18,50,.78);color:#fff8e8;border-radius:10px;padding:5px 11px;font:inherit;font-size:13px;font-weight:800;cursor:pointer}
 #nc-hud .riga button.on{background:#ffd36a;color:#3b2a14;border-color:#ffd36a}
 #nc-hud #nc-via{border:0;border-radius:18px;padding:11px 46px;font:inherit;font-weight:900;font-size:20px;background:#ffd36a;color:#3b2a14;cursor:pointer;box-shadow:0 4px 0 #b88a2a}
+#nc-hud .nc-tasti{display:block;margin:4px auto 10px;border:2px solid rgba(255,248,232,.6);background:rgba(30,18,50,.72);color:#fff8e8;border-radius:12px;padding:6px 14px;font:inherit;font-size:13px;font-weight:800;cursor:pointer}
 #nc-hud #nc-amici{font-size:12.5px;font-weight:700;color:#c9f5da;margin:0 0 8px;display:none}
 #nc-hud #nc-fine{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(86%,360px);background:rgba(30,18,50,.92);border:2px solid #ffd36a;border-radius:22px;padding:14px;pointer-events:auto;display:none;text-align:center}
 #nc-hud #nc-fine h3{margin:0 0 6px;font-size:21px;color:#ffe9a8}
@@ -614,6 +615,27 @@ body.nc-attivo #nc-hud{display:block}
     ui.guida.innerHTML = 'I <b>nascosti</b> hanno 30 secondi per trasformarsi in un oggetto del cortile (vaso, cassa, barile, lampione...) e sembrare veri. I <b>cercatori</b> toccano gli oggetti sospetti: un nascosto toccato diventa cercatore, un oggetto vero ti stordisce 2 secondi. Ogni 25 secondi i nascosti fanno un fischio. ' +
       (B.touch ? 'Sinistra: muoviti. Destra: trascina per girare la visuale.' : '<b>WASD</b> per muoverti, trascina col mouse per girare la visuale, <b>E</b> o <b>spazio</b> per il tasto grande, <b>R</b> per ruotare l\'oggetto.');
     ui.via.addEventListener('click', () => premiVia(false));
+    // tasti spostabili (B.Tasti): tasto grande, ruota ed esci; il pulsante sta nel menu prima della partita
+    if (B.Tasti) {
+      let eraScelta = false, ruotaPrima = '', azPrima = null;
+      B.Tasti.registra('nascondino', {
+        nome: 'Nascondino',
+        tasti: [{ k: 'az', sel: '#nc-az', nome: 'Tasto grande' }, { k: 'ruota', sel: '#nc-ruota', nome: 'Ruota' }, { k: 'esci', sel: '#nc-esci', nome: 'Esci' }],
+        prepara(on) {
+          if (on) {
+            eraScelta = hud.classList.contains('scelta'); hud.classList.remove('scelta');
+            ruotaPrima = ui.ruota.style.display; ui.ruota.style.display = 'block';
+            if (!ui.az.textContent) { azPrima = ui.az.innerHTML; ui.az.textContent = 'Azione'; }
+          } else {
+            if (eraScelta) hud.classList.add('scelta');
+            ui.ruota.style.display = ruotaPrima;
+            if (azPrima !== null) { if (ui.az.textContent === 'Azione') ui.az.innerHTML = azPrima; azPrima = null; }
+          }
+        }
+      });
+      const bt = B.Tasti.bottone('nascondino', '✥ Sposta i tasti', 'nc-tasti');
+      ui.via.parentNode.insertBefore(bt, ui.via);
+    }
     ui.esci.addEventListener('click', () => N.esci());
     ui.az.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); azione(); });
     ui.ruota.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); ruota(); });
