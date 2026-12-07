@@ -205,42 +205,16 @@
     scene.add(io.av.root);
     // il proprio nome non si mostra sopra la testa: lo vedono solo gli altri
     io.av.root.userData.io = true;
-    io.bk = null; if (io.bici) { montaBici(); io.av.bicT = io.av.bic = 1; }
+    io.bk = null; if (io.bici) montaBici(true);
   }
-  /* ---------- bicicletta estraibile: si tira fuori col pulsante, si rimette in tasca col pulsante ---------- */
-  function creaBici() {
-    const g = new T.Group(), mt = c => new T.MeshToonMaterial({ color: c }), BI = B.BICI;
-    const telaio = mt(0xd8453b), nero = mt(0x2a2233), cromo = mt(0xcfd3dc);
-    const box = (w, h, d, m, x, y, z) => { const q = new T.Mesh(new T.BoxGeometry(w, h, d), m); q.position.set(x, y, z); g.add(q); return q; };
-    const seg = (y1, z1, y2, z2, w, m) => { const L = Math.hypot(y2 - y1, z2 - z1), q = new T.Mesh(new T.BoxGeometry(w, w, L), m); q.position.set(0, (y1 + y2) / 2, (z1 + z2) / 2); q.rotation.x = -Math.atan2(y2 - y1, z2 - z1); g.add(q); return q; };
-    const ruote = [];
-    [BI.zr, BI.zf].forEach(z => {
-      const r = new T.Group(); r.position.set(0, BI.rr, z);
-      const gomma = new T.Mesh(new T.TorusGeometry(BI.rr - 0.03, 0.04, 8, 24), nero); gomma.rotation.y = PI / 2; r.add(gomma);
-      for (let i = 0; i < 3; i++) { const ra = new T.Mesh(new T.BoxGeometry(0.02, (BI.rr - 0.03) * 2, 0.02), cromo); ra.rotation.x = i * PI / 3; r.add(ra); }
-      g.add(r); ruote.push(r);
-    });
-    seg(BI.bby, BI.bbz, BI.selY, BI.selZ - 0.04, 0.05, telaio);            // tubo sella
-    seg(BI.bby, BI.bbz, BI.manY - 0.12, BI.manZ - 0.03, 0.05, telaio);     // tubo obliquo
-    seg(BI.selY - 0.02, BI.selZ - 0.02, BI.manY - 0.1, BI.manZ - 0.04, 0.045, telaio); // tubo orizzontale
-    seg(BI.bby, BI.bbz, BI.rr, BI.zr, 0.04, telaio);                        // forcellone
-    seg(BI.selY - 0.02, BI.selZ - 0.04, BI.rr, BI.zr, 0.035, telaio);       // foderi
-    seg(BI.rr, BI.zf, BI.manY, BI.manZ, 0.045, telaio);                     // forcella
-    box(0.46, 0.045, 0.045, nero, 0, BI.manY, BI.manZ);                     // manubrio
-    box(0.16, 0.05, 0.28, nero, 0, BI.selY - 0.01, BI.selZ);                // sellino
-    const pedali = new T.Group(); pedali.position.set(0, BI.bby, BI.bbz); g.add(pedali);
-    [[1, 0.12], [-1, -0.12]].forEach(([s]) => {
-      const biella = new T.Mesh(new T.BoxGeometry(0.03, BI.r, 0.03), cromo); biella.position.set(s * 0.1, -BI.r / 2 * s, 0); pedali.add(biella);
-      const pd = new T.Mesh(new T.BoxGeometry(0.1, 0.03, 0.14), nero); pd.position.set(s * 0.15, -BI.r * s, 0); pedali.add(pd);
-    });
-    g.userData.ruote = ruote; g.userData.pedali = pedali; return g;
-  }
-  function montaBici() { io.bk = creaBici();  io.av.root.add(io.bk); }
+  /* ---------- bicicletta estraibile: si tira fuori col pulsante, si rimette in tasca col pulsante ----------
+     Il modello, le misure e il movimento stanno in bici.js (B.Bici): qui solo il pulsante. */
+  function creaBici(m) { return B.Bici.crea(m); }
+  function montaBici(subito) { io.bk = B.Bici.monta(io.av, subito); }
   function setBici(on) {
     if (on && io.seduto) return;
-    io.bici = !!on; if (io.bk) { io.av.root.remove(io.bk); io.bk = null; }
-    if (on) montaBici();
-    io.av.bicT = on ? 1 : 0;
+    io.bici = !!on;
+    if (on) montaBici(); else { B.Bici.smonta(io.av); io.bk = null; }
     const b = $('#btn-bici'); if (b) b.classList.toggle('attivo', io.bici);
   }
 
@@ -510,15 +484,15 @@
     // corsa: tasto 🏃 (o Maiuscolo tenuto premuto), in piazza e nelle stanze; la bici va ancora piu' veloce
     const corre = io.corre || tasti['shift'];
     const n = Math.hypot(wx, wz) || 1, vmax = CFG.velocita * (io.bici ? 2.5 : corre ? 1.7 : 1) * (forza > 0.02 ? (0.45 + 0.55 * forza) : 0);
-    const acc = 1 - Math.exp(-dt * (forza > 0.02 ? 11 : 15));
+    // in bici c'e' piu' slancio: si prende velocita' piu' piano e, lasciando la leva, si va avanti a ruota libera per un po'
+    const acc = 1 - Math.exp(-dt * (io.bici ? (forza > 0.02 ? 5 : 3.2) : (forza > 0.02 ? 11 : 15)));
     io.vx += (wx / n * vmax - io.vx) * acc; io.vz += (wz / n * vmax - io.vz) * acc;
     const vel = Math.hypot(io.vx, io.vz);
     if (vel > 0.01) muovi(io, io.vx * dt, io.vz * dt);
-    if (vel > 0.25) io.yaw += angDiff(io.yaw, Math.atan2(io.vx, io.vz)) * Math.min(1, dt * 12);
+    if (vel > 0.25) io.yaw += angDiff(io.yaw, Math.atan2(io.vx, io.vz)) * Math.min(1, dt * (io.bici ? 8 : 12));
     if (C.segui && vel > 0.6) C.azT += angDiff(C.azT, io.yaw + PI) * Math.min(1, dt * 1.6);   // la camera si mette dietro all'avatar finche' non la giri a mano
     const ty = stanza.alt(io.x, io.z); io.y += (ty - io.y) * Math.min(1, dt * 14);
     io.av.root.position.set(io.x, io.y, io.z); io.av.root.rotation.y = io.yaw;
-    if (io.bk) { io.bk.userData.ruote.forEach(r => { r.rotation.x += vel * dt / 0.27; }); io.bk.userData.pedali.rotation.x = -io.av.fb; }
     B.pos = { x: io.x, z: io.z };
     return vel;
   }

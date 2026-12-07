@@ -789,35 +789,42 @@
         bL.rotation.x += (-0.55 - bL.rotation.x) * sd; bR.rotation.x += (-0.55 - bR.rotation.x) * sd;
         corpo.position.y -= 0.3 * sd; corpo.rotation.x *= (1 - sd);
       }
-      /* in bicicletta: seduto sulla sella, busto piegato in avanti, mani sul manubrio, piedi sui pedali che girano */
-      av.bic += (av.bicT - av.bic) * Math.min(1, dt * 8);
-      if (vel > 0.05) av.fb += dt * vel * 1.1;
-      const bc = av.bic, BI = B.BICI;
-      busto.rotation.x = BI.lean * bc; testa.position.z = 0;
+      /* in bicicletta (B.Bici, bici.js): bacino sulla sella, piedi sui pedali (o uno a terra da fermo) e mani alle manopole con la
+         cinematica inversa, busto in avanti, tutto piegato in curva insieme alla bici */
+      av.bic += (av.bicT - av.bic) * Math.min(1, dt * 5);
+      const bs = B.Bici ? B.Bici.aggiorna(av, dt, vel) : null, bc = bs ? av.bic : 0;
+      busto.rotation.x = 0; testa.position.z = 0;
       if (bc > 0.002) {
-        const k = bc, ph = av.fb, L = BI.lean, sL = Math.sin(L), cL = Math.cos(L);
-        corpo.position.y += (BI.giu - corpo.position.y) * k;
-        // cinematica a due segmenti: ritorna angolo del primo segmento (in avanti dalla verticale) e flessione
-        const ik = (l1, l2, tz, ty, su) => {
-          const D = Math.min(Math.hypot(tz, ty), l1 + l2 - 0.005), beta = Math.atan2(tz, -ty);
-          const psi = Math.acos(Math.max(-1, Math.min(1, (l1 * l1 + D * D - l2 * l2) / (2 * l1 * D))));
-          const phi = Math.acos(Math.max(-1, Math.min(1, (l1 * l1 + l2 * l2 - D * D) / (2 * l1 * l2))));
-          return { a: su ? beta + psi : beta - psi, k: PI - phi };
+        av._inBici = true;
+        const k = bc * bc * (3 - 2 * bc), L = bs.piega * k, bz = bs.bz * k, lim1 = x => x < -1 ? -1 : x > 1 ? 1 : x, P = { x: 0, y: 0, z: 0 };
+        corpo.position.x = bs.cx * k; corpo.position.y += (bs.cy - corpo.position.y) * k; corpo.position.z = bs.cz * k; corpo.rotation.x *= (1 - k); corpo.rotation.z = bs.rz * k;
+        busto.rotation.x = L; busto.rotation.y *= (1 - k); busto.rotation.z = bz;
+        const cz = Math.cos(corpo.rotation.z), sz = Math.sin(corpo.rotation.z);
+        const loc = (x, y, z) => { const dx = x - corpo.position.x, dy = y - corpo.position.y; P.x = dx * cz + dy * sz; P.y = -dx * sz + dy * cz; P.z = z - corpo.position.z; };   // da root a corpo
+        // due segmenti verso un punto: a = rotazione x del primo, g = rotazione z (di lato), k = piega (ginocchio indietro, gomito avanti)
+        const ik3 = (l1, l2, tx, ty, tz, avanti) => {
+          const D = Math.min(Math.hypot(tx, ty, tz), l1 + l2 - 0.004), ck = lim1((D * D - l1 * l1 - l2 * l2) / (2 * l1 * l2)), kf = Math.acos(ck), A = l1 + l2 * ck;
+          const g = Math.asin(lim1(tx / Math.max(A, 1e-6))), Y = -A * Math.cos(g), Z = (avanti ? 1 : -1) * l2 * Math.sin(kf);
+          return { a: Math.atan2(tz, ty) - Math.atan2(Z, Y), g, k: kf };
         };
-        const hipY = 0.55 + corpo.position.y;
-        [[gL, ph], [gR, ph + PI]].forEach(([g, f]) => {
-          const py = BI.bby - BI.r * Math.cos(f), pz = BI.bbz + BI.r * Math.sin(f);
-          const s = ik(0.24, 0.3, pz, py - hipY, true);
-          g.rotation.x += (-s.a - g.rotation.x) * k; g.userData.gin.rotation.x += (s.k - g.userData.gin.rotation.x) * k;
+        const giro = d => { d = (d + PI) % (2 * PI); if (d < 0) d += 2 * PI; return d - PI; };
+        const MB = B.Bici.CODICE, SUO_L = Math.hypot(MB.L2 + MB.ha, MB.zb), SUO_A = Math.atan2(MB.zb, MB.L2 + MB.ha);
+        [[gL, bs.L, 1], [gR, bs.R, -1]].forEach(([g, f, s]) => {
+          // la scarpa e' attaccata allo stinco: il secondo segmento va dal ginocchio al punto della suola che sta sul pedale (f.x, f.y, f.z)
+          loc(f.x, f.y, f.z); const r = ik3(0.24, SUO_L, P.x - s * 0.15, P.y - 0.55, P.z, false);
+          g.rotation.x += (giro(r.a) - g.rotation.x) * k; g.rotation.z = r.g * k; g.userData.gin.rotation.x += (r.k + SUO_A - g.userData.gin.rotation.x) * k;
         });
-        const shY = hipY + 0.47 * cL, shZ = 0.47 * sL;
-        [bL, bR].forEach(b => {
-          const s = ik(0.17, 0.15, BI.manZ - shZ, BI.manY - shY, false), a2 = s.a + s.k;
-          b.rotation.x += (-s.a - L - b.rotation.x) * k; b.userData.go.rotation.x += (-s.k - b.userData.go.rotation.x) * k;
+        const cL = Math.cos(L), sL = Math.sin(L), cb = Math.cos(bz), sb = Math.sin(bz);
+        [[bL, bs.mL, 1], [bR, bs.mR, -1]].forEach(([b, t, s]) => {
+          loc(t.x, t.y, t.z); const y0 = P.y - 0.55, y1 = y0 * cL + P.z * sL, z1 = -y0 * sL + P.z * cL, x2 = P.x * cb + y1 * sb, y2 = -P.x * sb + y1 * cb;   // da corpo a busto
+          const r = ik3(0.17, 0.145, x2 / busto.scale.x - s * 0.3, y2 / busto.scale.y - 0.47, z1 / busto.scale.z, true);   // il busto e' piu' largo o piu' stretto secondo la corporatura
+          b.rotation.x += (giro(r.a) - b.rotation.x) * k; b.rotation.z += (r.g - b.rotation.z) * k; b.userData.go.rotation.x += (-r.k - b.userData.go.rotation.x) * k;
         });
-        bL.rotation.z += (0.03 - bL.rotation.z) * k; bR.rotation.z += (-0.03 - bR.rotation.z) * k;
-        testa.position.y += ((hipY + 0.92 * cL) - testa.position.y) * k; testa.position.z = 0.92 * sL * k;
-        testa.rotation.x += (-L * 1.0 - testa.rotation.x) * k; busto.rotation.y *= (1 - k);
+        const ht = testa.position.y - 0.55;                       // la testa segue il busto piegato
+        testa.position.y = 0.55 + ht * cL * cb; testa.position.z = ht * sL; testa.position.x = -ht * sb * cL;
+        testa.rotation.x += (-bs.piega * 0.9 - testa.rotation.x) * k; testa.rotation.y += bs.ty * k; testa.rotation.z = (bs.bz + bs.tz) * k;
+      } else if (av._inBici) {
+        av._inBici = false; corpo.position.x = 0; corpo.position.z = 0; corpo.rotation.z = 0; busto.rotation.z = 0; testa.position.x = 0; testa.rotation.z = 0; gL.rotation.z = 0; gR.rotation.z = 0;
       }
     };
     av.faiEmote = function (tipo, dur) { av.emote = { tipo, t: 0, dur: dur || 3 }; };
@@ -826,6 +833,7 @@
 
   /* libera la memoria grafica di un avatar non piu' usato (materiali e texture condivisi restano) */
   function liberaAvatar(av) {
+    if (av.bk && B.Bici) B.Bici.smonta(av, true);   // la bici ha geometria e materiali in comune: non si buttano
     if (av.libera) { av.libera(); return; }          // avatar da modello 3D (avatar-chibi.js): mesh e texture sono in comune
     av.root.traverse(o => {
       if (o.geometry) o.geometry.dispose();
@@ -879,6 +887,5 @@
     return av;
   }
   B.unisciAvatar = unisciAvatar;
-  B.BICI = { lean: 0.22, giu: -0.05, rr: 0.27, zr: -0.4, zf: 0.5, bby: 0.2, bbz: 0.02, r: 0.12, selY: 0.37, selZ: -0.12, manY: 0.82, manZ: 0.36 };
   B.creaAvatar = creaAvatar; B.paletteDa = paletteDa; B.liberaAvatar = liberaAvatar; B.mixa = mixa;
 })();

@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="utf-8">
-  <meta name="versione" content="7c604e4e6545">
+  <meta name="versione" content="8df6d4f34de5">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
@@ -7031,35 +7031,42 @@ window.CONFIG = {
         bL.rotation.x += (-0.55 - bL.rotation.x) * sd; bR.rotation.x += (-0.55 - bR.rotation.x) * sd;
         corpo.position.y -= 0.3 * sd; corpo.rotation.x *= (1 - sd);
       }
-      /* in bicicletta: seduto sulla sella, busto piegato in avanti, mani sul manubrio, piedi sui pedali che girano */
-      av.bic += (av.bicT - av.bic) * Math.min(1, dt * 8);
-      if (vel > 0.05) av.fb += dt * vel * 1.1;
-      const bc = av.bic, BI = B.BICI;
-      busto.rotation.x = BI.lean * bc; testa.position.z = 0;
+      /* in bicicletta (B.Bici, bici.js): bacino sulla sella, piedi sui pedali (o uno a terra da fermo) e mani alle manopole con la
+         cinematica inversa, busto in avanti, tutto piegato in curva insieme alla bici */
+      av.bic += (av.bicT - av.bic) * Math.min(1, dt * 5);
+      const bs = B.Bici ? B.Bici.aggiorna(av, dt, vel) : null, bc = bs ? av.bic : 0;
+      busto.rotation.x = 0; testa.position.z = 0;
       if (bc > 0.002) {
-        const k = bc, ph = av.fb, L = BI.lean, sL = Math.sin(L), cL = Math.cos(L);
-        corpo.position.y += (BI.giu - corpo.position.y) * k;
-        // cinematica a due segmenti: ritorna angolo del primo segmento (in avanti dalla verticale) e flessione
-        const ik = (l1, l2, tz, ty, su) => {
-          const D = Math.min(Math.hypot(tz, ty), l1 + l2 - 0.005), beta = Math.atan2(tz, -ty);
-          const psi = Math.acos(Math.max(-1, Math.min(1, (l1 * l1 + D * D - l2 * l2) / (2 * l1 * D))));
-          const phi = Math.acos(Math.max(-1, Math.min(1, (l1 * l1 + l2 * l2 - D * D) / (2 * l1 * l2))));
-          return { a: su ? beta + psi : beta - psi, k: PI - phi };
+        av._inBici = true;
+        const k = bc * bc * (3 - 2 * bc), L = bs.piega * k, bz = bs.bz * k, lim1 = x => x < -1 ? -1 : x > 1 ? 1 : x, P = { x: 0, y: 0, z: 0 };
+        corpo.position.x = bs.cx * k; corpo.position.y += (bs.cy - corpo.position.y) * k; corpo.position.z = bs.cz * k; corpo.rotation.x *= (1 - k); corpo.rotation.z = bs.rz * k;
+        busto.rotation.x = L; busto.rotation.y *= (1 - k); busto.rotation.z = bz;
+        const cz = Math.cos(corpo.rotation.z), sz = Math.sin(corpo.rotation.z);
+        const loc = (x, y, z) => { const dx = x - corpo.position.x, dy = y - corpo.position.y; P.x = dx * cz + dy * sz; P.y = -dx * sz + dy * cz; P.z = z - corpo.position.z; };   // da root a corpo
+        // due segmenti verso un punto: a = rotazione x del primo, g = rotazione z (di lato), k = piega (ginocchio indietro, gomito avanti)
+        const ik3 = (l1, l2, tx, ty, tz, avanti) => {
+          const D = Math.min(Math.hypot(tx, ty, tz), l1 + l2 - 0.004), ck = lim1((D * D - l1 * l1 - l2 * l2) / (2 * l1 * l2)), kf = Math.acos(ck), A = l1 + l2 * ck;
+          const g = Math.asin(lim1(tx / Math.max(A, 1e-6))), Y = -A * Math.cos(g), Z = (avanti ? 1 : -1) * l2 * Math.sin(kf);
+          return { a: Math.atan2(tz, ty) - Math.atan2(Z, Y), g, k: kf };
         };
-        const hipY = 0.55 + corpo.position.y;
-        [[gL, ph], [gR, ph + PI]].forEach(([g, f]) => {
-          const py = BI.bby - BI.r * Math.cos(f), pz = BI.bbz + BI.r * Math.sin(f);
-          const s = ik(0.24, 0.3, pz, py - hipY, true);
-          g.rotation.x += (-s.a - g.rotation.x) * k; g.userData.gin.rotation.x += (s.k - g.userData.gin.rotation.x) * k;
+        const giro = d => { d = (d + PI) % (2 * PI); if (d < 0) d += 2 * PI; return d - PI; };
+        const MB = B.Bici.CODICE, SUO_L = Math.hypot(MB.L2 + MB.ha, MB.zb), SUO_A = Math.atan2(MB.zb, MB.L2 + MB.ha);
+        [[gL, bs.L, 1], [gR, bs.R, -1]].forEach(([g, f, s]) => {
+          // la scarpa e' attaccata allo stinco: il secondo segmento va dal ginocchio al punto della suola che sta sul pedale (f.x, f.y, f.z)
+          loc(f.x, f.y, f.z); const r = ik3(0.24, SUO_L, P.x - s * 0.15, P.y - 0.55, P.z, false);
+          g.rotation.x += (giro(r.a) - g.rotation.x) * k; g.rotation.z = r.g * k; g.userData.gin.rotation.x += (r.k + SUO_A - g.userData.gin.rotation.x) * k;
         });
-        const shY = hipY + 0.47 * cL, shZ = 0.47 * sL;
-        [bL, bR].forEach(b => {
-          const s = ik(0.17, 0.15, BI.manZ - shZ, BI.manY - shY, false), a2 = s.a + s.k;
-          b.rotation.x += (-s.a - L - b.rotation.x) * k; b.userData.go.rotation.x += (-s.k - b.userData.go.rotation.x) * k;
+        const cL = Math.cos(L), sL = Math.sin(L), cb = Math.cos(bz), sb = Math.sin(bz);
+        [[bL, bs.mL, 1], [bR, bs.mR, -1]].forEach(([b, t, s]) => {
+          loc(t.x, t.y, t.z); const y0 = P.y - 0.55, y1 = y0 * cL + P.z * sL, z1 = -y0 * sL + P.z * cL, x2 = P.x * cb + y1 * sb, y2 = -P.x * sb + y1 * cb;   // da corpo a busto
+          const r = ik3(0.17, 0.145, x2 / busto.scale.x - s * 0.3, y2 / busto.scale.y - 0.47, z1 / busto.scale.z, true);   // il busto e' piu' largo o piu' stretto secondo la corporatura
+          b.rotation.x += (giro(r.a) - b.rotation.x) * k; b.rotation.z += (r.g - b.rotation.z) * k; b.userData.go.rotation.x += (-r.k - b.userData.go.rotation.x) * k;
         });
-        bL.rotation.z += (0.03 - bL.rotation.z) * k; bR.rotation.z += (-0.03 - bR.rotation.z) * k;
-        testa.position.y += ((hipY + 0.92 * cL) - testa.position.y) * k; testa.position.z = 0.92 * sL * k;
-        testa.rotation.x += (-L * 1.0 - testa.rotation.x) * k; busto.rotation.y *= (1 - k);
+        const ht = testa.position.y - 0.55;                       // la testa segue il busto piegato
+        testa.position.y = 0.55 + ht * cL * cb; testa.position.z = ht * sL; testa.position.x = -ht * sb * cL;
+        testa.rotation.x += (-bs.piega * 0.9 - testa.rotation.x) * k; testa.rotation.y += bs.ty * k; testa.rotation.z = (bs.bz + bs.tz) * k;
+      } else if (av._inBici) {
+        av._inBici = false; corpo.position.x = 0; corpo.position.z = 0; corpo.rotation.z = 0; busto.rotation.z = 0; testa.position.x = 0; testa.rotation.z = 0; gL.rotation.z = 0; gR.rotation.z = 0;
       }
     };
     av.faiEmote = function (tipo, dur) { av.emote = { tipo, t: 0, dur: dur || 3 }; };
@@ -7068,6 +7075,7 @@ window.CONFIG = {
 
   /* libera la memoria grafica di un avatar non piu' usato (materiali e texture condivisi restano) */
   function liberaAvatar(av) {
+    if (av.bk && B.Bici) B.Bici.smonta(av, true);   // la bici ha geometria e materiali in comune: non si buttano
     if (av.libera) { av.libera(); return; }          // avatar da modello 3D (avatar-chibi.js): mesh e texture sono in comune
     av.root.traverse(o => {
       if (o.geometry) o.geometry.dispose();
@@ -7121,7 +7129,6 @@ window.CONFIG = {
     return av;
   }
   B.unisciAvatar = unisciAvatar;
-  B.BICI = { lean: 0.22, giu: -0.05, rr: 0.27, zr: -0.4, zf: 0.5, bby: 0.2, bbz: 0.02, r: 0.12, selY: 0.37, selZ: -0.12, manY: 0.82, manZ: 0.36 };
   B.creaAvatar = creaAvatar; B.paletteDa = paletteDa; B.liberaAvatar = liberaAvatar; B.mixa = mixa;
 })();
 
@@ -7512,7 +7519,7 @@ window.CONFIG = {
     if (mappa.some((v, i) => v !== i)) for (let i = 0; i < si.array.length; i++) si.array[i] = Math.max(0, mappa[si.array[i]]);
     const alt = geo.boundingBox.max.y - geo.boundingBox.min.y;
     base = { geo, mat: materiale(dati.map), ossa: ossa.map(o => ({ nome: o.nome, genitore: o.genitore < 0 ? -1 : ORDINE.indexOf(dati.ossa[o.genitore].nome), pos: o.pos.slice() })), alt, scala: ALTEZZA / alt };
-    base.piede = piedi(geo, base.ossa);
+    base.mano = mani(geo, base.ossa); base.piede = piedi(geo, base.ossa);
     return base;
   }
   /* Le ossa dei piedi. Nel file la scarpa e' attaccata allo stinco (ginL, ginR): cosi' dondolerebbe con la gamba. Qui si aggiungono
@@ -7520,7 +7527,7 @@ window.CONFIG = {
      la scarpa puo' restare piatta a terra mentre la gamba le gira sopra. Restituisce le misure della scarpa (caviglia, punta, tallone). */
   function piedi(geo, ossa) {
     const CAV = 0.12, P = geo.attributes.position, si = geo.attributes.skinIndex, sw = geo.attributes.skinWeight, I = si.array, W = sw.array;
-    const liscio = x => x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x); let zMin = 0, zMax = 0;
+    const liscio = x => x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x); let zMin = 0, zMax = 0, xLarg = 0;
     [['pieL', 8], ['pieR', 10]].forEach(([nome, stinco]) => {
       const nuovo = ossa.length, ps = ossa[stinco].pos; ossa.push({ nome, genitore: stinco, pos: [ps[0], CAV, ps[2]] });
       for (let i = 0; i < P.count; i++) {
@@ -7528,7 +7535,7 @@ window.CONFIG = {
         if (c < 0) continue;
         const y = P.getY(i), z = P.getZ(i), f = Math.max(liscio((0.165 - y) / 0.06), y < 0.215 ? liscio((z - 0.135) / 0.03) : 0);   // scarpa: sotto la caviglia, e la linguetta davanti
         if (f <= 0.001) continue;
-        if (y < 0.04) { if (z < zMin) zMin = z; if (z > zMax) zMax = z; }
+        if (y < 0.04) { if (z < zMin) zMin = z; if (z > zMax) zMax = z; const lx = Math.abs(P.getX(i) - ps[0]); if (lx > xLarg) xLarg = lx; }
         if (f >= 0.999) { I[i * 4 + c] = nuovo; continue; }
         let l = -1; for (let j = 0; j < 4; j++) if (j !== c && (l < 0 || W[i * 4 + j] < W[i * 4 + l])) l = j;                        // il posto piu' leggero (di solito vuoto)
         const tot = W[i * 4 + c] + W[i * 4 + l], parte = sw.array instanceof Float32Array ? tot * f : Math.round(tot * f);
@@ -7536,7 +7543,14 @@ window.CONFIG = {
       }
     });
     si.needsUpdate = true; sw.needsUpdate = true;
-    return { y: CAV, zt: zMax * 0.9, zh: -zMin * 0.9 };
+    return { y: CAV, zt: zMax * 0.9, zh: -zMin * 0.9, lw: xLarg };
+  }
+  /* Il centro della mano sinistra rispetto al gomito (per appoggiarla alle manopole della bici): la punta delle dita e' il vertice
+     dell'avambraccio piu' lontano dal gomito, il palmo sta a tre quarti della strada. La destra e' lo specchio. */
+  function mani(geo, ossa) {
+    const P = geo.attributes.position, I = geo.attributes.skinIndex.array, W = geo.attributes.skinWeight.array, go = ossa[4].pos; let far = 0, p = [go[0] + 0.2, go[1] - 0.2, go[2]];
+    for (let i = 0; i < P.count; i++) { let mio = false; for (let j = 0; j < 4; j++) if (I[i * 4 + j] === 4 && W[i * 4 + j] > 0) mio = true; if (!mio) continue; const d = Math.hypot(P.getX(i) - go[0], P.getY(i) - go[1], P.getZ(i) - go[2]); if (d > far) { far = d; p = [P.getX(i), P.getY(i), P.getZ(i)]; } }
+    return [(p[0] - go[0]) * 0.76, (p[1] - go[1]) * 0.76, (p[2] - go[2]) * 0.76];
   }
   /* dalla scena letta dal GLTFLoader ai dati grezzi */
   function daScena(scena) {
@@ -7600,6 +7614,23 @@ window.CONFIG = {
     av.passo = { L: FL, R: FR, G };                               // stato dei piedi (lo leggono le prove)
     const v1 = new T.Vector3(), qa = new T.Quaternion(), qb = new T.Quaternion(), qc = new T.Quaternion(), qI = new T.Quaternion(), AX = new T.Vector3(1, 0, 0), AY = new T.Vector3(0, 1, 0), AZ = new T.Vector3(0, 0, 1);
     const testaY = O.testa.position.y;
+    /* misure per la bici (B.Bici.calcola): con queste la bici nasce della taglia giusta */
+    const sp = base.ossa[3].pos, gom = base.ossa[4].pos, UB = new T.Vector3(gom[0] - sp[0], gom[1] - sp[1], gom[2] - sp[2]), LB1 = UB.length(), FB = new T.Vector3().fromArray(base.mano), LB2 = FB.length();
+    UB.normalize(); FB.normalize();
+    av.misure = { tipo: 'chibi', hx: HX, anca: ANCA, L1: L1 * k, L2: L2 * k, ha: HA, zb: 0.36 * ZT, zt: ZT, zh: ZH, lw: pd.lw * k, sa: 0.11, spX: sp[0] * k, spY: (sp[1] - base.ossa[7].pos[1]) * k, buY: (base.ossa[1].pos[1] - base.ossa[7].pos[1]) * k, br: (LB1 + LB2) * k, lean: 0.24, libero: true };
+    const BL = { ax: 0, ay: 0, az: 0, dy: 0, th: 0, rz: 0 }, BR = { ax: 0, ay: 0, az: 0, dy: 0, th: 0, rz: 0 };   // caviglie in bici (mescolate con quelle del passo)
+    const u2 = new T.Vector3(), f2 = new T.Vector3(), h2 = new T.Vector3(), qd = new T.Quaternion(), qe = new T.Quaternion();
+    /* un braccio fino a un punto (spazio di root): spalla e gomito, due ossa. lato = 1 sinistra, -1 destra; w = quanto conta */
+    function braccio(lato, oB, oG, tx, ty, tz, w) {
+      v1.set(tx, ty, tz).sub(corpo.position).applyQuaternion(qa.copy(corpo.quaternion).conjugate()).multiplyScalar(1 / k).sub(O.bacino.position).applyQuaternion(qa.copy(O.bacino.quaternion).conjugate())
+        .sub(O.busto.position).applyQuaternion(qa.copy(O.busto.quaternion).conjugate()).sub(oB.position);
+      const d = Math.min((LB1 + LB2) * 0.998, Math.max(Math.abs(LB1 - LB2) + 0.02, v1.length())); v1.normalize();
+      u2.set(UB.x * lato, UB.y, UB.z); f2.set(FB.x * lato, FB.y, FB.z); h2.crossVectors(u2, AZ).normalize();        // il gomito si piega portando la mano in avanti
+      const fi0 = Math.acos(Math.max(-1, Math.min(1, u2.dot(f2)))), fi = Math.acos(Math.max(-1, Math.min(1, (d * d - LB1 * LB1 - LB2 * LB2) / (2 * LB1 * LB2))));
+      qe.setFromAxisAngle(h2, fi - fi0); f2.applyQuaternion(qe).multiplyScalar(LB2).addScaledVector(u2, LB1).normalize();
+      qd.setFromUnitVectors(f2, v1).premultiply(qb.setFromAxisAngle(v1, -lato * 0.5));                                 // gomiti un po' in fuori
+      oB.quaternion.slerp(qd, w); oG.quaternion.slerp(qe, w);
+    }
 
     const altroPl = f => mov_ || (f === FL ? FR : FL).pl; let mov_ = false;
     function aCasa(f, px, pz, cy, sy, yaw) { f.pl = true; f.x = f.cx = px + f.lato * HX * cy; f.z = f.cz = pz - f.lato * HX * sy; f.yaw = f.cyaw = yaw; f.u = f.um = f.u0 = 0; f.th = 0; f.alz = 0; }
@@ -7700,16 +7731,16 @@ window.CONFIG = {
     }
 
     /* una gamba: dall'anca alla caviglia fissata (coscia e stinco), poi il piede piatto nel mondo. X, K = posa a mano (seduto, bici), w = quanto conta il passo */
-    function gamba(f, oG, oK, oP, X, K, w, su) {
+    function gamba(f, oG, oK, oP, X, K, w, su, corta) {
       if (w < 0.002) { oG.rotation.set(X, 0, 0); oK.rotation.set(K, 0, 0); oP.quaternion.identity(); return; }
       v1.set(f.ax, f.ay + su, f.az).sub(corpo.position).applyQuaternion(qa.copy(corpo.quaternion).conjugate()).multiplyScalar(1 / k).sub(O.bacino.position).applyQuaternion(qa.copy(O.bacino.quaternion).conjugate()).sub(oG.position);
-      const d = v1.length() || 1e-6, dc = Math.min(LT * 0.9999, Math.max(LT * 0.64, d)); v1.multiplyScalar(1 / d);
+      const d = v1.length() || 1e-6, dc = Math.min(LT * 0.9999, Math.max(LT * (corta || 0.64), d)); v1.multiplyScalar(1 / d);
       const piega = PI - Math.acos(Math.max(-1, Math.min(1, (L1 * L1 + L2 * L2 - dc * dc) / (2 * L1 * L2)))), a1 = Math.acos(Math.max(-1, Math.min(1, (L1 * L1 + dc * dc - L2 * L2) / (2 * L1 * dc))));
       const gam = Math.asin(Math.max(-1, Math.min(1, v1.x))), alf = Math.atan2(-v1.z, -v1.y), giro = Math.max(-0.6, Math.min(0.6, f.dy * 0.5));
       oG.quaternion.setFromAxisAngle(v1, giro * w).multiply(qa.setFromAxisAngle(AX, X + alf * w)).multiply(qa.setFromAxisAngle(AZ, gam * w)).multiply(qa.setFromAxisAngle(AX, -a1 * w));
       oK.rotation.set(K + piega * w, 0, 0);
       qa.copy(corpo.quaternion).multiply(O.bacino.quaternion).multiply(oG.quaternion).multiply(oK.quaternion).conjugate();
-      qb.setFromAxisAngle(AY, f.dy).multiply(qc.setFromAxisAngle(AX, f.th)); qa.multiply(qb);
+      qb.setFromAxisAngle(AY, f.dy).multiply(qc.setFromAxisAngle(AX, f.th)); if (f.rz) qb.premultiply(qc.setFromAxisAngle(AZ, f.rz)); qa.multiply(qb);
       if (w >= 0.998) oP.quaternion.copy(qa); else oP.quaternion.slerpQuaternions(qI, qa, w);
     }
 
@@ -7774,29 +7805,38 @@ window.CONFIG = {
         q.bL.x += (-0.45 - q.bL.x) * sd; q.bR.x += (-0.45 - q.bR.x) * sd;
         corpo.position.y -= (ANCA - 0.25) * sd; corpo.rotation.x *= (1 - sd);     // il sedere arriva dove arriva quello dell'avatar di codice
       }
-      /* in bicicletta: seduto sulla sella, busto in avanti, mani al manubrio, piedi che girano coi pedali */
-      av.bic += (av.bicT - av.bic) * Math.min(1, dt * 8);
-      if (vel > 0.05) av.fb += dt * vel * 1.1;
-      const bc = av.bic;
+      /* in bicicletta (B.Bici, bici.js): bacino sulla sella, piedi sui pedali e mani alle manopole con la cinematica inversa,
+         busto in avanti con la velocita', tutto piegato in curva insieme alla bici; da fermo un piede a terra */
+      av.bic += (av.bicT - av.bic) * Math.min(1, dt * 5);
+      const bs = B.Bici ? B.Bici.aggiorna(av, dt, vel) : null, bc = bs ? sm(av.bic) : 0; let wG = wik;
+      corpo.position.x = 0; corpo.position.z = 0;
       if (bc > 0.002) {
-        const BI = B.BICI || { lean: 0.22, giu: -0.05 }, ph = av.fb, m = (o, c, val) => { o[c] += (val - o[c]) * bc; };
-        wik *= 1 - bc; corpo.position.y += ((0.55 + BI.giu - ANCA) - corpo.position.y) * bc; corpo.rotation.x *= (1 - bc);
-        m(q.gL, 'x', -1.05 + S(ph) * 0.38); m(q.gR, 'x', -1.05 - S(ph) * 0.38); m(q.kL, 'x', 1.0 - S(ph) * 0.4); m(q.kR, 'x', 1.0 + S(ph) * 0.4);
-        m(q.bL, 'x', -1.0 - BI.lean); m(q.bR, 'x', -1.0 - BI.lean); m(q.bL, 'z', 0.12); m(q.bR, 'z', -0.12); m(q.eL, 'x', -0.25); m(q.eR, 'x', -0.25);
-        m(q.busto, 'x', BI.lean); m(q.busto, 'y', 0); m(q.testa, 'x', -BI.lean);
+        const m = (o, c, val) => { o[c] += (val - o[c]) * bc; };
+        wG += (1 - wG) * bc; wik *= 1 - bc;
+        corpo.position.x = bs.cx * bc; corpo.position.y += (bs.cy - corpo.position.y) * bc; corpo.position.z = bs.cz * bc; corpo.rotation.x *= (1 - bc); corpo.rotation.z = bs.rz * bc;
+        q.gL.x *= 1 - bc; q.gR.x *= 1 - bc; q.kL.x *= 1 - bc; q.kR.x *= 1 - bc;
+        m(q.busto, 'x', bs.piega); m(q.busto, 'y', bs.by); m(q.busto, 'z', bs.bz); m(q.testa, 'x', -0.8 * bs.piega); m(q.testa, 'y', bs.ty); m(q.testa, 'z', bs.tz);
+        m(q.bL, 'x', -0.9); m(q.bR, 'x', -0.9); m(q.bL, 'z', 0.2); m(q.bR, 'z', -0.2); m(q.eL, 'x', -0.3); m(q.eR, 'x', -0.3);
       }
       /* dalla posa virtuale alle ossa */
-      G.wik = wik;
+      G.wik = bc > 0.002 ? (bc > 0.85 ? 0 : wG) : wik;             // salendo in bici i passi continuano finche' contano ancora qualcosa (niente scatto a meta')
       O.bacino.rotation.set(bx * wik, by * wik, bz * wik); O.bacino.position.x = blat * wik / k;
       O.testa.position.y = testaY - 0.4 * G.yOff * wik / k;       // la testa balla meno del corpo
       const su = resp * 0.008 * fermo;                            // il respiro alza tutto insieme, piedi compresi (come prima)
-      gamba(FL, O.gL, O.ginL, O.pieL, q.gL.x, q.kL.x, wik, su); gamba(FR, O.gR, O.ginR, O.pieR, q.gR.x, q.kR.x, wik, su);
-      O.bL.rotation.set(q.bL.x, 0, q.bL.z - A0); O.bR.rotation.set(q.bR.x, 0, q.bR.z + A0);
-      O.goL.rotation.x = q.eL.x; O.goR.rotation.x = q.eR.x;
       O.busto.rotation.set(q.busto.x, q.busto.y, q.busto.z); O.testa.rotation.set(q.testa.x, q.testa.y, q.testa.z);
+      O.bL.rotation.set(q.bL.x, 0, q.bL.z - A0); O.bR.rotation.set(q.bR.x, 0, q.bR.z + A0);
+      O.goL.rotation.set(q.eL.x, 0, 0); O.goR.rotation.set(q.eR.x, 0, 0);
+      if (bc > 0.002) {                                           // in bici: caviglie verso i pedali (o a terra), mani alle manopole
+        for (let i = 0; i < 2; i++) {
+          const f = i ? FR : FL, t = i ? bs.R : bs.L, o = i ? BR : BL;
+          o.ax = f.ax + (t.x - f.ax) * bc; o.ay = f.ay + (t.y - f.ay) * bc; o.az = f.az + (t.z - f.az) * bc; o.dy = f.dy + (t.dy - f.dy) * bc; o.th = f.th + (t.th - f.th) * bc; o.rz = t.rz * bc;
+        }
+        gamba(BL, O.gL, O.ginL, O.pieL, q.gL.x, q.kL.x, wG, su * (1 - bc), 0.64 - 0.24 * bc); gamba(BR, O.gR, O.ginR, O.pieR, q.gR.x, q.kR.x, wG, su * (1 - bc), 0.64 - 0.24 * bc);
+        braccio(1, O.bL, O.goL, bs.mL.x, bs.mL.y, bs.mL.z, bc); braccio(-1, O.bR, O.goR, bs.mR.x, bs.mR.y, bs.mR.z, bc);
+      } else { gamba(FL, O.gL, O.ginL, O.pieL, q.gL.x, q.kL.x, wik, su); gamba(FR, O.gR, O.ginR, O.pieR, q.gR.x, q.kR.x, wik, su); }
     };
     av.faiEmote = function (tipo, dur) { av.emote = { tipo, t: 0, dur: dur || 3 }; };
-    av.libera = function () { schel.dispose(); proxy.geometry.dispose(); proxy.material.dispose(); };   // mesh, materiale e texture sono in comune: restano
+    av.libera = function () { if (av.bk && B.Bici) B.Bici.smonta(av, true); schel.dispose(); proxy.geometry.dispose(); proxy.material.dispose(); };   // mesh, materiale e texture sono in comune: restano
     av.aggiorna(0, 0, 0);
     return av;
   }
@@ -7805,6 +7845,331 @@ window.CONFIG = {
   function per(id, look) { if (!perChi(id)) return null; if (!base) { carica(); return null; } return crea(look); }
 
   B.AvatarChibi = { FILE, ALTEZZA, ORDINE, attivo, perChi, prepara, daScena, carica, quandoPronto, crea, per, get pronto() { return !!base; }, get base() { return base; } };
+})();
+
+</script>
+<script>
+/* =====================================================================
+   THE BORG - LA BICICLETTA (dicembre 2026, B.Bici)
+   Boris: "anche la bici" (dopo la camminata coi piedi piantati): bici vera e pedalata vera.
+   - Il modello: una bici da citta' compatta in stile moderno (telaio bianco perla, forcella e cerchi viola, manubrio rialzato
+     con traversa, ruote a raggi con le gomme, corona, catena, pedali, sella, manopole, fanalino che si accende la sera).
+     UNA mesh sola con 7 ossa rigide (telaio, sterzo, ruota davanti, ruota dietro, guarnitura, due pedali) + il vetro del
+     fanalino: 2 chiamate di disegno, ~3 mila triangoli. Geometria e materiali sono in comune fra tutte le bici.
+   - Su misura: le misure della bici (sella, pedivelle, manubrio) si calcolano da quelle di chi la guida (calcola(m)), cosi'
+     il piede arriva al pedale in basso senza stirarsi e le mani arrivano alle manopole. Due taglie: avatar chibi (modello 3D)
+     e avatar di codice (abitanti, Ada e Teo, amici online).
+   - Il movimento (aggiorna(av, dt, vel), lo chiama av.aggiorna): le ruote girano per la strada fatta DAVVERO da root
+     (angolo = strada / raggio: non slittano), la guarnitura gira con rapporto fisso (RAPPORTO giri di ruota per giro di
+     pedali), i pedali restano piani; quando si rallenta non si pedala (ruota libera, pedivelle in piano); da fermi un piede
+     scende a terra e la bici si appoggia da quel lato; in curva bici e ciclista piegano verso l'interno (piu' veloce e
+     piu' stretta = piu' piega, con un tetto) e il manubrio gira; pedalando forte la bici dondola.
+   - Chi guida legge lo stato (av.bs): dove stanno caviglie (caviglia()), manopole (mL, mR), bacino (cx, cy, cz, rz) e busto.
+     I piedi li porta la cinematica inversa dell'avatar (coscia + stinco), non una posa fissa.
+   - monta(av) / smonta(av): la bici esce e rientra "in tasca" crescendo e rimpicciolendo mentre l'avatar sale e scende.
+   Prova: test/bici.test.mjs
+   ===================================================================== */
+(function () {
+  'use strict';
+  const T = window.THREE, B = window.B3, PI = Math.PI;
+  const RR = 0.25;                 // raggio delle ruote (con la gomma)
+  const RAPPORTO = 4;              // giri di ruota per un giro di pedali (corona 44, pignone 11)
+  const TESTA = 72 * PI / 180;     // angolo dello sterzo
+  const PED = 0.012;               // mezzo spessore del pedale
+  const ALZ = 0.13;                // quanto sale il manubrio dall'attacco alle manopole
+  const GRAV = 13;                 // per la piega in curva: tan(piega) = velocita' * giro / GRAV
+  const PIEGA_MAX = 0.36, STERZO_MAX = 0.5;
+  const sm = x => x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x), lim = (v, a, b) => v < a ? a : v > b ? b : v;
+  const ang = d => { d = (d + PI) % (2 * PI); if (d < 0) d += 2 * PI; return d - PI; };
+
+  /* misure dell'avatar disegnato da codice (avatar.js): anca a 0,55, coscia 0,24, scarpa attaccata allo stinco */
+  const CODICE = { tipo: 'codice', hx: 0.15, anca: 0.55, L1: 0.24, L2: 0.14, ha: 0.125, zb: 0.07, zt: 0.23, zh: 0.14, lw: 0.12, sa: 0.13, spX: 0.3, spY: 0.47, buY: 0, br: 0.315, lean: 0.22, libero: false };
+
+  /* ---------- la bici su misura ----------
+     m = misure di chi guida: hx, anca (anca: meta' larghezza e altezza da terra), L1, L2 (coscia, stinco fino alla caviglia),
+     ha (caviglia da terra), zb (dalla caviglia al punto del piede che sta sul pedale), zt, zh (punta e tallone), lw (mezza
+     larghezza della scarpa), sa (dall'anca al piano della sella), spX, spY (spalla: di lato e sopra l'anca), buY (perno del
+     busto sopra l'anca), br (braccio fino al centro della mano), lean (busto in avanti), libero (il piede ha la sua caviglia). */
+  const taglie = new Map();
+  function calcola(m) {
+    m = m || CODICE;
+    const chiave = m.tipo || JSON.stringify(m); if (taglie.has(chiave)) return taglie.get(chiave);
+    const L = m.L1 + m.L2, r = Math.round(0.21 * L * 1000) / 1000, bby = r + 0.095;
+    // anca: col pedale in basso la gamba e' distesa al 92%, un filo dietro la caviglia
+    const est = 0.92, dietro = 0.08;
+    const hipY = bby - r + PED + m.ha + est * L * Math.cos(dietro), hipZ = -0.05, bbz = hipZ + m.zb + est * L * Math.sin(dietro);
+    const zr = bbz - (RR + 0.15), zf = bbz + r + (m.zt - m.zb) + RR - 0.02;
+    const px = Math.max(m.hx + 0.02, m.lw + 0.07);              // pedali: la scarpa non deve toccare la pedivella
+    const selY = hipY - m.sa, selZ = hipZ - 0.02;
+    const assZ = y => zf - 0.03 - (y - RR) / Math.tan(TESTA);   // l'asse dello sterzo all'altezza y
+    const ht1 = 2 * RR + 0.035, ht2 = ht1 + 0.11, gx = m.spX - 0.03;
+    // manubrio: il busto si piega il meno possibile, le braccia restano un po' piegate (82% della lunghezza)
+    let man = null;
+    for (let lean = m.lean; lean <= m.lean + 0.3001 && !man; lean += 0.02) {
+      const sy = hipY + m.buY + (m.spY - m.buY) * Math.cos(lean), sz = hipZ + (m.spY - m.buY) * Math.sin(lean); let meglio = null;
+      for (let y = sy - 0.8 * m.br; y <= sy - 0.25 * m.br; y += 0.005) {
+        if (y - ALZ < ht2 + 0.03) continue;
+        const z = assZ(y - ALZ) + 0.02, d = Math.hypot(z - sz, sy - y, m.spX - gx), e = Math.abs(d - 0.82 * m.br);
+        if (!meglio || e < meglio.e) meglio = { e, d, manY: y, manZ: z, lean };
+      }
+      if (meglio && (meglio.d <= 0.85 * m.br || lean + 0.02 > m.lean + 0.3)) man = meglio;
+    }
+    // da fermi: un piede a terra. Il bacino scivola avanti e un po' giu' dalla sella, la bici si inclina, il piede (se puo') sta in punta
+    const zg = bbz - r + 0.045 + m.zh, AV = 0.1; let stop = null;
+    const prova = (giu, rho, th) => {
+      const y0 = hipY - giu, c = Math.cos(rho), s = Math.sin(rho), hxp = m.hx * c + y0 * s, hyp = -m.hx * s + y0 * c, xg = hxp + 0.05;
+      const ct = Math.cos(th), st = Math.sin(th), d = Math.hypot(xg - hxp, hyp - (m.ha * ct + m.zt * st), zg + m.zt * (1 - ct) + m.ha * st - (hipZ + AV));
+      return { giu, rho, th, xg, zg, av: AV, d };
+    };
+    for (const giu of [0.02, 0.04, 0.06, 0.08, 0.1, 0.12, 0.14]) { if (stop) break; for (const rho of [0.08, 0.1, 0.12, 0.14]) { if (stop) break; for (const th of (m.libero ? [0, 0.1, 0.2, 0.3, 0.4] : [0])) { const p = prova(giu, rho, th); if (p.d <= 0.97 * L) { stop = p; break; } } } }
+    if (!stop) stop = prova(0.14, 0.14, m.libero ? 0.4 : 0);
+    const F = { chiave, m, L, r, bby, bbz, rr: RR, zr, zf, px, hipY, hipZ, selY, selZ, ht1, ht2, sz: assZ(ht2), gx, manY: man.manY, manZ: man.manZ, lean: man.lean, stop, rapporto: RAPPORTO };
+    taglie.set(chiave, F); return F;
+  }
+  const tagliaDi = av => av._bf || (av._bf = calcola(av.misure || CODICE));
+
+  /* ---------- il modello ---------- */
+  const COL = { telaio: '#f1eef6', viola: '#8f63f5', cromo: '#cfd3de', gomma: '#2b2733', sella: '#3a3346', manopola: '#4fd0ff', catena: '#6c6772', rosso: '#e84a5a', pedale: '#3b3546' };
+  const OSSA = ['telaio', 'sterzo', 'ruotaA', 'ruotaP', 'guarnitura', 'pedL', 'pedR'];
+  const geoCache = new Map(); let matBici = null, matFaro = null, geoFaro = null;
+  function materiali() {
+    if (!matBici) {
+      matBici = new T.MeshToonMaterial({ color: 0xffffff, vertexColors: true, gradientMap: B.M('#fff').gradientMap }); matBici.userData.bici = true;
+      // il vetro del fanalino: si accende la sera con le finestre del borgo
+      const accese = B.finestreMat && B.finestreMat.length ? B.finestreMat[0].emissiveIntensity : 0;
+      matFaro = B.Mluce ? B.Mluce('#fff1c4', 1) : new T.MeshToonMaterial({ color: 0xfff1c4 }); matFaro.emissiveIntensity = accese; matFaro.userData.bici = true;
+      geoFaro = new T.CylinderGeometry(0.022, 0.022, 0.008, 12); geoFaro.rotateX(PI / 2);
+    }
+  }
+  function geometria(F) {
+    if (geoCache.has(F.chiave)) return geoCache.get(F.chiave);
+    const P = [], N = [], C = [], I = [], col = new T.Color(), v = new T.Vector3(), n = new T.Vector3(), nm = new T.Matrix3(), m4 = new T.Matrix4(), q = new T.Quaternion(), UNO = new T.Vector3(1, 1, 1), SU = new T.Vector3(0, 1, 0), d = new T.Vector3();
+    const agg = (geo, colore, osso, mat) => {
+      const g = geo.index ? geo.toNonIndexed() : geo, p = g.attributes.position, nn = g.attributes.normal; col.set(colore); if (mat) nm.getNormalMatrix(mat);
+      for (let i = 0; i < p.count; i++) {
+        v.fromBufferAttribute(p, i); n.fromBufferAttribute(nn, i); if (mat) { v.applyMatrix4(mat); n.applyMatrix3(nm).normalize(); }
+        P.push(v.x, v.y, v.z); N.push(n.x, n.y, n.z); C.push(col.r, col.g, col.b); I.push(osso);
+      }
+      if (g !== geo) g.dispose(); geo.dispose();
+    };
+    // tubo da a a b (r1 in a, r2 in b)
+    const tubo = (a, b, r1, r2, colore, osso, seg, tappi) => {
+      d.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]); const len = d.length(); q.setFromUnitVectors(SU, d.normalize());
+      m4.compose(v.set((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2), q, UNO);
+      agg(new T.CylinderGeometry(r2, r1, len, seg || 8, 1, !tappi), colore, osso, m4.clone());
+    };
+    const messo = (geo, colore, osso, x, y, z, rx, ry, rz, sx, sy, sz) => { m4.compose(new T.Vector3(x, y, z), new T.Quaternion().setFromEuler(new T.Euler(rx || 0, ry || 0, rz || 0)), new T.Vector3(sx || 1, sy || 1, sz || 1)); agg(geo, colore, osso, m4.clone()); };
+    const { r, bby, bbz, rr, zr, zf, px, selY, selZ, ht1, ht2, gx, manY, manZ } = F, assZ = y => zf - 0.03 - (y - rr) / Math.tan(TESTA);
+
+    /* telaio (osso 0) */
+    const BBp = [0, bby, bbz], SEL = [0, selY - 0.03, selZ + 0.01], dirS = [SEL[1] - bby, SEL[2] - bbz], lS = Math.hypot(dirS[0], dirS[1]);
+    const suS = t => [0, bby + dirS[0] * t, bbz + dirS[1] * t], NODO = suS(Math.max(0.45, 1 - 0.1 / lS)), H1 = [0, ht1, assZ(ht1)], H2 = [0, ht2, assZ(ht2)];
+    messo(new T.CylinderGeometry(0.03, 0.03, 0.075, 12), COL.telaio, 0, 0, bby, bbz, 0, 0, PI / 2);                    // scatola del movimento
+    tubo(BBp, NODO, 0.019, 0.017, COL.telaio, 0, 8);                                                                   // tubo sella
+    tubo(NODO, SEL, 0.011, 0.011, COL.cromo, 0, 6);                                                                    // reggisella
+    tubo([0, bby + 0.012, bbz + 0.012], [0, ht1 + 0.022, assZ(ht1 + 0.022) - 0.008], 0.023, 0.021, COL.telaio, 0, 8);  // tubo obliquo
+    tubo(suS(Math.max(0.3, 1 - 0.18 / lS)), [0, ht2 - 0.02, assZ(ht2 - 0.02) - 0.01], 0.016, 0.017, COL.telaio, 0, 8); // tubo orizzontale (in salita verso lo sterzo)
+    tubo([0, ht1 - 0.006, assZ(ht1 - 0.006)], [0, ht2 + 0.006, assZ(ht2 + 0.006)], 0.026, 0.026, COL.telaio, 0, 10, true); // tubo di sterzo
+    [1, -1].forEach(s => {
+      tubo([s * 0.026, bby, bbz - 0.012], [s * 0.052, rr, zr], 0.012, 0.01, COL.telaio, 0, 6);                         // foderi bassi
+      tubo([s * 0.016, NODO[1] - 0.012, NODO[2] - 0.006], [s * 0.052, rr, zr], 0.01, 0.009, COL.telaio, 0, 6);         // foderi alti
+      messo(new T.CylinderGeometry(0.017, 0.017, 0.008, 8), COL.cromo, 0, s * 0.052, rr, zr, 0, 0, PI / 2);            // forcellini
+    });
+    { // sella: una goccia con la punta stretta
+      const g = new T.SphereGeometry(1, 12, 8), p = g.attributes.position;
+      for (let i = 0; i < p.count; i++) { const z = p.getZ(i), y = p.getY(i), k = z > 0 ? 1 - 0.62 * z : 1; p.setXYZ(i, p.getX(i) * k, y > 0 ? y * 0.75 : y * 0.5, z); }
+      g.computeVertexNormals(); messo(g, COL.sella, 0, 0, selY - 0.016, selZ + 0.01, -0.04, 0, 0, 0.072, 0.026, 0.118);
+      messo(new T.BoxGeometry(0.04, 0.012, 0.06), COL.cromo, 0, 0, selY - 0.034, selZ + 0.01);                         // morsetto
+      messo(new T.BoxGeometry(0.05, 0.022, 0.008), COL.rosso, 0, 0, selY - 0.036, selZ - 0.1);                         // catarifrangente rosso
+    }
+    // fanalino: il corpo sul tubo di sterzo (il vetro e' una mesh a parte, che si accende)
+    const fy = (ht1 + ht2) / 2, fz = assZ(fy) + 0.026;
+    messo(new T.CylinderGeometry(0.026, 0.018, 0.04, 10), COL.viola, 0, 0, fy, fz + 0.02, PI / 2, 0, 0);
+    // catena e corona stanno a destra (x negativo)
+    const xc = -0.047, rc = 0.062, rp = rc / RAPPORTO * 1.15;
+    tubo([xc, bby + rc, bbz], [xc, rr + rp, zr], 0.005, 0.005, COL.catena, 0, 4); tubo([xc, bby - rc, bbz], [xc, rr - rp, zr], 0.005, 0.005, COL.catena, 0, 4);
+
+    /* sterzo (osso 1): forcella, attacco, manubrio rialzato con la traversa, manopole, campanello */
+    const TC = [0, ht1 - 0.022, assZ(ht1 - 0.022)], yA = manY - ALZ, AT = [0, yA, assZ(yA)], zA = AT[2] + 0.02;
+    tubo(TC, AT, 0.014, 0.014, COL.cromo, 1, 8, true);                                                                  // cannotto
+    messo(new T.BoxGeometry(0.13, 0.028, 0.04), COL.viola, 1, 0, TC[1], TC[2], PI / 2 - TESTA, 0, 0);                   // testa della forcella
+    [1, -1].forEach(s => { tubo([s * 0.052, TC[1], TC[2]], [s * 0.052, rr, zf], 0.014, 0.01, COL.viola, 1, 6); });      // steli
+    messo(new T.BoxGeometry(0.04, 0.03, 0.045), COL.cromo, 1, 0, yA, AT[2] + 0.01);                                     // attacco
+    {
+      const w = gx + 0.055, pts = [[-w, manY, manZ], [-gx * 0.62, manY, manZ], [-0.07, yA + 0.012, zA], [0, yA, zA], [0.07, yA + 0.012, zA], [gx * 0.62, manY, manZ], [w, manY, manZ]].map(a => new T.Vector3(a[0], a[1], a[2]));
+      agg(new T.TubeGeometry(new T.CatmullRomCurve3(pts, false, 'catmullrom', 0.12), 28, 0.0125, 6, false), COL.cromo, 1);
+      tubo([-gx * 0.5, yA + ALZ * 0.62, (zA + manZ) / 2], [gx * 0.5, yA + ALZ * 0.62, (zA + manZ) / 2], 0.009, 0.009, COL.cromo, 1, 6);   // traversa
+      [1, -1].forEach(s => { tubo([s * (gx - 0.05), manY, manZ], [s * (gx + 0.058), manY, manZ], 0.019, 0.019, COL.manopola, 1, 8, true); });
+      messo(new T.SphereGeometry(0.02, 8, 5, 0, PI * 2, 0, PI / 2), COL.cromo, 1, gx * 0.45, manY + 0.008, manZ);       // campanello
+    }
+
+    /* ruote (ossa 2 e 3): gomma, cerchio, mozzo, 14 raggi incrociati */
+    [[2, zf], [3, zr]].forEach(([osso, z]) => {
+      const tg = 0.027, R = rr - tg;
+      messo(new T.TorusGeometry(R, tg, 8, 28), COL.gomma, osso, 0, rr, z, 0, PI / 2, 0, 1, 1, 0.9);
+      const prof = [[R - 0.034, -0.013], [R - 0.012, -0.017], [R - 0.012, 0.017], [R - 0.034, 0.013], [R - 0.034, -0.013]].map(a => new T.Vector2(a[0], a[1]));
+      messo(new T.LatheGeometry(prof, 28), COL.viola, osso, 0, rr, z, 0, 0, PI / 2);
+      messo(new T.CylinderGeometry(0.014, 0.014, 0.1, 8), COL.cromo, osso, 0, rr, z, 0, 0, PI / 2);
+      [1, -1].forEach(s => messo(new T.CylinderGeometry(0.026, 0.026, 0.006, 10), COL.cromo, osso, s * 0.034, rr, z, 0, 0, PI / 2));
+      for (let i = 0; i < 14; i++) {
+        const s = i % 2 ? 1 : -1, a = i / 14 * PI * 2, b = a + s * 0.55;
+        tubo([s * 0.034, rr + Math.cos(b) * 0.024, z + Math.sin(b) * 0.024], [0, rr + Math.cos(a) * (R - 0.03), z + Math.sin(a) * (R - 0.03)], 0.0035, 0.0035, COL.cromo, osso, 3);
+      }
+      if (osso === 3) messo(new T.CylinderGeometry(rp, rp, 0.008, 12), COL.catena, osso, xc, rr, z, 0, 0, PI / 2);      // pignone
+    });
+
+    /* guarnitura (osso 4): perno, corona, pedivelle. Con l'angolo a zero il pedale sinistro e' in alto */
+    const xa = px - 0.062;
+    messo(new T.CylinderGeometry(0.012, 0.012, 2 * xa + 0.02, 8), COL.cromo, 4, 0, bby, bbz, 0, 0, PI / 2);
+    messo(new T.CylinderGeometry(rc, rc, 0.007, 22), COL.cromo, 4, xc, bby, bbz, 0, 0, PI / 2);
+    messo(new T.CylinderGeometry(rc * 0.62, rc * 0.62, 0.011, 16), COL.viola, 4, xc, bby, bbz, 0, 0, PI / 2);
+    [[1, 5], [-1, 6]].forEach(([s, osso]) => {
+      const y = bby + s * r;
+      messo(new T.BoxGeometry(0.014, r + 0.03, 0.026), COL.cromo, 4, s * xa, bby + s * r / 2, bbz);
+      messo(new T.CylinderGeometry(0.007, 0.007, px - xa + 0.01, 6), COL.cromo, osso, s * (px + xa) / 2, y, bbz, 0, 0, PI / 2);
+      messo(new T.BoxGeometry(0.105, PED * 2, 0.075), COL.pedale, osso, s * px, y, bbz);
+      [1, -1].forEach(k => messo(new T.BoxGeometry(0.105, PED * 2 + 0.004, 0.012), COL.viola, osso, s * px, y, bbz + k * 0.034));
+    });
+
+    const geo = new T.BufferGeometry(), nv = I.length, si = new Uint16Array(nv * 4), sw = new Float32Array(nv * 4);
+    for (let i = 0; i < nv; i++) { si[i * 4] = I[i]; sw[i * 4] = 1; }
+    geo.setAttribute('position', new T.BufferAttribute(new Float32Array(P), 3)); geo.setAttribute('normal', new T.BufferAttribute(new Float32Array(N), 3)); geo.setAttribute('color', new T.BufferAttribute(new Float32Array(C), 3));
+    geo.setAttribute('skinIndex', new T.BufferAttribute(si, 4)); geo.setAttribute('skinWeight', new T.BufferAttribute(sw, 4));
+    geo.computeBoundingBox(); geo.computeBoundingSphere(); geo.boundingSphere.radius *= 1.15;
+    const dati = { geo, faro: [0, fy, fz + 0.044], perni: [[0, 0, 0], [0, ht2, assZ(ht2)], [0, rr, zf], [0, rr, zr], [0, bby, bbz], [px, bby + r, bbz], [-px, bby - r, bbz]], genitori: [-1, 0, 1, 0, 0, 4, 4] };
+    geoCache.set(F.chiave, dati); return dati;
+  }
+
+  /* una bici (m = misure di chi la guida, oppure niente = avatar di codice) */
+  function crea(m) {
+    const F = m && m.chiave ? m : calcola(m), D = geometria(F); materiali();
+    const g = new T.Group(); g.name = 'bici';
+    const ossa = D.perni.map((p, i) => { const b = new T.Bone(); b.name = OSSA[i]; return b; }), inv = [];
+    D.perni.forEach((p, i) => { const gen = D.genitori[i], pg = gen >= 0 ? D.perni[gen] : [0, 0, 0]; ossa[i].position.set(p[0] - pg[0], p[1] - pg[1], p[2] - pg[2]); (gen >= 0 ? ossa[gen] : g).add(ossa[i]); inv.push(new T.Matrix4().makeTranslation(-p[0], -p[1], -p[2])); });
+    const mesh = new T.SkinnedMesh(D.geo, matBici); mesh.name = 'bici-mesh'; mesh.castShadow = true; mesh.receiveShadow = false; g.add(mesh);
+    const schel = new T.Skeleton(ossa, inv); mesh.bind(schel, new T.Matrix4());
+    const faro = new T.Mesh(geoFaro, matFaro); faro.name = 'bici-faro'; faro.position.set(D.faro[0], D.faro[1], D.faro[2]); g.add(faro);
+    const O = {}; ossa.forEach(b => { O[b.name] = b; });
+    g.userData = { bici: true, F, ossa: O, ruote: [O.ruotaP, O.ruotaA], pedali: O.guarnitura, mesh, faro, schel, asse: new T.Vector3(0, Math.sin(TESTA), -Math.cos(TESTA)) };
+    return g;
+  }
+  function libera(bk) { if (bk && bk.userData.schel) bk.userData.schel.dispose(); }   // geometria e materiali sono in comune: restano
+
+  /* si sale: la bici compare sotto l'avatar (subito = senza il passaggio morbido) */
+  function monta(av, subito) {
+    if (av.bk) av.bk.userData.via = false;
+    else { av.bk = crea(tagliaDi(av)); av.root.add(av.bk); if (av.bic < 0.05) av.bs = null; }
+    av.bicT = 1; if (subito) av.bic = 1;
+    posa(av.bk, av); return av.bk;
+  }
+  /* si scende: la bici rimpicciolisce e sparisce quando l'avatar e' di nuovo in piedi */
+  function smonta(av, subito) {
+    av.bicT = 0; const bk = av.bk; if (!bk) return;
+    if (subito) { av.bic = 0; stacca(av); } else bk.userData.via = true;
+  }
+  function stacca(av) { const bk = av.bk; if (!bk) return; if (bk.parent) bk.parent.remove(bk); libera(bk); av.bk = null; }
+
+  /* ---------- lo stato di una pedalata ---------- */
+  const piede = lato => ({ lato, px: 0, py: 0, pz: 0, th: 0, g: 0, x: 0, y: 0, z: 0, rz: 0, dy: 0 });
+  const nuovo = () => ({ ok: false, ux: 0, uz: 0, uyaw: 0, sp: 0, acc: 0, gira: 0, ruota: 0, strada: 0, th: PI / 2, spinge: false, ped: 0, giu: 1, lato: -1, roll: 0, dond: 0, sterzo: 0, piega: 0, sforzo: 0,
+    rz: 0, cx: 0, cy: 0, cz: 0, by: 0, bz: 0, ty: 0, tz: 0, L: piede(1), R: piede(-1), mL: { x: 0, y: 0, z: 0 }, mR: { x: 0, y: 0, z: 0 }, F: null });
+  const qS = new T.Quaternion(), v0 = new T.Vector3();
+
+  /* dove va la caviglia del piede f (spazio di root) se la scarpa e' inclinata di th (punta in giu' = positivo):
+     sul pedale, oppure a terra per il piede sceso (f.g = quanto e' sceso), con un arco in mezzo. Risultato in f.x, f.y, f.z */
+  function caviglia(S, f, th) {
+    const F = S.F, m = F.m, c = Math.cos(th), s = Math.sin(th), cr = Math.cos(S.rz), sr = Math.sin(S.rz);
+    const bx = f.px, by = f.py + m.ha * c + m.zb * s, bz = f.pz + m.ha * s - m.zb * c;
+    let x = bx * cr - by * sr, y = bx * sr + by * cr, z = bz;
+    if (f.g > 0) {
+      const g = f.g, st = F.stop, gy = (th > 0 ? m.zt * s : -m.zh * s) + m.ha * c, gz = st.zg + (th > 0 ? m.zt * (1 - c) : -m.zh * (1 - c)) + m.ha * s, arco = Math.sin(PI * g);
+      x += (f.lato * st.xg - x) * g + f.lato * 0.03 * arco; y += (gy - y) * g + 0.05 * arco; z += (gz - z) * g;
+    }
+    f.x = x; f.y = y; f.z = z; f.rz = S.rz * (1 - f.g); f.dy = f.lato * 0.2 * f.g; return f;
+  }
+
+  /* per chi ha la scarpa attaccata allo stinco (avatar di codice): dove va il punto della suola che sta sul pedale (o a terra) */
+  function suola(S, f) {
+    const F = S.F, cr = Math.cos(S.rz), sr = Math.sin(S.rz);
+    let x = f.px * cr - f.py * sr, y = f.px * sr + f.py * cr, z = f.pz;
+    if (f.g > 0) { const g = f.g, st = F.stop, arco = Math.sin(PI * g); x += (f.lato * st.xg - x) * g + f.lato * 0.03 * arco; y += (0 - y) * g + 0.05 * arco; z += (st.zg + F.m.zb - z) * g; }
+    f.x = x; f.y = y; f.z = z; return f;
+  }
+
+  /* un fotogramma: av.root e' gia' al suo posto. Restituisce lo stato (av.bs), o null se la bici non c'entra */
+  function aggiorna(av, dt, vel) {
+    const bk = av.bk || null;
+    if (!(av.bic > 0.002 || av.bicT > 0 || bk)) { av.bs = null; return null; }
+    const F = tagliaDi(av), m = F.m, root = av.root, rp = root.position, yaw = root.rotation.y, sc = root.scale.x || 1;
+    let S = av.bs; if (!S) { S = av.bs = nuovo(); S.F = F; S.piega = F.lean; }
+    /* strada fatta davvero */
+    let dx = rp.x - S.ux, dz = rp.z - S.uz, dyaw = ang(yaw - S.uyaw); S.ux = rp.x; S.uz = rp.z; S.uyaw = yaw;
+    const salto = (0.7 + vel * dt * 3) * sc;
+    if (!S.ok || dx * dx + dz * dz > salto * salto) { S.ok = true; dx = dz = 0; dyaw = 0; }
+    let ds = Math.hypot(dx, dz);
+    if (ds > 1e-9) { const cs = (dx * Math.sin(yaw) + dz * Math.cos(yaw)) / ds; ds *= lim(cs * 2, -1, 1); }        // di traverso le ruote non girano
+    if (av.tappeto && vel > 0.05) ds = vel * dt * sc;                                                              // anteprime: il terreno scorre sotto
+    ds /= sc;
+    if (dt > 0) {
+      const sp0 = S.sp; S.sp += (Math.abs(ds) / dt - S.sp) * Math.min(1, dt * 10); S.acc += ((S.sp - sp0) / dt - S.acc) * Math.min(1, dt * 8);
+      S.gira += (lim(dyaw / dt, -5, 5) - S.gira) * Math.min(1, dt * 7);
+    }
+    S.ruota += ds / F.rr; S.strada += Math.abs(ds);
+    /* si pedala finche' si tiene o si aumenta la velocita'; rallentando la ruota gira libera e le pedivelle tornano in piano */
+    if (S.spinge) { if (S.sp < 0.25 || S.acc < -1 - 0.12 * S.sp) S.spinge = false; } else if (S.sp > 0.4 && S.acc > -0.3 - 0.03 * S.sp) S.spinge = true;
+    S.ped += ((S.spinge && ds > 0 ? 1 : 0) - S.ped) * Math.min(1, dt * 9);
+    const fermo = S.sp < 0.3 && av.bicT > 0.5;
+    if (S.giu < 0.03) S.lato = Math.sin(S.th) < 0 ? 1 : -1;                                                        // scende il piede che ha il pedale dietro
+    S.giu += ((fermo ? 1 : 0) - S.giu) * Math.min(1, dt * (fermo ? 6 : 8));
+    const g = sm(S.giu), piano = S.giu > 0.03 ? (S.lato > 0 ? 1.5 * PI : PI / 2) : (Math.sin(S.th) < 0 ? 1.5 * PI : PI / 2);
+    S.th += S.ped * (ds > 0 ? ds / F.rr / RAPPORTO : 0) + (1 - S.ped) * lim(ang(piano - S.th) * Math.min(1, dt * 5), -4 * dt, 4 * dt);
+    S.th %= 2 * PI; if (S.th < 0) S.th += 2 * PI;
+    /* piega: verso l'interno della curva; da fermi verso il piede a terra; pedalando forte la bici dondola */
+    S.sforzo += (S.ped * lim((S.sp - 3.5) / 6 + Math.max(0, S.acc) * 0.04, 0, 1) - S.sforzo) * Math.min(1, dt * 5);
+    const curva = lim(Math.atan(S.sp * S.gira / GRAV) * 0.9, -PIEGA_MAX, PIEGA_MAX), daFermo = S.lato * F.stop.rho * g;
+    S.roll += (curva * (1 - g) + daFermo - S.roll) * Math.min(1, dt * 8);
+    S.dond = -Math.sin(S.th) * 0.035 * S.sforzo;
+    S.rz = -(S.roll + S.dond);                                                                                     // rotazione attorno all'asse avanti: positivo = verso x negativo
+    const passo = F.zf - F.zr, stT = lim(Math.atan2(passo * S.gira, Math.max(S.sp, 1.2)), -STERZO_MAX, STERZO_MAX) * (1 - g) + S.lato * 0.2 * g + Math.sin(S.th) * 0.03 * S.ped * (1 - sm(S.sp / 6));
+    S.sterzo += (stT - S.sterzo) * Math.min(1, dt * 10);
+    S.piega += (F.lean + Math.min(0.12, 0.011 * S.sp) + 0.05 * S.sforzo - S.piega) * Math.min(1, dt * 5);
+    /* chi guida: bacino sulla sella (da fermo scivola un po' avanti e giu'), busto e testa */
+    const cr = Math.cos(S.rz), sr = Math.sin(S.rz), cyy = F.hipY - m.anca - F.stop.giu * g - 0.004 * S.ped * Math.cos(2 * S.th);
+    S.cx = -sr * cyy; S.cy = cr * cyy; S.cz = F.hipZ + F.stop.av * g;
+    S.bz = daFermo * 0.85 + S.dond * 1.5; S.by = -Math.sin(S.th) * 0.05 * S.sforzo; S.tz = daFermo * 0.1 + (S.roll - daFermo) * 0.45 - S.dond * 0.5; S.ty = lim(S.sterzo * 0.5, -0.3, 0.3) * (1 - g);
+    /* pedali e piedi */
+    for (let i = 0; i < 2; i++) {
+      const f = i ? S.R : S.L, a = S.th + (i ? PI : 0);
+      f.px = f.lato * F.px; f.py = F.bby + F.r * Math.cos(a) + PED; f.pz = F.bbz + F.r * Math.sin(a);
+      f.g = f.lato === S.lato ? g : 0;
+      f.th = m.libero ? -0.17 * Math.cos(a - 0.45) * (1 - f.g) + F.stop.th * f.g : 0;                                 // tallone giu' in alto, punta giu' in basso
+      if (m.libero) caviglia(S, f, f.th); else suola(S, f);
+    }
+    /* manopole (seguono lo sterzo e la piega) */
+    const asse = v0.set(0, Math.sin(TESTA), -Math.cos(TESTA)); qS.setFromAxisAngle(asse, S.sterzo);
+    for (let i = 0; i < 2; i++) {
+      const o = i ? S.mR : S.mL, p = v0.set((i ? -1 : 1) * F.gx, F.manY - F.ht2, F.manZ - F.sz).applyQuaternion(qS); p.y += F.ht2; p.z += F.sz;
+      o.x = p.x * cr - p.y * sr; o.y = p.x * sr + p.y * cr; o.z = p.z;
+    }
+    av.fb = S.th;
+    if (bk) posa(bk, av);
+    return S;
+  }
+  /* mette la bici nella posa dello stato; quando l'avatar e' sceso del tutto la toglie */
+  function posa(bk, av) {
+    const U = bk.userData, O = U.ossa, S = av.bs, p = sm(av.bic * 1.3);
+    if (U.via && av.bic < 0.04) { stacca(av); return; }
+    bk.visible = av.bic > 0.015; bk.scale.setScalar(0.25 + 0.75 * p);
+    if (!S) return;
+    bk.rotation.z = S.rz;
+    O.ruotaA.rotation.x = O.ruotaP.rotation.x = S.ruota % (2 * PI);
+    O.sterzo.quaternion.setFromAxisAngle(U.asse, S.sterzo);
+    O.guarnitura.rotation.x = S.th;
+    O.pedL.rotation.x = -S.th + S.L.th * (1 - S.L.g); O.pedR.rotation.x = -S.th + S.R.th * (1 - S.R.g);
+  }
+
+  B.BICI = calcola(CODICE);        // (nome di prima) le misure della bici dell'avatar di codice
+  B.Bici = { RAPPORTO, RR, PED, CODICE, COL, calcola, tagliaDi, crea, libera, monta, smonta, aggiorna, caviglia, suola, get materiale() { materiali(); return matBici; }, get faro() { materiali(); return matFaro; } };
 })();
 
 </script>
@@ -38187,42 +38552,16 @@ Notazione: R re, D donna, T torre, A alfiere, C cavallo.</p>`, ['Ho capito']);
     scene.add(io.av.root);
     // il proprio nome non si mostra sopra la testa: lo vedono solo gli altri
     io.av.root.userData.io = true;
-    io.bk = null; if (io.bici) { montaBici(); io.av.bicT = io.av.bic = 1; }
+    io.bk = null; if (io.bici) montaBici(true);
   }
-  /* ---------- bicicletta estraibile: si tira fuori col pulsante, si rimette in tasca col pulsante ---------- */
-  function creaBici() {
-    const g = new T.Group(), mt = c => new T.MeshToonMaterial({ color: c }), BI = B.BICI;
-    const telaio = mt(0xd8453b), nero = mt(0x2a2233), cromo = mt(0xcfd3dc);
-    const box = (w, h, d, m, x, y, z) => { const q = new T.Mesh(new T.BoxGeometry(w, h, d), m); q.position.set(x, y, z); g.add(q); return q; };
-    const seg = (y1, z1, y2, z2, w, m) => { const L = Math.hypot(y2 - y1, z2 - z1), q = new T.Mesh(new T.BoxGeometry(w, w, L), m); q.position.set(0, (y1 + y2) / 2, (z1 + z2) / 2); q.rotation.x = -Math.atan2(y2 - y1, z2 - z1); g.add(q); return q; };
-    const ruote = [];
-    [BI.zr, BI.zf].forEach(z => {
-      const r = new T.Group(); r.position.set(0, BI.rr, z);
-      const gomma = new T.Mesh(new T.TorusGeometry(BI.rr - 0.03, 0.04, 8, 24), nero); gomma.rotation.y = PI / 2; r.add(gomma);
-      for (let i = 0; i < 3; i++) { const ra = new T.Mesh(new T.BoxGeometry(0.02, (BI.rr - 0.03) * 2, 0.02), cromo); ra.rotation.x = i * PI / 3; r.add(ra); }
-      g.add(r); ruote.push(r);
-    });
-    seg(BI.bby, BI.bbz, BI.selY, BI.selZ - 0.04, 0.05, telaio);            // tubo sella
-    seg(BI.bby, BI.bbz, BI.manY - 0.12, BI.manZ - 0.03, 0.05, telaio);     // tubo obliquo
-    seg(BI.selY - 0.02, BI.selZ - 0.02, BI.manY - 0.1, BI.manZ - 0.04, 0.045, telaio); // tubo orizzontale
-    seg(BI.bby, BI.bbz, BI.rr, BI.zr, 0.04, telaio);                        // forcellone
-    seg(BI.selY - 0.02, BI.selZ - 0.04, BI.rr, BI.zr, 0.035, telaio);       // foderi
-    seg(BI.rr, BI.zf, BI.manY, BI.manZ, 0.045, telaio);                     // forcella
-    box(0.46, 0.045, 0.045, nero, 0, BI.manY, BI.manZ);                     // manubrio
-    box(0.16, 0.05, 0.28, nero, 0, BI.selY - 0.01, BI.selZ);                // sellino
-    const pedali = new T.Group(); pedali.position.set(0, BI.bby, BI.bbz); g.add(pedali);
-    [[1, 0.12], [-1, -0.12]].forEach(([s]) => {
-      const biella = new T.Mesh(new T.BoxGeometry(0.03, BI.r, 0.03), cromo); biella.position.set(s * 0.1, -BI.r / 2 * s, 0); pedali.add(biella);
-      const pd = new T.Mesh(new T.BoxGeometry(0.1, 0.03, 0.14), nero); pd.position.set(s * 0.15, -BI.r * s, 0); pedali.add(pd);
-    });
-    g.userData.ruote = ruote; g.userData.pedali = pedali; return g;
-  }
-  function montaBici() { io.bk = creaBici();  io.av.root.add(io.bk); }
+  /* ---------- bicicletta estraibile: si tira fuori col pulsante, si rimette in tasca col pulsante ----------
+     Il modello, le misure e il movimento stanno in bici.js (B.Bici): qui solo il pulsante. */
+  function creaBici(m) { return B.Bici.crea(m); }
+  function montaBici(subito) { io.bk = B.Bici.monta(io.av, subito); }
   function setBici(on) {
     if (on && io.seduto) return;
-    io.bici = !!on; if (io.bk) { io.av.root.remove(io.bk); io.bk = null; }
-    if (on) montaBici();
-    io.av.bicT = on ? 1 : 0;
+    io.bici = !!on;
+    if (on) montaBici(); else { B.Bici.smonta(io.av); io.bk = null; }
     const b = $('#btn-bici'); if (b) b.classList.toggle('attivo', io.bici);
   }
 
@@ -38492,15 +38831,15 @@ Notazione: R re, D donna, T torre, A alfiere, C cavallo.</p>`, ['Ho capito']);
     // corsa: tasto 🏃 (o Maiuscolo tenuto premuto), in piazza e nelle stanze; la bici va ancora piu' veloce
     const corre = io.corre || tasti['shift'];
     const n = Math.hypot(wx, wz) || 1, vmax = CFG.velocita * (io.bici ? 2.5 : corre ? 1.7 : 1) * (forza > 0.02 ? (0.45 + 0.55 * forza) : 0);
-    const acc = 1 - Math.exp(-dt * (forza > 0.02 ? 11 : 15));
+    // in bici c'e' piu' slancio: si prende velocita' piu' piano e, lasciando la leva, si va avanti a ruota libera per un po'
+    const acc = 1 - Math.exp(-dt * (io.bici ? (forza > 0.02 ? 5 : 3.2) : (forza > 0.02 ? 11 : 15)));
     io.vx += (wx / n * vmax - io.vx) * acc; io.vz += (wz / n * vmax - io.vz) * acc;
     const vel = Math.hypot(io.vx, io.vz);
     if (vel > 0.01) muovi(io, io.vx * dt, io.vz * dt);
-    if (vel > 0.25) io.yaw += angDiff(io.yaw, Math.atan2(io.vx, io.vz)) * Math.min(1, dt * 12);
+    if (vel > 0.25) io.yaw += angDiff(io.yaw, Math.atan2(io.vx, io.vz)) * Math.min(1, dt * (io.bici ? 8 : 12));
     if (C.segui && vel > 0.6) C.azT += angDiff(C.azT, io.yaw + PI) * Math.min(1, dt * 1.6);   // la camera si mette dietro all'avatar finche' non la giri a mano
     const ty = stanza.alt(io.x, io.z); io.y += (ty - io.y) * Math.min(1, dt * 14);
     io.av.root.position.set(io.x, io.y, io.z); io.av.root.rotation.y = io.yaw;
-    if (io.bk) { io.bk.userData.ruote.forEach(r => { r.rotation.x += vel * dt / 0.27; }); io.bk.userData.pedali.rotation.x = -io.av.fb; }
     B.pos = { x: io.x, z: io.z };
     return vel;
   }
@@ -39839,7 +40178,7 @@ body.orizz #pagina-zaino .zn-carte{grid-template-columns:repeat(auto-fill,minmax
     e.lavoroVisto = lk;
     // la bici: la stessa dei giocatori, montata sotto l'avatar (solo in piazza)
     const bk = !!s.bici && !s.stanza;
-    if (bk !== !!e.bk) { if (e.bk) { e.av.root.remove(e.bk); e.bk = null; } else if (app.creaBici) { e.bk = app.creaBici(); e.av.root.add(e.bk); } }
+    if (bk !== !!e.bk) { if (e.bk) { B.Bici.smonta(e.av); e.bk = null; } else e.bk = B.Bici.monta(e.av); }
   }
 
   // il servizio non conosce aiuole e panchine: se il punto e' occupato si cerca il posto libero piu' vicino
@@ -42641,11 +42980,11 @@ body.orizz #pagina-zaino .zn-carte{grid-template-columns:repeat(auto-fill,minmax
     noti.set(nick.toLowerCase(), { nick, look });
     amici.set(peer, a); return a;
   }
-  function togli(peer) { aiGiochi(peer, null, null); const a = amici.get(peer); if (!a) return; bici(a, false); B.Bolle.pulisci(a); app.scene.remove(a.av.root); B.liberaAvatar(a.av); amici.delete(peer); }
+  function togli(peer) { aiGiochi(peer, null, null); const a = amici.get(peer); if (!a) return; bici(a, false, true); B.Bolle.pulisci(a); app.scene.remove(a.av.root); B.liberaAvatar(a.av); amici.delete(peer); }
   // la bici dell'amico: la stessa che usa lui, montata sotto il suo avatar
-  function bici(a, on) {
-    if (on && !a.bk && app.creaBici) { a.bk = app.creaBici(); a.av.root.add(a.bk); }
-    else if (!on && a.bk) { a.av.root.remove(a.bk); a.bk.traverse(q => { if (q.isMesh) { q.geometry.dispose(); q.material.dispose(); } }); a.bk = null; }
+  function bici(a, on, subito) {
+    if (on && !a.bk) a.bk = B.Bici.monta(a.av);
+    else if (!on && a.bk) { B.Bici.smonta(a.av, subito); a.bk = null; }
     a.av.bicT = on ? 1 : 0;
   }
   /* ---------- il percorso dell'amico ----------
@@ -42732,7 +43071,6 @@ body.orizz #pagina-zaino .zn-carte{grid-template-columns:repeat(auto-fill,minmax
       a.av.sedT = pr.sed === 1 ? 1 : 0; a.av.sdrT = pr.sed === 2 ? 1 : 0; a.av.root.rotation.order = 'YXZ'; a.av.root.rotation.x = -PI / 2 * a.av.sdr;
       a.av.root.position.set(a.x, a.y, a.z); a.av.root.rotation.y = a.r;
       a.av.aggiorna(dt, vel, ora / 1000);
-      if (a.bk) { a.bk.userData.ruote.forEach(r => { r.rotation.x += vel * dt / 0.27; }); a.bk.userData.pedali.rotation.x = -a.av.fb; }
       B.Bolle.aggiorna(a, dt);
     });
     tBadge -= dt; if (tBadge <= 0) { tBadge = 0.5; badge(amici.size); }

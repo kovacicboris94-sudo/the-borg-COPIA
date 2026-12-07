@@ -25,7 +25,7 @@ function contesto() {
   mondo.window = mondo; mondo.self = mondo; mondo.globalThis = mondo;
   vm.createContext(mondo);
   const carica = f => vm.runInContext(readFileSync(f, 'utf8'), mondo, { filename: f });
-  ['src/librerie/three.js', 'src/borgo/configurazione.js', 'src/borgo/base.js', 'src/borgo/avatar.js', 'src/borgo/modelli-glb.js', 'src/borgo/avatar-chibi.js'].forEach(carica);
+  ['src/librerie/three.js', 'src/borgo/configurazione.js', 'src/borgo/base.js', 'src/borgo/avatar.js', 'src/borgo/modelli-glb.js', 'src/borgo/avatar-chibi.js', 'src/borgo/bici.js'].forEach(carica);
   return mondo;
 }
 const M = contesto(), B = M.B3, T = M.THREE;
@@ -172,7 +172,8 @@ prova('si siede: cosce in avanti, ginocchia piegate, corpo piu\' basso', sed.ver
 av.sedT = 0; av.sdrT = 1; const sdr = giro(av, 0, 200); av.sdrT = 0; giro(av, 0, 200);
 prova('si sdraia e si rialza', sdr.veri && av.sdr < 0.05 && Math.abs(av.corpo.position.y) < 0.03);
 av.bicT = 1; const bici = giro(av, 3, 200);
-prova('in bici: pedala (le gambe girano) con le mani in avanti', bici.veri && bici.gamba > 0.05 && av.parti.bL.rotation.x < -0.8 && av.parti.gL.rotation.x < -0.4);
+prova('in bici (i particolari in test/bici.test.mjs): pedala (le gambe girano), bacino sulla sella, mani in avanti alle manopole', bici.veri && bici.gamba > 0.05 && !!av.bs && av.bs.ped > 0.9 && av.corpo.position.y > 0.03
+  && punta(av, av.parti.bL.userData.go).z - av.root.position.z > 0.15 && punta(av, av.parti.bR.userData.go).z - av.root.position.z > 0.15);
 av.bicT = 0; giro(av, 0, 120);
 let emoteOk = true; for (const tipo of ['saluta', 'balla', 'ridi', 'applaudi', 'evviva']) { av.faiEmote(tipo, 1.2); const r = giro(av, 0, 40); if (!r.veri || !av.emote) emoteOk = false; if (tipo === 'saluta' && !(punta(av, av.parti.bR.userData.go).y > punta(av, av.parti.bL.userData.go).y + 0.3)) emoteOk = false; giro(av, 0, 60); if (av.emote) emoteOk = false; }
 prova('saluta (alza il braccio destro), balla, ride, applaude, esulta: e poi smette', emoteOk);

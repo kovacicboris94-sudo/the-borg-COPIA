@@ -113,7 +113,7 @@
     e.lavoroVisto = lk;
     // la bici: la stessa dei giocatori, montata sotto l'avatar (solo in piazza)
     const bk = !!s.bici && !s.stanza;
-    if (bk !== !!e.bk) { if (e.bk) { e.av.root.remove(e.bk); e.bk = null; } else if (app.creaBici) { e.bk = app.creaBici(); e.av.root.add(e.bk); } }
+    if (bk !== !!e.bk) { if (e.bk) { B.Bici.smonta(e.av); e.bk = null; } else e.bk = B.Bici.monta(e.av); }
   }
 
   // il servizio non conosce aiuole e panchine: se il punto e' occupato si cerca il posto libero piu' vicino

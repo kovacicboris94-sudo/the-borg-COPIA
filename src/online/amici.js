@@ -86,11 +86,11 @@
     noti.set(nick.toLowerCase(), { nick, look });
     amici.set(peer, a); return a;
   }
-  function togli(peer) { aiGiochi(peer, null, null); const a = amici.get(peer); if (!a) return; bici(a, false); B.Bolle.pulisci(a); app.scene.remove(a.av.root); B.liberaAvatar(a.av); amici.delete(peer); }
+  function togli(peer) { aiGiochi(peer, null, null); const a = amici.get(peer); if (!a) return; bici(a, false, true); B.Bolle.pulisci(a); app.scene.remove(a.av.root); B.liberaAvatar(a.av); amici.delete(peer); }
   // la bici dell'amico: la stessa che usa lui, montata sotto il suo avatar
-  function bici(a, on) {
-    if (on && !a.bk && app.creaBici) { a.bk = app.creaBici(); a.av.root.add(a.bk); }
-    else if (!on && a.bk) { a.av.root.remove(a.bk); a.bk.traverse(q => { if (q.isMesh) { q.geometry.dispose(); q.material.dispose(); } }); a.bk = null; }
+  function bici(a, on, subito) {
+    if (on && !a.bk) a.bk = B.Bici.monta(a.av);
+    else if (!on && a.bk) { B.Bici.smonta(a.av, subito); a.bk = null; }
     a.av.bicT = on ? 1 : 0;
   }
   /* ---------- il percorso dell'amico ----------
@@ -177,7 +177,6 @@
       a.av.sedT = pr.sed === 1 ? 1 : 0; a.av.sdrT = pr.sed === 2 ? 1 : 0; a.av.root.rotation.order = 'YXZ'; a.av.root.rotation.x = -PI / 2 * a.av.sdr;
       a.av.root.position.set(a.x, a.y, a.z); a.av.root.rotation.y = a.r;
       a.av.aggiorna(dt, vel, ora / 1000);
-      if (a.bk) { a.bk.userData.ruote.forEach(r => { r.rotation.x += vel * dt / 0.27; }); a.bk.userData.pedali.rotation.x = -a.av.fb; }
       B.Bolle.aggiorna(a, dt);
     });
     tBadge -= dt; if (tBadge <= 0) { tBadge = 0.5; badge(amici.size); }
