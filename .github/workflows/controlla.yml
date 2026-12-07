@@ -42,6 +42,7 @@ jobs:
       - run: node test/avatar-chibi.test.mjs
       - run: node test/avatar-chibi-look.test.mjs
       - run: node test/bici.test.mjs
+      - run: node test/case-ruota-vere.test.mjs
       - run: bash server/test/produzione.test.sh
       - name: Controlla la configurazione del server online
         run: |

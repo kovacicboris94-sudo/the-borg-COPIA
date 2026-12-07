@@ -145,6 +145,7 @@
     G.stato.atmosfera = nome;
     if (B.Acqua) B.Acqua.atmosfera(nome);
     if (B.Cosmo && B.Cosmo.atmosfera) B.Cosmo.atmosfera(nome);   // il sole dei pianeti
+    if (B.Vero) B.Vero.atmosfera(nome, renderer);   // riflessi e finestre con la stanza (case vere, ruota)
     if (B.Moderno) B.Moderno.atmosfera(nome);   // aloni delle luci al neon (stile moderno)
     scene.background = B.texCielo(a.cieloAlto, a.cieloBasso);
     hemi.color.setHex(a.hemiCielo); hemi.groundColor.setHex(a.hemiTerra); hemi.intensity = a.hemi;

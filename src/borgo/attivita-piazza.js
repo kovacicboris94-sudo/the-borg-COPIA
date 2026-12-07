@@ -243,77 +243,82 @@
     const R = CF.ruota, sc = ctx.scene;
     const g = new T.Group(); g.position.set(R.x, 0, R.z); sc.add(g); W.gRuota = g;
     const ferro = '#e9e2f0', ferroS = '#b9aac8', V = (x, y, z) => new T.Vector3(x, y, z);
-    // basamento in pietra e piedi
-    g.add(mesh(new T.BoxGeometry(12.4, 0.3, 3.8), M('#b3a29b'), { y: 0.15, lb: 0.02 }));
-    g.add(mesh(new T.BoxGeometry(12.6, 0.06, 4.0), M('#cdbfb8'), { y: 0.31, lb: 0.015 }));
-    // cavalletti (due "A" ai lati della ruota)
-    [-1, 1].forEach(s => {
-      const zz = s * 1.25;
-      trave(g, V(-5.4, 0.3, zz * 1.5), V(0, R.hub, zz), 0.32, ferro); trave(g, V(5.4, 0.3, zz * 1.5), V(0, R.hub, zz), 0.32, ferro);
-      trave(g, V(-3.6, 4.0, zz * 1.36), V(3.6, 4.0, zz * 1.36), 0.2, ferroS); trave(g, V(-1.9, 7.6, zz * 1.18), V(1.9, 7.6, zz * 1.18), 0.18, ferroS);
-      trave(g, V(-3.6, 4.0, zz * 1.36), V(1.9, 7.6, zz * 1.18), 0.12, ferroS); trave(g, V(3.6, 4.0, zz * 1.36), V(-1.9, 7.6, zz * 1.18), 0.12, ferroS);
-      [-5.4, 5.4].forEach(x => g.add(mesh(new T.BoxGeometry(0.8, 0.4, 0.8), M('#8f8189'), { x, y: 0.5, z: zz * 1.5, lb: 0.015 })));
-    });
-    const asse = mesh(new T.CylinderGeometry(0.32, 0.32, 3.0, 16), M('#7a6f8a'), { y: R.hub, l: 0.02 }); asse.rotation.x = PI / 2; g.add(asse);
+    // ruota vera (src/borgo/ruota-vera.js): acciaio, cavi, cabine di vetro, LED; qui sotto la ruota di prima
+    if (B.RuotaVera) {
+      const rv = B.RuotaVera.costruisci(g, R);
+      W.ruota = rv.ruota; W.cabine = rv.cabine; W.luciRuota = rv.luci; W.serie = []; W.angoloRuota = 0;
+    } else {
+      // basamento in pietra e piedi
+      g.add(mesh(new T.BoxGeometry(12.4, 0.3, 3.8), M('#b3a29b'), { y: 0.15, lb: 0.02 }));
+      g.add(mesh(new T.BoxGeometry(12.6, 0.06, 4.0), M('#cdbfb8'), { y: 0.31, lb: 0.015 }));
+      // cavalletti (due "A" ai lati della ruota)
+      [-1, 1].forEach(s => {
+        const zz = s * 1.25;
+        trave(g, V(-5.4, 0.3, zz * 1.5), V(0, R.hub, zz), 0.32, ferro); trave(g, V(5.4, 0.3, zz * 1.5), V(0, R.hub, zz), 0.32, ferro);
+        trave(g, V(-3.6, 4.0, zz * 1.36), V(3.6, 4.0, zz * 1.36), 0.2, ferroS); trave(g, V(-1.9, 7.6, zz * 1.18), V(1.9, 7.6, zz * 1.18), 0.18, ferroS);
+        trave(g, V(-3.6, 4.0, zz * 1.36), V(1.9, 7.6, zz * 1.18), 0.12, ferroS); trave(g, V(3.6, 4.0, zz * 1.36), V(-1.9, 7.6, zz * 1.18), 0.12, ferroS);
+        [-5.4, 5.4].forEach(x => g.add(mesh(new T.BoxGeometry(0.8, 0.4, 0.8), M('#8f8189'), { x, y: 0.5, z: zz * 1.5, lb: 0.015 })));
+      });
+      const asse = mesh(new T.CylinderGeometry(0.32, 0.32, 3.0, 16), M('#7a6f8a'), { y: R.hub, l: 0.02 }); asse.rotation.x = PI / 2; g.add(asse);
 
-    // la ruota che gira
-    const ruota = new T.Group(); ruota.position.y = R.hub; g.add(ruota); W.ruota = ruota;
-    [-0.55, 0.55].forEach(z => {
-      const c = mesh(new T.TorusGeometry(R.R, 0.13, 8, 72), M(ferro), { z, l: 0.02 }); ruota.add(c);
-      const c2 = mesh(new T.TorusGeometry(R.R * 0.5, 0.08, 6, 48), M(ferroS), { z, l: 0.015 }); ruota.add(c2);
-    });
-    const NR = 16, IR = new T.InstancedMesh(new T.BoxGeometry(0.09, 1, 0.09), M(ferroS), NR * 2), mt = new T.Matrix4(), q = new T.Quaternion(), e = new T.Euler();
-    for (let i = 0; i < NR * 2; i++) { const a = (i % NR) / NR * PI * 2, z = i < NR ? -0.55 : 0.55; e.set(0, 0, a - PI / 2); q.setFromEuler(e); mt.compose(V(Math.cos(a) * R.R / 2, Math.sin(a) * R.R / 2, z), q, V(1, R.R, 1)); IR.setMatrixAt(i, mt); }
-    ruota.add(IR);
-    const mozzo = mesh(new T.CylinderGeometry(0.85, 0.85, 1.4, 20), M('#f2c76e'), { l: 0.02 }); mozzo.rotation.x = PI / 2; ruota.add(mozzo);
-    [-0.72, 0.72].forEach(z => { const st = mesh(new T.CylinderGeometry(0.55, 0.55, 0.06, 6), M('#e0675c'), { z }); st.rotation.x = PI / 2; ruota.add(st); });
-    // lampadine sul bordo: due serie che si alternano la sera
-    const NL = 48, lamp = [B.Mluce('#ffd77a', 1), B.Mluce('#ff9ac4', 1)], serie = [0, 1].map(k => new T.InstancedMesh(new T.SphereGeometry(0.11, 6, 5), lamp[k], NL));
-    for (let i = 0; i < NL * 2; i++) { const a = i / (NL * 2) * PI * 2, k = i % 2, j = (i - k) / 2; mt.makeTranslation(Math.cos(a) * (R.R + 0.18), Math.sin(a) * (R.R + 0.18), -0.68); serie[k].setMatrixAt(j, mt); }
-    serie.forEach(s => { s.castShadow = false; ruota.add(s); const s2 = s.clone(); s2.position.z = 1.36; ruota.add(s2); s.userData.copia = s2; });
-    // supporti delle cabine
-    const IP = new T.InstancedMesh(new T.CylinderGeometry(0.09, 0.09, 1.3, 8), M(ferro), R.cabine);
-    for (let i = 0; i < R.cabine; i++) { const a = i / R.cabine * PI * 2; e.set(PI / 2, 0, 0); q.setFromEuler(e); mt.compose(V(Math.cos(a) * R.R, Math.sin(a) * R.R, 0), q, V(1, 1, 1)); IP.setMatrixAt(i, mt); }
-    ruota.add(IP);
+      // la ruota che gira
+      const ruota = new T.Group(); ruota.position.y = R.hub; g.add(ruota); W.ruota = ruota;
+      [-0.55, 0.55].forEach(z => {
+        const c = mesh(new T.TorusGeometry(R.R, 0.13, 8, 72), M(ferro), { z, l: 0.02 }); ruota.add(c);
+        const c2 = mesh(new T.TorusGeometry(R.R * 0.5, 0.08, 6, 48), M(ferroS), { z, l: 0.015 }); ruota.add(c2);
+      });
+      const NR = 16, IR = new T.InstancedMesh(new T.BoxGeometry(0.09, 1, 0.09), M(ferroS), NR * 2), mt = new T.Matrix4(), q = new T.Quaternion(), e = new T.Euler();
+      for (let i = 0; i < NR * 2; i++) { const a = (i % NR) / NR * PI * 2, z = i < NR ? -0.55 : 0.55; e.set(0, 0, a - PI / 2); q.setFromEuler(e); mt.compose(V(Math.cos(a) * R.R / 2, Math.sin(a) * R.R / 2, z), q, V(1, R.R, 1)); IR.setMatrixAt(i, mt); }
+      ruota.add(IR);
+      const mozzo = mesh(new T.CylinderGeometry(0.85, 0.85, 1.4, 20), M('#f2c76e'), { l: 0.02 }); mozzo.rotation.x = PI / 2; ruota.add(mozzo);
+      [-0.72, 0.72].forEach(z => { const st = mesh(new T.CylinderGeometry(0.55, 0.55, 0.06, 6), M('#e0675c'), { z }); st.rotation.x = PI / 2; ruota.add(st); });
+      // lampadine sul bordo: due serie che si alternano la sera
+      const NL = 48, lamp = [B.Mluce('#ffd77a', 1), B.Mluce('#ff9ac4', 1)], serie = [0, 1].map(k => new T.InstancedMesh(new T.SphereGeometry(0.11, 6, 5), lamp[k], NL));
+      for (let i = 0; i < NL * 2; i++) { const a = i / (NL * 2) * PI * 2, k = i % 2, j = (i - k) / 2; mt.makeTranslation(Math.cos(a) * (R.R + 0.18), Math.sin(a) * (R.R + 0.18), -0.68); serie[k].setMatrixAt(j, mt); }
+      serie.forEach(s => { s.castShadow = false; ruota.add(s); const s2 = s.clone(); s2.position.z = 1.36; ruota.add(s2); s.userData.copia = s2; });
+      // supporti delle cabine
+      const IP = new T.InstancedMesh(new T.CylinderGeometry(0.09, 0.09, 1.3, 8), M(ferro), R.cabine);
+      for (let i = 0; i < R.cabine; i++) { const a = i / R.cabine * PI * 2; e.set(PI / 2, 0, 0); q.setFromEuler(e); mt.compose(V(Math.cos(a) * R.R, Math.sin(a) * R.R, 0), q, V(1, 1, 1)); IP.setMatrixAt(i, mt); }
+      ruota.add(IP);
 
-    // cabine (restano sempre dritte)
-    const colori = ['#e0675c', '#f2c76e', '#4f8ab8', '#8fc46a', '#c58bd6', '#f08fb4', '#58c4ea', '#ffb35c'];
-    W.cabine = [];
-    for (let i = 0; i < R.cabine; i++) {
-      const c = new T.Group(); g.add(c); const col = colori[i % colori.length], dy = -R.appeso;
-      c.add(mesh(new T.CylinderGeometry(0.06, 0.06, 0.5, 6), M(ferro), { y: -0.2 }));
-      c.add(mesh(new T.BoxGeometry(2.0, 0.12, 1.7), M('#efe6d8'), { y: dy, lb: 0.015 }));
-      c.add(mesh(new T.BoxGeometry(2.0, 0.62, 0.08), M(col), { y: dy + 0.37, z: -0.81, lb: 0.012 }));
-      [-1, 1].forEach(s => c.add(mesh(new T.BoxGeometry(0.08, 0.62, 1.7), M(col), { x: s * 0.96, y: dy + 0.37, lb: 0.012 })));
-      c.add(mesh(new T.BoxGeometry(2.0, 0.3, 0.08), M(col), { y: dy + 0.21, z: 0.81, lb: 0.012 }));
-      [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(p => c.add(mesh(new T.CylinderGeometry(0.045, 0.045, 1.7, 6), M(ferro), { x: p[0] * 0.94, y: dy + 1.45, z: p[1] * 0.79 })));
-      const tetto = mesh(new T.ConeGeometry(1.45, 0.55, 4), M(col), { y: dy + 2.55, l: 0.015 }); tetto.rotation.y = PI / 4; tetto.scale.z = 0.85; c.add(tetto);
-      c.add(mesh(new T.SphereGeometry(0.1, 8, 6), M('#f2c76e'), { y: dy + 2.88 }));
-      c.add(mesh(new T.BoxGeometry(1.5, 0.1, 0.5), M('#a96f44'), { y: dy + 0.36, z: -0.45, lb: 0.01 }));
-      c.add(mesh(new T.BoxGeometry(1.5, 0.45, 0.08), M('#a96f44'), { y: dy + 0.6, z: -0.7, lb: 0.01 }));
-      W.cabine.push({ g: c, i });
+      // cabine (restano sempre dritte)
+      const colori = ['#e0675c', '#f2c76e', '#4f8ab8', '#8fc46a', '#c58bd6', '#f08fb4', '#58c4ea', '#ffb35c'];
+      W.cabine = [];
+      for (let i = 0; i < R.cabine; i++) {
+        const c = new T.Group(); g.add(c); const col = colori[i % colori.length], dy = -R.appeso;
+        c.add(mesh(new T.CylinderGeometry(0.06, 0.06, 0.5, 6), M(ferro), { y: -0.2 }));
+        c.add(mesh(new T.BoxGeometry(2.0, 0.12, 1.7), M('#efe6d8'), { y: dy, lb: 0.015 }));
+        c.add(mesh(new T.BoxGeometry(2.0, 0.62, 0.08), M(col), { y: dy + 0.37, z: -0.81, lb: 0.012 }));
+        [-1, 1].forEach(s => c.add(mesh(new T.BoxGeometry(0.08, 0.62, 1.7), M(col), { x: s * 0.96, y: dy + 0.37, lb: 0.012 })));
+        c.add(mesh(new T.BoxGeometry(2.0, 0.3, 0.08), M(col), { y: dy + 0.21, z: 0.81, lb: 0.012 }));
+        [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(p => c.add(mesh(new T.CylinderGeometry(0.045, 0.045, 1.7, 6), M(ferro), { x: p[0] * 0.94, y: dy + 1.45, z: p[1] * 0.79 })));
+        const tetto = mesh(new T.ConeGeometry(1.45, 0.55, 4), M(col), { y: dy + 2.55, l: 0.015 }); tetto.rotation.y = PI / 4; tetto.scale.z = 0.85; c.add(tetto);
+        c.add(mesh(new T.SphereGeometry(0.1, 8, 6), M('#f2c76e'), { y: dy + 2.88 }));
+        c.add(mesh(new T.BoxGeometry(1.5, 0.1, 0.5), M('#a96f44'), { y: dy + 0.36, z: -0.45, lb: 0.01 }));
+        c.add(mesh(new T.BoxGeometry(1.5, 0.45, 0.08), M('#a96f44'), { y: dy + 0.6, z: -0.7, lb: 0.01 }));
+        W.cabine.push({ g: c, i });
+      }
+      W.angoloRuota = 0;
+
+      // pedana d'imbarco, biglietteria e insegna
+      g.add(mesh(new T.BoxGeometry(3.2, 0.22, 1.1), M('#a9774c'), { y: 0.42, z: 1.35, lb: 0.012 }));
+      const big = new T.Group(); big.position.set(4.6, 0, 3.6); g.add(big);
+      big.add(mesh(new T.BoxGeometry(1.6, 1.6, 1.3), M('#f6e8cc'), { y: 0.8, lb: 0.02 }));
+      big.add(mesh(new T.BoxGeometry(1.0, 0.6, 0.06), M('#5a4670'), { y: 1.05, z: 0.66 }));
+      big.add(mesh(new T.BoxGeometry(1.2, 0.08, 0.35), M('#a96f44'), { y: 0.72, z: 0.78, lb: 0.01 }));
+      const tb = new T.Mesh(new T.ConeGeometry(1.25, 0.7, 4), new T.MeshToonMaterial({ map: B.texRighe('#e0675c', '#fbf3dc', 8), gradientMap: M('#fff').gradientMap })); tb.position.y = 1.95; tb.rotation.y = PI / 4; tb.castShadow = true; big.add(tb);
+      const ins = insegna('Ruota panoramica', 0.62); ins.position.set(-3.8, 2.4, 2.05); g.add(ins);
+      g.add(mesh(new T.CylinderGeometry(0.07, 0.08, 2.1, 8), M('#5c3822'), { x: -3.8, y: 1.05, z: 1.95, l: 0.012 }));
+      W.serie = serie;   // marquee serale
     }
-    W.angoloRuota = 0;
-
-    // pedana d'imbarco, biglietteria e insegna
-    g.add(mesh(new T.BoxGeometry(3.2, 0.22, 1.1), M('#a9774c'), { y: 0.42, z: 1.35, lb: 0.012 }));
-    const big = new T.Group(); big.position.set(4.6, 0, 3.6); g.add(big);
-    big.add(mesh(new T.BoxGeometry(1.6, 1.6, 1.3), M('#f6e8cc'), { y: 0.8, lb: 0.02 }));
-    big.add(mesh(new T.BoxGeometry(1.0, 0.6, 0.06), M('#5a4670'), { y: 1.05, z: 0.66 }));
-    big.add(mesh(new T.BoxGeometry(1.2, 0.08, 0.35), M('#a96f44'), { y: 0.72, z: 0.78, lb: 0.01 }));
-    const tb = new T.Mesh(new T.ConeGeometry(1.25, 0.7, 4), new T.MeshToonMaterial({ map: B.texRighe('#e0675c', '#fbf3dc', 8), gradientMap: M('#fff').gradientMap })); tb.position.y = 1.95; tb.rotation.y = PI / 4; tb.castShadow = true; big.add(tb);
-    const ins = insegna('Ruota panoramica', 0.62); ins.position.set(-3.8, 2.4, 2.05); g.add(ins);
-    g.add(mesh(new T.CylinderGeometry(0.07, 0.08, 2.1, 8), M('#5c3822'), { x: -3.8, y: 1.05, z: 1.95, l: 0.012 }));
     ctx.ostacoli.push({ t: 'b', x0: R.x - 6.3, x1: R.x + 6.3, z0: R.z - 2.0, z1: R.z + 1.95 });
     ctx.ostacoli.push({ t: 'b', x0: R.x + 4.6 - 0.85, x1: R.x + 4.6 + 0.85, z0: R.z + 3.6 - 0.7, z1: R.z + 3.6 + 0.7 });
-    ctx.ostacoli.push({ t: 'c', x: R.x - 3.8, z: R.z + 1.95, r: 0.15 });
+    ctx.ostacoli.push({ t: 'c', x: R.x - 3.8, z: R.z + 1.95, r: B.RuotaVera ? 0.3 : 0.15 });   // il totem della ruota vera e' largo 50 cm
     const proxy = new T.Mesh(new T.BoxGeometry(17, 19, 2.5), new T.MeshBasicMaterial()); proxy.visible = false; proxy.position.set(0, 9.5, 0); g.add(proxy);
     ctx.toccabili.push({ obj: proxy, testo: 'Ruota panoramica: avvicinati alla pedana e premi "Sali". Un giro completo per vedere tutto il borgo dall\'alto.' });
     W.portaRuota = { id: 'ruota', nome: 'Ruota panoramica', testo: '🎡 Sali sulla ruota', x: R.x, z: R.z + 2.85, r: 1.5, fn: () => Ruota.sali() };
     ctx.porte.push(W.portaRuota);
     ctx.anim.push((t, dt) => Ruota.frame(t, dt));
-    // marquee serale
-    W.serie = serie;
   }
 
   /* ---------- MERCATINO ---------- */
@@ -601,6 +606,7 @@
       W.cabine.forEach((c, i) => { const a = W.angoloRuota + i / R.cabine * PI * 2; c.g.position.set(Math.cos(a) * R.R, R.hub + Math.sin(a) * R.R, 0); c.g.rotation.z = Math.sin(t * 0.9 + i) * 0.03; });
       // lampadine: di sera le due serie si alternano
       const sera = atmo() !== 'giorno', on = Math.floor(t * 1.6) % 2;
+      if (W.luciRuota) W.luciRuota(t, atmo() === 'notte' ? 1 : atmo() === 'tramonto' ? 0.75 : 0);
       W.serie.forEach((s, k) => { const v = !sera || k === on; s.visible = v; s.userData.copia.visible = v; });
       if (Ruota.attiva) {
         const io = app.io;
