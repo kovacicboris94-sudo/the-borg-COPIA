@@ -49,8 +49,8 @@ const mat = js.materials[0];
 
 console.log('File');
 prova('modelli/avatar-chibi.glb esiste e pesa al massimo 2,5 MB (' + (peso / 1024 | 0) + ' KB)', peso > 100000 && peso <= 2.5 * 1024 * 1024);
-prova('una mesh sola, fra 8 e 16 mila triangoli (' + nTri + ', ' + nVert + ' vertici)', js.meshes.length === 1 && js.meshes[0].primitives.length === 1 && nTri >= 8000 && nTri <= 16000);
-prova('una texture sola, JPEG, al massimo 1024 (' + lato.join('x') + ')', js.images.length === 1 && js.images[0].mimeType === 'image/jpeg' && lato[0] > 0 && lato[0] <= 1024 && lato[1] <= 1024);
+prova('il corpo e\' una mesh sola, fra 8 e 16 mila triangoli (' + nTri + ', ' + nVert + ' vertici), piu\' i capelli originali a parte', js.meshes[0].primitives.length === 1 && nTri >= 8000 && nTri <= 16000 && js.meshes.length === 2 && js.meshes[1].name === 'capelli-ribelle');
+prova('una texture JPEG al massimo 1024 (' + lato.join('x') + ') e la maschera delle zone in PNG', js.images.length === 2 && js.images[0].mimeType === 'image/jpeg' && lato[0] > 0 && lato[0] <= 1024 && lato[1] <= 1024 && js.images[1].mimeType === 'image/png');
 prova('niente mappa del metallo e niente mappa di rilievo', !mat.normalTexture && !mat.pbrMetallicRoughness.metallicRoughnessTexture && !mat.occlusionTexture);
 prova('ha la pelle: 11 ossa coi nomi che il gioco conosce', js.skins.length === 1 && js.skins[0].joints.length === 11 && B.AvatarChibi.ORDINE.every(n => js.nodes.some(q => q.name === n)));
 const pesi = acc(att.WEIGHTS_0), giunti = acc(att.JOINTS_0);
@@ -67,11 +67,16 @@ function datiGrezzi() {
   g.setAttribute('skinIndex', new T.BufferAttribute(new Uint16Array(giunti.a), 4)); g.setAttribute('skinWeight', new T.BufferAttribute(pesi.a, 4, true)); g.setIndex(new T.BufferAttribute(ind.a, 1));
   const gi = js.skins[0].joints, genitore = i => gi.findIndex(j => (js.nodes[j].children || []).includes(gi[i]));
   const ass = i => { const p = genitore(i), t = js.nodes[gi[i]].translation || [0, 0, 0], q = p < 0 ? [0, 0, 0] : ass(p); return [t[0] + q[0], t[1] + q[1], t[2] + q[2]]; };
-  return { geometria: g, ossa: gi.map((j, i) => ({ nome: js.nodes[j].name, genitore: genitore(i), pos: ass(i) })), map: new T.Texture() };
+  if (att._ARTO !== undefined) g.setAttribute('_arto', new T.BufferAttribute(acc(att._ARTO).a, 2));
+  if (prim.targets) { g.morphAttributes.position = [new T.BufferAttribute(acc(prim.targets[0].POSITION).a, 3)]; g.morphTargetsRelative = true; }
+  // capelli originali (seconda mesh)
+  const pc = js.meshes[1] && js.meshes[1].primitives[0], cap = pc ? new T.BufferGeometry() : null;
+  if (cap) { cap.setAttribute('position', new T.BufferAttribute(acc(pc.attributes.POSITION).a, 3)); cap.setAttribute('normal', new T.BufferAttribute(acc(pc.attributes.NORMAL).a, 3)); cap.setIndex(new T.BufferAttribute(acc(pc.indices).a, 1)); }
+  return { geometria: g, ossa: gi.map((j, i) => ({ nome: js.nodes[j].name, genitore: genitore(i), pos: ass(i) })), map: new T.Texture(), masc: new T.Texture(), capelli: cap };
 }
 console.log('Interruttore');
 prova('acceso di serie: B.CFG.avatarModello = \'chibi\'', B.CFG.avatarModello === 'chibi' && B.AvatarChibi.attivo() && B.AvatarChibi.perChi('io'));
-prova('lo indossano il giocatore e gli abitanti di prova, non gli altri', B.AvatarChibi.perChi(B.CFG.avatarModelloDemo[0]) && !B.AvatarChibi.perChi('u1') && !B.AvatarChibi.perChi('agente-ada'));
+prova('lo indossano il giocatore e tutti gli abitanti (\'*\'); con un elenco solo quelli', B.CFG.avatarModelloDemo === '*' && B.AvatarChibi.perChi('u1') && (() => { const v = B.CFG.avatarModelloDemo; B.CFG.avatarModelloDemo = ['u2']; const r = B.AvatarChibi.perChi('u2') && !B.AvatarChibi.perChi('u1'); B.CFG.avatarModelloDemo = v; return r; })());
 prova('finche\' il file non e\' arrivato non c\'e\' (si vede l\'avatar di sempre)', !B.AvatarChibi.pronto && B.AvatarChibi.crea({}) === null);
 B.AvatarChibi.prepara(datiGrezzi());
 prova('col file arrivato e\' pronto', B.AvatarChibi.pronto && !!B.AvatarChibi.base);

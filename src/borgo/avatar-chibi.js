@@ -26,7 +26,7 @@
   let attesa = null; const inAttesa = [];
 
   const attivo = () => B.CFG.avatarModello === 'chibi';
-  const perChi = id => attivo() && (id === 'io' || (B.CFG.avatarModelloDemo || []).indexOf(id) >= 0);
+  const perChi = id => attivo() && (id === 'io' || B.CFG.avatarModelloDemo === '*' || (B.CFG.avatarModelloDemo || []).indexOf(id) >= 0);
 
   /* materiale del gioco: luce a toni come tutto il resto (segue giorno, tramonto e notte), niente contorno nero */
   function materiale(map) {
@@ -42,9 +42,15 @@
     // gli indici delle ossa nel file seguono l'ordine del file: li porto nell'ordine fisso di qui
     const mappa = dati.ossa.map(o => ORDINE.indexOf(o.nome)), si = geo.attributes.skinIndex;
     if (mappa.some((v, i) => v !== i)) for (let i = 0; i < si.array.length; i++) si.array[i] = Math.max(0, mappa[si.array[i]]);
-    const alt = geo.boundingBox.max.y - geo.boundingBox.min.y;
+    // altezza col ciuffo originale (i capelli ora sono a parte): cosi' la scala resta quella di prima, qualunque pettinatura
+    const bb = new T.Box3().setFromBufferAttribute(geo.attributes.position); if (dati.capelli) { dati.capelli.computeBoundingBox(); bb.union(dati.capelli.boundingBox); }
+    const alt = bb.max.y - bb.min.y;
     base = { geo, mat: materiale(dati.map), ossa: ossa.map(o => ({ nome: o.nome, genitore: o.genitore < 0 ? -1 : ORDINE.indexOf(dati.ossa[o.genitore].nome), pos: o.pos.slice() })), alt, scala: ALTEZZA / alt };
     base.mano = mani(geo, base.ossa); base.piede = piedi(geo, base.ossa);
+    // aspetto a scelta: maschera delle zone da colorare, coordinata lungo gli arti, capelli originali
+    if (geo.attributes._arto) { geo.setAttribute('arto', geo.attributes._arto); geo.deleteAttribute('_arto'); }
+    if (dati.masc) { const k = dati.masc; k.encoding = T.LinearEncoding; k.generateMipmaps = false; k.minFilter = k.magFilter = T.LinearFilter; k.needsUpdate = true; base.masc = k; }
+    base.capelli = dati.capelli || null;
     return base;
   }
   /* Le ossa dei piedi. Nel file la scarpa e' attaccata allo stinco (ginL, ginR): cosi' dondolerebbe con la gamba. Qui si aggiungono
@@ -84,7 +90,9 @@
     scena.updateMatrixWorld(true);
     const bb = sm.skeleton.bones, v = new T.Vector3();
     const ossa = bb.map(b => ({ nome: b.name, genitore: bb.indexOf(b.parent), pos: v.setFromMatrixPosition(b.matrixWorld).toArray() }));
-    return { geometria: sm.geometry, ossa, map: sm.material && sm.material.map };
+    // aspetto a scelta (B.ChibiLook): la maschera delle zone viaggia nel posto della texture "che brilla", i capelli originali sono una mesh a parte
+    let cap = null; scena.traverse(o => { if (o.isMesh && !o.isSkinnedMesh && o.name === 'capelli-ribelle') cap = o.geometry; });
+    return { geometria: sm.geometry, ossa, map: sm.material && sm.material.map, masc: sm.material && sm.material.emissiveMap, capelli: cap };
   }
   function carica() {
     if (attesa) return attesa;
@@ -361,7 +369,8 @@
       } else { gamba(FL, O.gL, O.ginL, O.pieL, q.gL.x, q.kL.x, wik, su); gamba(FR, O.gR, O.ginR, O.pieR, q.gR.x, q.kR.x, wik, su); }
     };
     av.faiEmote = function (tipo, dur) { av.emote = { tipo, t: 0, dur: dur || 3 }; };
-    av.libera = function () { if (av.bk && B.Bici) B.Bici.smonta(av, true); schel.dispose(); proxy.geometry.dispose(); proxy.material.dispose(); };   // mesh, materiale e texture sono in comune: restano
+    if (B.ChibiLook && B.ChibiLook.vesti && base.masc) B.ChibiLook.vesti(av, base);      // capelli, colori, vestiti e accessori del look
+    av.libera = function () { if (av.bk && B.Bici) B.Bici.smonta(av, true); schel.dispose(); proxy.geometry.dispose(); proxy.material.dispose(); if (av.spoglia) av.spoglia(); };   // mesh, materiale e texture sono in comune: restano
     av.aggiorna(0, 0, 0);
     return av;
   }
@@ -369,5 +378,8 @@
   /* l'avatar chibi per "io" o per un abitante, oppure null (interruttore spento, non e' fra i prescelti, file non ancora arrivato) */
   function per(id, look) { if (!perChi(id)) return null; if (!base) { carica(); return null; } return crea(look); }
 
-  B.AvatarChibi = { FILE, ALTEZZA, ORDINE, attivo, perChi, prepara, daScena, carica, quandoPronto, crea, per, get pronto() { return !!base; }, get base() { return base; } };
+  /* un avatar per chiunque (amici, Ada e Teo, clienti, foto): il chibi se il modello c'e', altrimenti quello di codice (unito se unisci) */
+  function qualsiasi(look, unisci) { if (attivo() && base) return crea(look); const g = B.creaAvatar(look); return unisci && B.unisciAvatar ? B.unisciAvatar(g) : g; }
+
+  B.AvatarChibi = { qualsiasi, FILE, ALTEZZA, ORDINE, attivo, perChi, prepara, daScena, carica, quandoPronto, crea, per, get pronto() { return !!base; }, get base() { return base; } };
 })();

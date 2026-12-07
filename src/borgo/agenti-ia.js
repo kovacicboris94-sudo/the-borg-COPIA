@@ -78,7 +78,7 @@
   function aggiornaAgente(s) {
     let e = A.agenti.get(s.id);
     if (!e) {
-      const av = B.unisciAvatar(B.creaAvatar(s.look || {}));
+      const av = B.AvatarChibi ? B.AvatarChibi.qualsiasi(s.look || {}, true) : B.unisciAvatar(B.creaAvatar(s.look || {}));
       av.root.traverse(q => { if (q.isMesh) q.receiveShadow = false; });
       const lab = B.etichetta(s.nome + ' 🤖', { sfondo: '#1f3a78', colore: '#e8f0ff', altezza: 0.36 }); lab.position.y = 2.5; av.root.add(lab);
       e = { id: s.id, av, x: 0, z: 0, vx: 0, vz: 0, yaw: 0, st: null, bolla: null, visto: s.detto ? s.detto.t : 0, fermo: 0, lavoroVisto: null };
@@ -326,7 +326,7 @@
     if (c && (!o || c.demo !== o.demo || o.servito)) { if (c.av.root.parent) c.av.root.parent.remove(c.av.root); B.liberaAvatar && B.liberaAvatar(c.av); dentro.delete(k); }
     if (!o || o.servito || dentro.has(k)) return dentro.get(k);
     const u = ((window.CONFIG || {}).utentiDemo || []).find(q => q.id === o.demo), st = app.stanze[n.stanza]; if (!u || !st) return null;
-    const av = B.unisciAvatar(B.creaAvatar(u.look || {})); av.root.position.set(n.cliente.x, 0, n.cliente.z); av.root.rotation.y = Math.atan2(n.bancone.x - n.cliente.x, n.bancone.z - n.cliente.z);
+    const av = B.AvatarChibi ? B.AvatarChibi.qualsiasi(u.look || {}, true) : B.unisciAvatar(B.creaAvatar(u.look || {})); av.root.position.set(n.cliente.x, 0, n.cliente.z); av.root.rotation.y = Math.atan2(n.bancone.x - n.cliente.x, n.bancone.z - n.cliente.z);
     st.gruppo.add(av.root); av.root.updateMatrixWorld(true);
     const e = { demo: o.demo, av, x: n.cliente.x, z: n.cliente.z, y: 0, nick: u.nick }; dentro.set(k, e); return e;
   }
