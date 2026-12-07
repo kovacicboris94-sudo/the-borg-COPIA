@@ -94,12 +94,13 @@
     C.forma = (m, g, M, col, o) => {
       o = o || {}; const l = lotto(m), i0 = l.p.length / 3, pa = g.attributes.position, na = g.attributes.normal, ua = g.attributes.uv, su = o.su || 1, sv = o.sv || su, ao = o.ao || 0, v = new T.Vector3(), n = new T.Vector3();
       if (!g.boundingBox) g.computeBoundingBox(); const y0 = g.boundingBox.min.y, dy = (g.boundingBox.max.y - y0) || 1; N3.getNormalMatrix(M); col = col || BIANCO;
+      const vc = g.attributes.color, vs = vc ? vc.itemSize : 0;   // modelli fatti fuori (Blender): i colori dei vertici si moltiplicano
       for (let i = 0; i < pa.count; i++) {
         v.fromBufferAttribute(pa, i); const k = 1 - ao * (1 - clamp((v.y - y0) / dy * (o.aoK || 1), 0, 1)); v.applyMatrix4(M); n.fromBufferAttribute(na, i).applyMatrix3(N3).normalize();
         const q = P(v.x, v.y, v.z); l.p.push(q[0], q[1], q[2]);
         if (tr) l.n.push(n.x * tr.c + n.z * tr.s, n.y, -n.x * tr.s + n.z * tr.c); else l.n.push(n.x, n.y, n.z);
         if (o.uvMondo) l.u.push((q[0] + q[1] * 0.5) / o.uvMondo, (q[2] + q[1] * 0.7) / o.uvMondo); else l.u.push(ua.getX(i) * su, ua.getY(i) * sv);
-        l.c.push(col[0] * k, col[1] * k, col[2] * k);
+        if (vc) l.c.push(col[0] * k * vc.getX(i), col[1] * k * vc.getY(i), col[2] * k * vc.getZ(i)); else l.c.push(col[0] * k, col[1] * k, col[2] * k);
       }
       if (g.index) { const ix = g.index; for (let i = 0; i < ix.count; i++) l.i.push(i0 + ix.getX(i)); } else for (let i = 0; i < pa.count; i++) l.i.push(i0 + i);
     };
@@ -224,6 +225,8 @@
         const rett = [[q.x0, q.x1, q.z0, q.z1]]; if (q.sim !== false) rett.push([-q.x1, -q.x0, -q.z1, -q.z0]);
         m.fillStyle = q.c === 'r' ? 'rgba(255,0,0,1)' : 'rgba(0,255,0,1)'; rett.forEach(r => m.fillRect(X(r[0]), Z(r[2]), (r[1] - r[0]) * kx, (r[3] - r[2]) * kz));
       });
+      // strade (Zona Nova): una striscia della terza superficie
+      (mp.strade || []).forEach(st => { m.strokeStyle = 'rgba(0,255,0,1)'; m.lineWidth = st.w * kx; m.lineCap = 'butt'; m.beginPath(); m.moveTo(X(st.a.x), Z(st.a.z)); m.lineTo(X(st.b.x), Z(st.b.z)); m.stroke(); });
       for (let i = 0; i < 30; i++) alone((R() * 2 - 1) * AX, (R() * 2 - 1) * AZ, 1 + R() * 2.5, R() < 0.6 ? '40,36,34' : '150,146,140', 0.12 + R() * 0.12);
     } else {
       // valle: sentieri di terra tra i villaggi, piazzette di ghiaia
@@ -317,7 +320,7 @@
   }
 
 
-  const RICETTE = {}, CONTORNI = {};
+  const RICETTE = {}, CONTORNI = {}, EXTRA = {};   // EXTRA[mappa]({ scena, mp, ar, cielo, leggera, R }) -> { materiali(base), anim, libera }
   /* ---------- edifici: muri veri (intonaco scrostato, mattoni, cemento), finestre, porte, danni, tetti ---------- */
   const INTONACI = [[1.0, 0.96, 0.88], [1.0, 0.9, 0.72], [1.0, 0.88, 0.8], [0.9, 0.93, 0.88], [1.05, 1.04, 1.0], [0.86, 0.9, 0.95], [0.98, 0.84, 0.66], [0.92, 0.9, 0.86]];
   const SCURO = [0.2, 0.2, 0.21], RUGGINE = [0.62, 0.38, 0.24];
@@ -698,7 +701,7 @@
     // terreno: un solo piano grande, il campo e tutto quello che c'e' intorno
     const tx = texTerreno(mp, ar, lista, leggera), mTerra = matTerreno(mp, ar, tx); mio.push(tx.tinta, tx.maschera);
     const campo = new T.Mesh(new T.PlaneGeometry(1000, 1000), mTerra); campo.name = 'fronte:terreno'; campo.rotation.x = -PI / 2; scena.add(campo);
-    const C = cantiere(big ? 50 : 0), mats = materiali();
+    const C = cantiere(big ? 50 : 0), extra = EXTRA[mp.id] ? EXTRA[mp.id]({ scena, mp, ar, cielo, leggera, R }) : null, mats = extra && extra.materiali ? extra.materiali(materiali()) : materiali();
     lista.forEach(s => {
       const r = RICETTE[s.tipo]; if (r) { C.zona(s.x, s.z); C.porta(); r(C, s, mp); }
     });
@@ -719,6 +722,7 @@
     }
     function anim(t, dt, cam) {
       if (!cam) return; const p = cam.position;
+      if (extra && extra.anim) extra.anim(t, dt, cam);
       cielo.position.set(p.x, 0, p.z); cielo.updateMatrixWorld();
       if (polvere) {
         const a = polvere.geometry.attributes.position, b = polvere.userData.base, w = (v, c) => c + ((((v - c) % 24) + 24) % 24) - 12;
@@ -727,9 +731,9 @@
       }
     }
     // le texture fatte apposta per questa mappa si buttano; quelle condivise restano pronte per la prossima partita
-    function libera() { mio.forEach(t => t.dispose()); TX.libera(); }
+    function libera() { mio.forEach(t => t.dispose()); if (extra && extra.libera) extra.libera(); TX.libera(); }
     return { mesh, anim, libera, minimappa: S => minimappa(mp, S), aria: ar };
   }
 
-  B.FronteScenario = { costruisci, minimappa, RICETTE, ARIA, CONTORNI, cantiere, geo, mtx, h };
+  B.FronteScenario = { costruisci, minimappa, RICETTE, ARIA, CONTORNI, EXTRA, cantiere, geo, mtx, h };
 })();

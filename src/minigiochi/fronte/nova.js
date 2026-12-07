@@ -146,6 +146,8 @@
         suolo.push({ x0: c.x - 18, x1: c.x + 18, z0: c.z - 15, z1: c.z + 15, c: 'g', sim: false });
         const lx = R() < 0.5, hg = prova({ t: 'b', tipo: 'hangar', x: c.x, z: c.z, w: lx ? 16 : 11, d: lx ? 11 : 16, h: 7.5 }, 2);
         const tr = prova({ t: 'b', tipo: 'torre_controllo', x: f1(c.x + (lx ? 0 : 10.5)), z: f1(c.z + (lx ? 10 : 0)), w: 4, d: 4, h: 13 }, 2);
+        // la navetta da sbarco parcheggiata sulla pista (modellata in Blender): l'ingombro e' la fusoliera, sotto le ali si passa
+        for (let g = 0; g < 24; g++) { const [x, z] = intorno(c, 9, 14), gira = R() < 0.5; if (prova({ t: 'b', tipo: 'navetta', x: f1(x), z: f1(z), w: gira ? 12 : 3.6, d: gira ? 3.6 : 12, h: 4.2, verso: gira ? (R() < 0.5 ? 1 : 3) : (R() < 0.5 ? 0 : 2) }, 3.5)) break; }
         for (let k = 0, g = 0; k < 7 && g < 60; g++) {
           const [x, z] = intorno(c, 10, 18), lungo = R() < 0.5, cn = prova({ t: 'b', tipo: 'container', x: f1(x), z: f1(z), w: lungo ? 6 : 2.4, d: lungo ? 2.4 : 6, h: 2.6 }, 1.8);
           if (cn) { k++; if (R() < 0.35) prova({ t: 'b', tipo: 'container', x: cn.x, z: cn.z, w: cn.w, d: cn.d, h: 2.6, y: 2.6 }, 0, true); }
@@ -204,10 +206,22 @@
         pad(c.x - 8, c.z + 8);
       }
     });
+    // strade di servizio: dal Reattore a ogni zona, con i lampioni ai lati (i rover sono parcheggiati lungo la strada)
+    const strade = [], c0 = zone[0];
+    zone.slice(1).forEach(c => {
+      const dx = c.x - c0.x, dz = c.z - c0.z, L = Math.hypot(dx, dz), ux = dx / L, uz = dz / L;
+      const a = { x: f1(c0.x + ux * 17.5), z: f1(c0.z + uz * 17.5) }, b = { x: f1(c.x - ux * 15), z: f1(c.z - uz * 15) };
+      strade.push({ a, b, w: 5 });
+      const lun = Math.hypot(b.x - a.x, b.z - a.z);
+      for (let d = 6, k = 0; d < lun - 3; d += 13, k++) { const sg = k % 2 ? 1 : -1; prova({ t: 'c', tipo: 'lampione', x: f1(a.x + ux * d - uz * sg * 3.3), z: f1(a.z + uz * d + ux * sg * 3.3), r: 0.22, h: 4.6, verso: +Math.atan2(-uz * sg, ux * sg).toFixed(2) }, 0.5); }
+      if (R() < 0.7) { const d = lun * (0.3 + R() * 0.4), sg = R() < 0.5 ? 1 : -1, x = a.x + ux * d - uz * sg * 5.2, z = a.z + uz * d + ux * sg * 5.2, lungoX = Math.abs(ux) > Math.abs(uz);
+        prova({ t: 'b', tipo: 'rover', x: f1(x), z: f1(z), w: lungoX ? 4 : 2.2, d: lungoX ? 2.2 : 4, h: 2.1, verso: (lungoX ? 1 : 0) + (R() < 0.5 ? 2 : 0) }, 1.6); }
+    });
+    const suStrada = (x, z, m) => strade.some(st => { const ex = st.b.x - st.a.x, ez = st.b.z - st.a.z, L2 = ex * ex + ez * ez, t = clamp(((x - st.a.x) * ex + (z - st.a.z) * ez) / L2, 0, 1); return Math.hypot(st.a.x + ex * t - x, st.a.z + ez * t - z) < st.w / 2 + m; });
     // tra le zone: rocce, barriere e casse per ripararsi
     for (let i = 0, g = 0; i < 95 && g < 3000; g++) {
       const x = (R() * 2 - 1) * (A - 4), z = (R() * 2 - 1) * (A - 4);
-      if (zone.some(c => Math.hypot(c.x - x, c.z - z) < c.r - 1)) continue;
+      if (zone.some(c => Math.hypot(c.x - x, c.z - z) < c.r - 1) || suStrada(x, z, 2.5)) continue;
       const k = R(); let s;
       if (k < 0.5) { const r = 0.9 + R() * 2.6; s = { t: 'c', tipo: 'roccia', x: f1(x), z: f1(z), r: +r.toFixed(2), h: +(0.9 + R() * 3).toFixed(1) }; }
       else if (k < 0.72) { const lungo = R() < 0.5; s = { t: 'b', tipo: 'barriera', x: f1(x), z: f1(z), w: lungo ? 4 : 0.7, d: lungo ? 0.7 : 4, h: 1.15 }; }
@@ -219,7 +233,7 @@
     for (let k = 0, g = 0; k < 6 && g < 300; g++) { const x = (R() * 2 - 1) * (A - 12), z = (R() * 2 - 1) * (A - 12); if (zone.every(c => Math.hypot(c.x - x, c.z - z) > c.r + 4) && pad(x, z)) k++; }
     return {
       id: 'nova', nome: 'Colonia Nova', desc: 'Un pianeta di frontiera: cupole, torri, cristalli e un reattore', stile: 'nova', piani: true, grande: true, passoGriglia: 1.5,
-      AX: A, AZ: A, cielo: ['#1c1440', '#ff9a6a'], terra: '#6a5a6e', bordo: '#00ff00', colline: [250, 420, 70, [0.3, 0.2, 0.34]], lista: out, suolo, zone, pads, zip, seme
+      AX: A, AZ: A, cielo: ['#1c1440', '#ff9a6a'], terra: '#6a5a6e', bordo: '#00ff00', colline: [250, 420, 70, [0.3, 0.2, 0.34]], lista: out, suolo, zone, pads, zip, strade, seme
     };
   }
   const NOMI_ZONE = ['Reattore Centrale'].concat(POI.map(p => p.nome));

@@ -39,6 +39,12 @@ for (const seme of [7, 20261207, 99991]) {
   ok(mp.piani && mp.grande && L.length > 120, tag + 'colonia piena (' + L.length + ' pezzi)');
   ok(L.every(s => s.x0 >= -A && s.x1 <= A && s.z0 >= -A && s.z1 <= A), tag + 'tutto dentro i confini');
   eq(mp.zone.length, 8, tag + 'reattore e 7 zone'); eq(new Set(mp.zone.map(z => z.nome)).size, 8, tag + 'nomi delle zone diversi');
+  // strade di servizio, navetta, rover e lampioni (grafica di dicembre 2026)
+  eq(mp.strade.length, 7, tag + 'una strada dal Reattore a ogni zona');
+  const dStr = (x, z) => Math.min(...mp.strade.map(st => { const ex = st.b.x - st.a.x, ez = st.b.z - st.a.z, t = Math.max(0, Math.min(1, ((x - st.a.x) * ex + (z - st.a.z) * ez) / (ex * ex + ez * ez))); return Math.hypot(st.a.x + ex * t - x, st.a.z + ez * t - z) - st.w / 2; }));
+  ok(L.filter(s => ['roccia', 'barriera', 'cassa_n', 'lampione', 'rover'].includes(s.tipo) && mp.zone.every(c => Math.hypot(c.x - s.x, c.z - s.z) > c.r)).every(s => dStr(s.x, s.z) > 0.3), tag + 'le strade restano libere fuori dalle zone');
+  ok(L.filter(s => s.tipo === 'lampione').length >= 10, tag + 'lampioni lungo le strade');
+  const nv = L.filter(s => s.tipo === 'navetta'); ok(nv.length <= 1 && nv.every(s => s.h >= 4 && Math.max(s.w, s.d) === 12 && (s.verso % 2 === 0) === (s.d > s.w)), tag + 'navetta parcheggiata col muso lungo il suo ingombro');
   ok(mp.pads.length >= 8, tag + 'pedane (' + mp.pads.length + ')'); ok(mp.zip.length >= 6, tag + 'teleferiche (' + mp.zip.length + ')');
   mp.pads.forEach((p, i) => ok(RG.liberoIn(L, A, A, p.x, p.z, NV.NOVA.pedana.r, 0) && RG.suolo(L, p.x, p.z, 0.05) === 0, tag + 'pedana ' + i + ' libera a terra'));
   mp.zip.forEach((f, i) => {
@@ -89,5 +95,18 @@ eq(NV.squadre(18, 3), [0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4, 5, 5, 5]); e
 // --- premio in monete: come gli altri giochi (moltiplicatore tra 0,6 e 2) ---
 ok(NV.premio({ squadre: 6, posto: 1, elim: 4 }) > NV.premio({ squadre: 6, posto: 2, elim: 4 }) && NV.premio({ squadre: 6, posto: 2 }) > NV.premio({ squadre: 6, posto: 6 }), 'vincere paga di piu\'');
 ok(NV.premio({ squadre: 6, posto: 1, elim: 99 }) <= 2 && NV.premio({ squadre: 6, posto: 6 }) >= 0.6, 'premio dentro i limiti');
+
+// --- i pezzi modellati in Blender (modelli/nova-pezzi.glb): ci sono tutti, leggeri, coi colori nei vertici ---
+{
+  const buf = readFileSync(new URL('../modelli/nova-pezzi.glb', import.meta.url)), lj = buf.readUInt32LE(12), js = JSON.parse(buf.slice(20, 20 + lj).toString('utf8'));
+  ok(buf.readUInt32LE(0) === 0x46546c67 && buf.length < 700 * 1024, 'nova-pezzi.glb valido e leggero (' + Math.round(buf.length / 1024) + ' KB)');
+  const nomi = js.nodes.map(n => n.name);
+  ['roccia_0', 'roccia_1', 'roccia_2', 'roccia_3', 'sasso_0', 'sasso_1', 'cristallo_0', 'cristallo_1', 'cristallo_2', 'navetta', 'rover', 'lampione', 'pianta_0', 'pianta_1', 'pianta_2'].forEach(k => ok(nomi.includes(k), 'pezzo ' + k));
+  ok(js.meshes.every(m => m.primitives.every(p => p.attributes.COLOR_0 !== undefined && p.attributes.NORMAL !== undefined)), 'ogni pezzo ha colori e normali');
+  const noti = ['liscio', 'metallo', 'vetro', 'luce', 'roccia', 'cristallo', 'opaco'];
+  ok(js.materials.every(m => noti.includes(m.name.replace(/\.\d+$/, ''))), 'materiali con nomi che il gioco conosce');
+  const vista = readFileSync(new URL('../src/minigiochi/fronte/vista-nova.js', import.meta.url), 'utf8');
+  noti.forEach(k => ok(new RegExp('\\b' + k + ": '").test(vista), 'vista-nova sa usare il materiale ' + k));
+}
 
 console.log('nova: ' + n + ' prove superate');
