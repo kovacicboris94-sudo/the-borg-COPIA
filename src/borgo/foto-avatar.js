@@ -45,12 +45,15 @@
   }
 
   /* ----- immagini fisse (con memoria, cosi' non si ridisegna ogni volta) ----- */
-  const memoria = new Map();
+  const memoria = new Map(); let pulita = false;
+  // il pupazzetto (avatar-chibi.js) se il suo modello e' gia' arrivato, altrimenti l'avatar di codice
+  const nuovo = look => (B.AvatarChibi && B.AvatarChibi.attivo() && B.AvatarChibi.pronto) ? B.AvatarChibi.crea(look) : B.creaAvatar(look);
   function chiave(look, crop, w, h, yaw) { return JSON.stringify(look) + '|' + crop + '|' + w + 'x' + h + '|' + (yaw || 0); }
   function statica(canvas, look, crop, yaw) {
     const k = chiave(look, crop, canvas.width, canvas.height, yaw), c2 = canvas.getContext('2d');
     if (memoria.has(k)) { c2.clearRect(0, 0, canvas.width, canvas.height); c2.drawImage(memoria.get(k), 0, 0); return true; }
-    const av = B.creaAvatar(look);
+    if (!pulita && B.AvatarChibi) { pulita = true; B.AvatarChibi.quandoPronto(() => memoria.clear()); }      // arrivato il modello 3D: si ridisegnano col pupazzetto
+    const av = nuovo(look);
     const ris = disegna(canvas, av, crop, yaw === undefined ? 0.35 : yaw);
     B.liberaAvatar(av);
     if (!ris) { segnaposto(canvas, look); return false; }
@@ -87,7 +90,8 @@
       const c = v.canvas; if (!c.offsetParent) return;                    // non visibile: non lo disegno
       const look = v.getLook(); if (!look) return;
       const k = JSON.stringify(look);
-      if (k !== v.chiave) { if (v.av) B.liberaAvatar(v.av); v.av = B.creaAvatar(look); v.chiave = k; }
+      const k2 = k + (B.AvatarChibi && B.AvatarChibi.pronto ? 'c' : '');
+      if (k2 !== v.chiave) { if (v.av) B.liberaAvatar(v.av); v.av = nuovo(look); v.chiave = k2; }
       v.yaw = 0.3 + v.giro + Math.sin(ms / 1000 * 0.8) * 0.12;
       v.av.aggiorna(dt, 0, ms / 1000);
       if (!disegna(c, v.av, v.crop, v.yaw)) segnaposto(c, look);

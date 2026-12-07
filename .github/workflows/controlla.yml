@@ -40,6 +40,7 @@ jobs:
       - run: node test/barca.test.mjs
       - run: node test/stile-moderno.test.mjs
       - run: node test/avatar-chibi.test.mjs
+      - run: node test/avatar-chibi-look.test.mjs
       - run: node test/bici.test.mjs
       - run: bash server/test/produzione.test.sh
       - name: Controlla la configurazione del server online
