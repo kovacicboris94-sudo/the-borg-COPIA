@@ -33,6 +33,22 @@
     const a = az * D, e = el * D, ux = Math.sin(a) * Math.cos(e), uy = Math.sin(e), uz = Math.cos(a) * Math.cos(e), r = rho(ux, uy, uz) + (su || 0);
     return new V3(C[0] + ux * r, C[1] + uy * r, C[2] + uz * r);
   }
+  /* quanto i capelli scelti sporgono dalla cute in una direzione (az, el): raggi da fuori verso il centro della testa contro la mesh
+     "capelli" di sulCapo; si prende il punto piu' esterno di 5 raggi vicini (le ciocche hanno spazi in mezzo). Senza capelli: null.
+     Serve agli accessori appoggiati sui capelli (molletta, fiocco): prima stavano a una distanza fissa e restavano per aria. */
+  const fuoriCache = {}, rc = new T.Raycaster(), tmpM = new T.Mesh(undefined, new T.MeshBasicMaterial({ side: T.DoubleSide }));
+  function sopraCapelli(sc, az, el) {
+    const m = sc && sc.children.find(o => o.name === 'capelli'); if (!m) return null;
+    const k = m.geometry.uuid + '|' + az + '|' + el; if (fuoriCache[k] !== undefined) return fuoriCache[k];
+    tmpM.geometry = m.geometry; tmpM.matrixWorld.identity(); let su = null;
+    [[0, 0], [4, 0], [-4, 0], [0, 4], [0, -4]].forEach(([da, de]) => {
+      const o = pT(az + da, el + de, 0.8), dir = new V3(C[0], C[1], C[2]).sub(o).normalize(); rc.set(o, dir); rc.far = 1.2;
+      const h = rc.intersectObject(tmpM, false)[0]; if (!h) return;
+      const v = h.point.clone().sub(new V3(C[0], C[1], C[2])), l = v.length(), q = v.multiplyScalar(1 / l), f = l - rho(q.x, q.y, q.z);
+      if (su === null || f > su) su = f;
+    });
+    tmpM.geometry = undefined; return (fuoriCache[k] = su);
+  }
   /* attaccatura: fin dove scendono i capelli (elevazione) a ogni azimut. Fronte alta, tempie, sopra le orecchie, nuca bassa */
   const ATT = [[0, 36], [28, 35], [50, 27], [68, 14], [84, 12], [100, 4], [118, -16], [140, -30], [180, -36]];
   function attaccatura(az) {
@@ -178,13 +194,21 @@
   const FRAMMENTO = `
     vec3 mA = texture2D(uMasc, vec2(min(vUv.x * 0.5, 0.4995), vUv.y)).rgb;
     vec3 mB = texture2D(uMasc, vec2(max(0.5 + vUv.x * 0.5, 0.5005), vUv.y)).rgb;
+    // cappuccio stretto in colletto (morph): quei punti erano dentro del cappuccio o pelle del collo; ora sono tutti maglia, tinta unita
+    float cap = smoothstep(0.002, 0.012, vMorf);
+    mA = mix(mA, vec3(0.0, 1.0, 0.0), cap); mB = mix(mB, vec3(0.0), cap); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9), cap);
+    // sul busto non ci sono tratti dipinti: i punti senza zona (bordi delle isole della texture) diventano maglia, niente macchie bianche
+    float busto0 = step(0.6, vPosB.y) * step(vPosB.y, 1.26) * (1.0 - step(0.0, vArto.x)) * (1.0 - step(0.0, vArto.y));
+    mA.g += busto0 * clamp(1.0 - (mA.r + mA.g + mA.b + mB.r + mB.g), 0.0, 1.0);
     float kM = smoothstep(uManica - 0.012, uManica + 0.012, vArto.x), kG = smoothstep(uGamba - 0.012, uGamba + 0.012, vArto.y);
     float zTop = mA.g * (1.0 - kM), zDet = mB.g * (1.0 - kM), zPant = mA.b * (1.0 - kG);
     float nudo = (mA.g + mB.g) * kM + mA.b * kG;
     vec3 p = vPosB; float ax = abs(p.x), davanti = smoothstep(0.08, 0.15, p.z), braccio = step(0.0, vArto.x);
     vec3 cT = cTop, cD = cDet, cP = cPant; float ombra = 1.0;
     int mo = int(uMotivo + 0.5);
-    if (mo != 0 && mo != 4) { zTop += zDet; zDet = 0.0; }              // logo e strisce della felpa solo su felpa, tuta e piumino
+    if (mo != 0 && mo != 4) {                                          // senza logo, strisce e lacci: niente ombre di quei disegni
+      float lacci = (1.0 - braccio) * davanti * (1.0 - smoothstep(0.12, 0.14, ax)) * step(0.78, p.y) * step(p.y, 1.14);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9), clamp(zDet + lacci * zTop, 0.0, 1.0)); zTop += zDet; zDet = 0.0; }              // logo e strisce della felpa solo su felpa, tuta e piumino
     if (mo == 1 || mo == 3 || mo == 9) {                                       // giacca, cappotto, pelle: camicia a V e risvolti
       float v = (1.0 - p.y) * 0.36, dentro = (1.0 - braccio) * davanti * step(0.74, p.y) * (1.0 - smoothstep(v - 0.006, v + 0.006, ax));
       float risv = (1.0 - braccio) * davanti * step(0.72, p.y) * (1.0 - smoothstep(v + 0.05, v + 0.06, ax)) * (1.0 - dentro);
@@ -206,21 +230,25 @@
       float z = (1.0 - braccio) * davanti * (1.0 - smoothstep(0.012, 0.016, ax)); cT = mix(cT, cT * 0.8, z); }
     if (mo == 11) { float pl = braccio > 0.5 ? vArto.x * 7.0 : p.y * 14.0; ombra *= 0.78 + 0.22 * smoothstep(0.05, 0.25, fract(pl)); cT = mix(vec3(0.66, 0.68, 0.74), cT, 0.1);
       float tab = (1.0 - braccio) * step(abs(p.x), 0.11) * step(p.y, 0.95); cT = mix(cT, cTop, tab * davanti); float cr = tab * davanti * step(abs(p.x), 0.025) * step(0.72, p.y) * step(p.y, 0.9) + tab * davanti * step(abs(p.y - 0.84), 0.022) * step(abs(p.x), 0.07); cT = mix(cT, cD, cr); }
+    // pelle: la texture del modello ha graffi e chiazze grigie (resti dei capelli e dei riflessi tolti): si tiene il colore ma la luce
+    // resta uniforme; i tratti scuri (occhi, bocca, sopracciglia) non si toccano
+    { float lumP = dot(diffuseColor.rgb, vec3(0.3333)); float kP = clamp(mA.r, 0.0, 1.0) * smoothstep(0.5, 0.68, lumP) * 0.85;
+      diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * (0.92 / max(lumP, 0.05)), kP); }
     vec3 tinta = (mA.r + nudo) * cPelle + zTop * cT * ombra + zPant * cP + mB.r * cScar + zDet * cD;
     float resto = clamp(1.0 - (mA.r + mA.g + mA.b + mB.r + mB.g), 0.0, 1.0);
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.92), nudo) * (tinta + vec3(resto));`;
   function materiale(base) {
-    const m = new T.MeshToonMaterial({ color: 0xffffff, map: base.mat.map, gradientMap: base.mat.gradientMap });
+    const m = new T.MeshToonMaterial({ color: 0xffffff, map: base.mat.map, gradientMap: base.mat.gradientMap, side: T.DoubleSide });   // due facce: dal colletto si vede l'interno della giacca, non un buco
     const U = { uMasc: { value: base.masc }, cPelle: { value: col('#f6d5b8') }, cTop: { value: col('#2b2730') }, cPant: { value: col('#2b2030') }, cScar: { value: col('#f2efe9') }, cDet: { value: col('#e8e2d6') },
       cCam: { value: col('#f4e8d2') }, uManica: { value: 9 }, uGamba: { value: 9 }, uMotivo: { value: 0 } };
     m.userData.u = U; m.userData.chibi = true;
     m.onBeforeCompile = sh => {
       Object.assign(sh.uniforms, U);
-      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 arto;\nvarying vec2 vArto;\nvarying vec3 vPosB;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvArto = arto; vPosB = position;');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uMasc;\nuniform vec3 cPelle, cTop, cPant, cScar, cDet, cCam;\nuniform float uManica, uGamba, uMotivo;\nvarying vec2 vArto;\nvarying vec3 vPosB;')
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 arto;\nvarying vec2 vArto;\nvarying vec3 vPosB;\nvarying float vMorf;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvArto = arto; vPosB = position;').replace('#include <morphtarget_vertex>', '#include <morphtarget_vertex>\nvMorf = length(transformed - position);');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uMasc;\nuniform vec3 cPelle, cTop, cPant, cScar, cDet, cCam;\nuniform float uManica, uGamba, uMotivo;\nvarying vec2 vArto;\nvarying vec3 vPosB;\nvarying float vMorf;')
         .replace('#include <map_fragment>', '#include <map_fragment>\n' + FRAMMENTO);
     };
-    m.customProgramCacheKey = () => 'chibi-look-2';
+    m.customProgramCacheKey = () => 'chibi-look-3';
     return m;
   }
   const tinta = (c, hex, k) => { c.set(hex); c.multiplyScalar(1 / k); };
@@ -246,7 +274,25 @@
       const x = P.getX(i) - C[0], y = P.getY(i) - C[1], z = P.getZ(i) - C[2], l = Math.hypot(x, y, z) || 1, fu = l - rho(x / l, y / l, z / l);
       c[i * 3] = c[i * 3 + 1] = c[i * 3 + 2] = 0.72 + 0.28 * liscio(fu / 0.09);
     }
-    g.setAttribute('color', new T.BufferAttribute(c, 3)); return g;
+    g.setAttribute('color', new T.BufferAttribute(c, 3)); lisciaNormali(g, 3); return g;
+  }
+  /* normali piu' morbide (media coi vicini, n passate; i punti doppi nella stessa posizione contano come uno): i capelli del modello
+     hanno tante faccette piccole che con la luce a scalini facevano chiazze */
+  function lisciaNormali(g, n) {
+    const P = g.attributes.position, N = g.attributes.normal, I = g.index.array, cnt = P.count, chiave = new Map(), id = new Int32Array(cnt);
+    for (let i = 0; i < cnt; i++) { const k = Math.round(P.getX(i) * 2000) + ',' + Math.round(P.getY(i) * 2000) + ',' + Math.round(P.getZ(i) * 2000); if (!chiave.has(k)) chiave.set(k, chiave.size); id[i] = chiave.get(k); }
+    const m = chiave.size, vic = Array.from({ length: m }, () => new Set());
+    for (let t = 0; t < I.length; t += 3) for (let a = 0; a < 3; a++) { const u = id[I[t + a]], v = id[I[t + (a + 1) % 3]]; if (u !== v) { vic[u].add(v); vic[v].add(u); } }
+    let nn = new Float32Array(m * 3); for (let i = 0; i < cnt; i++) { nn[id[i] * 3] += N.getX(i); nn[id[i] * 3 + 1] += N.getY(i); nn[id[i] * 3 + 2] += N.getZ(i); }
+    for (let pass = 0; pass < n; pass++) {
+      const o = new Float32Array(m * 3);
+      for (let u = 0; u < m; u++) { let x = nn[u * 3], y = nn[u * 3 + 1], z = nn[u * 3 + 2]; const l0 = Math.hypot(x, y, z) || 1; x /= l0; y /= l0; z /= l0; let sx = x, sy = y, sz = z;
+        vic[u].forEach(v => { const l = Math.hypot(nn[v * 3], nn[v * 3 + 1], nn[v * 3 + 2]) || 1; sx += nn[v * 3] / l * 0.5; sy += nn[v * 3 + 1] / l * 0.5; sz += nn[v * 3 + 2] / l * 0.5; });
+        o[u * 3] = sx; o[u * 3 + 1] = sy; o[u * 3 + 2] = sz; }
+      nn = o;
+    }
+    for (let i = 0; i < cnt; i++) { const u = id[i], l = Math.hypot(nn[u * 3], nn[u * 3 + 1], nn[u * 3 + 2]) || 1; N.setXYZ(i, nn[u * 3] / l, nn[u * 3 + 1] / l, nn[u * 3 + 2] / l); }
+    N.needsUpdate = true;
   }
   /* unisce piu' geometrie (posizione, normale, colore) in una */
   function unisci(lista) {
@@ -323,5 +369,5 @@
     const v = Math.sin(x * 1.7 + y * 0.6) * Math.sin(y * 1.9 - z * 0.7) * Math.sin(z * 1.8 + x * 0.5) + 0.5 * Math.sin(x * 3.1 - z * 2.3 + 1) * Math.sin(y * 3.3 + x * 1.1);
     return 0.5 + 0.5 * Math.max(-1, Math.min(1, v * 1.3));
   }
-  B.ChibiLook = { bozzi, C, rho, pT, attaccatura, Geo, ciocca, cio, calotta, sfera, strato, seme, STILI, VOLUME, capelli, materiale, matCapelli, matCosa, vesti, unisci, V3, mix, liscio };
+  B.ChibiLook = { bozzi, C, rho, pT, sopraCapelli, attaccatura, Geo, ciocca, cio, calotta, sfera, strato, seme, STILI, VOLUME, capelli, materiale, matCapelli, matCosa, vesti, unisci, V3, mix, liscio };
 })();

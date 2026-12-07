@@ -44,9 +44,11 @@
   // pavimento della piazza: lastre rettangolari di pietra chiara posate a correre, fughe sottili, qualche lastra piu' scura
   function texLastre() {
     return una('lastre', () => {
-      const S = 1024, [cv, x] = B.tela(S, S), [hc, hx] = B.tela(256, 256), rng = semi(4242);
-      x.fillStyle = '#5d5650'; x.fillRect(0, 0, S, S); hx.fillStyle = '#000'; hx.fillRect(0, 0, 256, 256);
-      const file = 8, hf = S / file, toni = [[196, 189, 178], [186, 178, 167], [204, 197, 186], [176, 170, 162], [192, 182, 168], [168, 162, 156], [210, 203, 192]];
+      // 2048 px (prima 1024: da vicino, col telefono, le lastre erano sfocate); 1024 con la grafica leggera
+      const G0 = window.Gioco, leggera = !!(G0 && G0.stato && G0.stato.grafica === 'leggera');
+      const S = leggera ? 1024 : 2048, k = S / 1024, [cv, x] = B.tela(S, S), [hc, hx] = B.tela(S / 4, S / 4), rng = semi(4242);
+      x.fillStyle = '#5d5650'; x.fillRect(0, 0, S, S); hx.fillStyle = '#000'; hx.fillRect(0, 0, S / 4, S / 4);
+      const file = 8, hf = S / file, g3 = 3 * k, toni = [[196, 189, 178], [186, 178, 167], [204, 197, 186], [176, 170, 162], [192, 182, 168], [168, 162, 156], [210, 203, 192]];
       for (let r = 0; r < file; r++) {
         let px = (r % 2) * hf * 0.9 - hf * 1.8;
         while (px < S) {
@@ -55,19 +57,24 @@
             [X, X - S, X + S].forEach(XX => {
               if (XX + w < 0 || XX > S) return;
               x.fillStyle = 'rgb(' + Math.round(b[0] + v) + ',' + Math.round(b[1] + v) + ',' + Math.round(b[2] + v) + ')';
-              x.fillRect(XX + 3, Y + 3, w - 6, hf - 6);
-              // venature leggere e un po' di grana
-              for (let k = 0; k < 26; k++) { x.fillStyle = rng() < 0.5 ? 'rgba(255,252,244,0.07)' : 'rgba(70,60,52,0.07)'; x.fillRect(XX + 3 + rng() * (w - 10), Y + 3 + rng() * (hf - 10), 2 + rng() * 14, 1 + rng() * 2); }
-              const g = x.createLinearGradient(0, Y, 0, Y + hf); g.addColorStop(0, 'rgba(255,255,255,0.08)'); g.addColorStop(1, 'rgba(0,0,0,0.08)'); x.fillStyle = g; x.fillRect(XX + 3, Y + 3, w - 6, hf - 6);
-              hx.fillStyle = '#c8c8c8'; hx.fillRect((XX + 3) / 4, (Y + 3) / 4, (w - 6) / 4, (hf - 6) / 4);
+              x.fillRect(XX + g3, Y + g3, w - 2 * g3, hf - 2 * g3);
+              // venature leggere e grana fine (piu' fitta: da vicino la pietra ha dettaglio)
+              for (let q = 0; q < 26 * k; q++) { x.fillStyle = rng() < 0.5 ? 'rgba(255,252,244,0.07)' : 'rgba(70,60,52,0.07)'; x.fillRect(XX + g3 + rng() * (w - 10 * k), Y + g3 + rng() * (hf - 10 * k), (2 + rng() * 14) * k, (1 + rng() * 2) * k); }
+              for (let q = 0; q < 90 * k * k; q++) { x.fillStyle = rng() < 0.5 ? 'rgba(255,255,255,0.10)' : 'rgba(40,34,30,0.10)'; x.fillRect(XX + g3 + rng() * (w - 2 * g3 - 2), Y + g3 + rng() * (hf - 2 * g3 - 2), 1 + rng() * k, 1 + rng() * k); }
+              const g = x.createLinearGradient(0, Y, 0, Y + hf); g.addColorStop(0, 'rgba(255,255,255,0.08)'); g.addColorStop(1, 'rgba(0,0,0,0.08)'); x.fillStyle = g; x.fillRect(XX + g3, Y + g3, w - 2 * g3, hf - 2 * g3);
+              // spigolo smussato: filo chiaro sopra e a sinistra, filo scuro sotto e a destra (la fuga resta netta)
+              x.fillStyle = 'rgba(255,250,240,0.18)'; x.fillRect(XX + g3, Y + g3, w - 2 * g3, k); x.fillRect(XX + g3, Y + g3, k, hf - 2 * g3);
+              x.fillStyle = 'rgba(30,24,20,0.16)'; x.fillRect(XX + g3, Y + hf - g3 - k, w - 2 * g3, k); x.fillRect(XX + w - g3 - k, Y + g3, k, hf - 2 * g3);
+              hx.fillStyle = '#c8c8c8'; hx.fillRect((XX + g3) / 4, (Y + g3) / 4, (w - 2 * g3) / 4, (hf - 2 * g3) / 4);
             });
           }
           px += w;
         }
       }
       B.macchie(x, S, 12, S * 0.1, S * 0.3, 0.06);
-      const map = B.tex(cv, true); map.anisotropy = 8; map.encoding = T.sRGBEncoding;
-      return { map, normal: normale(hc, 1.6) };
+      const map = B.tex(cv, true); map.anisotropy = 16; map.encoding = T.sRGBEncoding;   // three la porta al massimo della scheda
+      const normal = normale(hc, 1.6); normal.anisotropy = 16;
+      return { map, normal };
     });
   }
   // rivestimento dei palazzi: lastre grandi di pietra chiara con giunti sottili (bianca: il colore lo da' il materiale)

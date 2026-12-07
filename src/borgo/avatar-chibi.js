@@ -51,8 +51,32 @@
     if (geo.attributes._arto) { geo.setAttribute('arto', geo.attributes._arto); geo.deleteAttribute('_arto'); }
     if (dati.masc) { const k = dati.masc; k.encoding = T.LinearEncoding; k.generateMipmaps = false; k.minFilter = k.magFilter = T.LinearFilter; k.needsUpdate = true; base.masc = k; }
     base.capelli = dati.capelli || null;
+    lisciaTesta(geo);
     return base;
   }
+  /* La testa senza capelli del modello ha bozzi sui lati e dietro (dove c'erano i capelli e sotto le orecchie): con la luce a scalini
+     si vedevano chiazze. Le normali dei punti che stanno sul cranio liscio (B.ChibiLook.rho) si piegano verso quelle del cranio;
+     orecchie (sporgono), naso, bocca e occhi (davanti al centro) restano come sono. Solo le normali: la forma non cambia. */
+  function lisciaTesta(geo) {
+    const K = B.ChibiLook; if (!K || !K.rho || geo.userData.lisciata) return; geo.userData.lisciata = true;
+    const P = geo.attributes.position, N = geo.attributes.normal, C = K.C, e = 0.002;
+    const F = (x, y, z) => { const l = Math.hypot(x, y, z) || 1; return l / K.rho(x / l, y / l, z / l); };
+    let n = 0;
+    for (let i = 0; i < P.count; i++) {
+      const x = P.getX(i) - C[0], y = P.getY(i) - C[1], z = P.getZ(i) - C[2];
+      if (y < -0.27) continue;                                                   // collo e corpo
+      const l = Math.hypot(x, y, z), f = l - K.rho(x / l, y / l, z / l);
+      const vicino = 1 - (y < -0.1 ? smooth(0.02, 0.05, Math.abs(f)) : smooth(0.01, 0.028, Math.abs(f)));                      // sul cranio (non orecchie, non cappuccio)
+      const viso = smooth(0.1, 0.2, z) * (1 - smooth(0.13, 0.2, Math.abs(x))) * (1 - smooth(0.05, 0.12, y + 0.17)) ;   // davanti: occhi, naso, bocca
+      const giu = smooth(-0.27, -0.2, y);                                       // sfuma verso il collo
+      const k = 0.85 * vicino * (1 - viso) * giu; if (k <= 0.01) continue;
+      let gx = F(x + e, y, z) - F(x - e, y, z), gy = F(x, y + e, z) - F(x, y - e, z), gz = F(x, y, z + e) - F(x, y, z - e); const gl = Math.hypot(gx, gy, gz) || 1; gx /= gl; gy /= gl; gz /= gl;
+      let nx = N.getX(i) + (gx - N.getX(i)) * k, ny = N.getY(i) + (gy - N.getY(i)) * k, nz = N.getZ(i) + (gz - N.getZ(i)) * k; const nl = Math.hypot(nx, ny, nz) || 1;
+      N.setXYZ(i, nx / nl, ny / nl, nz / nl); n++;
+    }
+    N.needsUpdate = true; geo.userData.normaliLisciate = n;
+  }
+  function smooth(a, b, v) { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); }
   /* Le ossa dei piedi. Nel file la scarpa e' attaccata allo stinco (ginL, ginR): cosi' dondolerebbe con la gamba. Qui si aggiungono
      due ossa alla caviglia (pieL, pieR) e si passano a loro i vertici della scarpa, con una fascia sfumata sotto l'orlo dei pantaloni:
      la scarpa puo' restare piatta a terra mentre la gamba le gira sopra. Restituisce le misure della scarpa (caviglia, punta, tallone). */
