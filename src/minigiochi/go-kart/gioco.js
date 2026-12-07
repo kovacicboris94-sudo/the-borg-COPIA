@@ -185,17 +185,8 @@ body.kart-attivo #kart-hud #k-fine ol{max-height:30vh}
     ui.liv.appendChild(document.createTextNode('Avversari:')); LIV.forEach((l, i) => { const b = document.createElement('button'); b.textContent = l[0]; b.dataset.l = i; b.addEventListener('click', () => { sel.liv = i; salva(); menu(); nuovo(); }); ui.liv.appendChild(b); });
     PATT.forEach((n, i) => { const b = document.createElement('button'); b.textContent = n; b.dataset.p = i; b.addEventListener('click', () => { sel.patt = i; applica(); }); ui.pat.appendChild(b); });
     ui.via.addEventListener('click', () => premiVia());
-    // tasti spostabili (B.Tasti): sterzo, gas, freno ed esci; il pulsante sta nel menu prima della gara
-    if (B.Tasti) {
-      let eraScelta = false;
-      B.Tasti.registra('kart', {
-        nome: 'Go-kart',
-        tasti: [{ k: 'sx', sel: '#k-sterzo [data-b=sx]', nome: 'Sinistra' }, { k: 'dx', sel: '#k-sterzo [data-b=dx]', nome: 'Destra' },
-          { k: 'gas', sel: '#k-bt [data-b=gas]', nome: 'Gas' }, { k: 'fr', sel: '#k-bt [data-b=fr]', nome: 'Stop' }, { k: 'esci', sel: '#k-esci', nome: 'Esci' }],
-        prepara(on) { if (on) { eraScelta = hud.classList.contains('scelta'); hud.classList.remove('scelta'); } else if (eraScelta) hud.classList.add('scelta'); }
-      });
-      ui.scelta.insertBefore(B.Tasti.bottone('kart', '✥ Sposta i tasti', 'k-tasti'), ui.via);
-    }
+    // tasti spostabili (B.Tasti, registrati in fondo al file): il pulsante sta nel menu prima della gara
+    if (B.Tasti) { ui.scelta.insertBefore(B.Tasti.bottone('kart', '✥ Sposta i tasti', 'k-tasti'), ui.via); B.Tasti.applica('kart'); }
     hud.querySelectorAll('button[data-b]').forEach(b => { const n = b.dataset.b; const on = e => { bt[n] = true; b.classList.add('on'); try { b.setPointerCapture(e.pointerId); } catch (x) { } e.preventDefault(); }, off = e => { bt[n] = false; b.classList.remove('on'); }; b.addEventListener('pointerdown', on); ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(ev => b.addEventListener(ev, off)); });
     window.addEventListener('keydown', e => { tasti[e.key.toLowerCase()] = true; if (K.attivo && ['arrowleft', 'arrowright', 'arrowup', 'arrowdown'].includes(e.key.toLowerCase())) e.preventDefault(); });
     window.addEventListener('keyup', e => { tasti[e.key.toLowerCase()] = false; });
@@ -504,4 +495,16 @@ body.kart-attivo #kart-hud #k-fine ol{max-height:30vh}
   K._usa = usaPista;
   K._k = () => ({ karts, player, pista, cam, deco, remoti });
   B.Kart = K;
+  // tasti spostabili (B.Tasti): sterzo, gas, freno, esci e minimappa; anche in anteprima dalle Impostazioni, senza aprire il gioco
+  if (B.Tasti) {
+    let eraScelta = false;
+    B.Tasti.registra('kart', {
+      nome: 'Go-kart', orizz: true,
+      tasti: [{ k: 'sx', sel: '#k-sterzo [data-b=sx]', nome: 'Sinistra' }, { k: 'dx', sel: '#k-sterzo [data-b=dx]', nome: 'Destra' },
+        { k: 'gas', sel: '#k-bt [data-b=gas]', nome: 'Gas' }, { k: 'fr', sel: '#k-bt [data-b=fr]', nome: 'Stop' }, { k: 'esci', sel: '#k-esci', nome: 'Esci' },
+        { k: 'mappa', sel: '#k-mini', nome: 'Minimappa' }],
+      anteprima(on) { if (on && !pronto) { creaHud(); pronto = true; } if (!K.attivo) document.body.classList.toggle('kart-attivo', on); },
+      prepara(on) { if (!hud) return; if (on) { eraScelta = hud.classList.contains('scelta'); hud.classList.remove('scelta'); } else if (eraScelta) hud.classList.add('scelta'); }
+    });
+  }
 })();

@@ -563,19 +563,7 @@ body.pc #bc-sterzo,body.pc #bc-tb,body.pc #bc-og{display:none}
       el.addEventListener('pointerdown', giu); el.addEventListener('pointerup', su); el.addEventListener('pointercancel', su); el.addEventListener('lostpointercapture', su);
     };
     tieni(hud.querySelector('#bc-sx'), 'sx'); tieni(hud.querySelector('#bc-dx'), 'dx'); tieni(hud.querySelector('#bc-tb'), 'turbo'); tieni(ui.og, 'lascia');
-    // tasti spostabili (B.Tasti): sterzo, turbo, trappola ed esci; il pulsante sta nel menu prima della corsa
-    if (B.Tasti) {
-      let eraMenu = false, menuPrima = '';
-      B.Tasti.registra('barca', {
-        nome: 'Corsa in barca',
-        tasti: [{ k: 'sx', sel: '#bc-sx', nome: 'Sinistra' }, { k: 'dx', sel: '#bc-dx', nome: 'Destra' }, { k: 'tb', sel: '#bc-tb', nome: 'Turbo' },
-          { k: 'og', sel: '#bc-og', nome: 'Trappola' }, { k: 'esci', sel: '#bc-esci', nome: 'Esci' }],
-        prepara(on) {
-          if (on) { eraMenu = hud.classList.contains('menu'); hud.classList.remove('menu'); menuPrima = ui.menu.style.display; ui.menu.style.display = 'none'; }
-          else { if (eraMenu) hud.classList.add('menu'); ui.menu.style.display = menuPrima; }
-        }
-      });
-    }
+    if (B.Tasti) B.Tasti.applica('barca');
     window.addEventListener('keydown', e => { if (!BA.attivo) return; const k = e.key.toLowerCase(); tasti[k] = true; if ([' ', 'arrowleft', 'arrowright', 'arrowup', 'arrowdown'].includes(k)) e.preventDefault(); });
     window.addEventListener('keyup', e => { tasti[e.key.toLowerCase()] = false; });
   }
@@ -593,9 +581,24 @@ body.pc #bc-sterzo,body.pc #bc-tb,body.pc #bc-og{display:none}
     ui.menu.querySelectorAll('#bc-mappe button').forEach(el => { el.onclick = () => { SAV.mappa = el.dataset.m; salva(); ui.menu.querySelectorAll('#bc-mappe button').forEach(x => x.classList.toggle('sc', x === el)); }; });
     ui.menu.querySelector('#bc-parti').onclick = () => nuovaGara();
     ui.menu.querySelector('#bc-no').onclick = () => BA.esci();
-    if (B.Tasti && B.touch) ui.menu.insertBefore(B.Tasti.bottone('barca', '✥ Sposta i tasti', 's'), ui.menu.querySelector('#bc-no'));
+    if (B.Tasti) ui.menu.insertBefore(B.Tasti.bottone('barca', '✥ Sposta i tasti', 's'), ui.menu.querySelector('#bc-no'));
   }
 
+  // tasti spostabili (B.Tasti): sterzo, turbo, trappola, esci e percorso; anche in anteprima dalle Impostazioni, senza aprire il gioco
+  if (B.Tasti) {
+    let eraMenu = false, menuPrima = '';
+    B.Tasti.registra('barca', {
+      nome: 'Corsa in barca', orizz: true,
+      tasti: [{ k: 'sx', sel: '#bc-sx', nome: 'Sinistra' }, { k: 'dx', sel: '#bc-dx', nome: 'Destra' }, { k: 'tb', sel: '#bc-tb', nome: 'Turbo' },
+        { k: 'og', sel: '#bc-og', nome: 'Trappola' }, { k: 'esci', sel: '#bc-esci', nome: 'Esci' }, { k: 'barra', sel: '#bc-barra', nome: 'Percorso' }],
+      anteprima(on) { if (on && !pronto) { creaHud(); pronto = true; } if (!BA.attivo) document.body.classList.toggle('bc-attivo', on); },
+      prepara(on) {
+        if (!hud) return;
+        if (on) { eraMenu = hud.classList.contains('menu'); hud.classList.remove('menu'); menuPrima = ui.menu.style.display; ui.menu.style.display = 'none'; }
+        else { if (eraMenu) hud.classList.add('menu'); ui.menu.style.display = menuPrima; }
+      }
+    });
+  }
   BA.avvia = function () {
     if (!window.B3.app || !R()) return;
     if (!scena) costruisciScena();

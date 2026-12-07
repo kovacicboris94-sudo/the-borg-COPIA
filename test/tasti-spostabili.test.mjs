@@ -2,7 +2,7 @@
 //   node test/tasti-spostabili.test.mjs
 // Controlla, con una pagina finta: lo spostamento salvato si rimette sui tasti (translate/scale, senza toccare il CSS dei giochi);
 // si salva per schermata e per orientamento; un tasto non esce mai dallo schermo (anche dopo aver girato il telefono);
-// grandezza tra 60% e 180%; dati rovinati non rompono niente; ripristina; il tasto che "va dietro" (menu emote) si sposta insieme.
+// grandezza tra 50% e 200%; dati rovinati non rompono niente; ripristina; il tasto che "va dietro" (menu emote) si sposta insieme.
 // Poi controlla che la piazza, la pesca, il go-kart, il nascondino e la corsa in barca registrino i loro tasti e abbiano il pulsante,
 // e che la pagina includa il modulo dopo orientamento.js e prima dei minigiochi.
 // La prova nel browser vero (trascinare, cursore, ripristina, telefono ruotato) e' strumenti/prova-tasti.cjs.
@@ -40,11 +40,12 @@ function pagina(W, H, memoria = {}) {
   };
   const doc = {
     body: { classList: { contains: c => c === 'orizz' && win.orizz } },
-    head: { appendChild() { } },
+    head: { appendChild() { } }, addEventListener() { },
     getElementById: id => (id === 'app' ? app : null),
     querySelector: () => null,
     querySelectorAll: sel => els[sel] || [],
-    createElement: () => ({ style: {}, setAttribute() { }, addEventListener() { }, classList: { add() { }, toggle() { } } })
+    createElement: () => ({ style: {}, setAttribute() { }, addEventListener() { }, classList: { add() { }, toggle() { } } }),
+    documentElement: {}
   };
   win.window = win; win.document = doc;
   vm.runInNewContext(codice, Object.assign(win, { JSON, Math, Object, Array, String, Number, isFinite }));
@@ -96,13 +97,13 @@ const salvato = (memoria, x) => JSON.stringify(Object.assign({}, x));
   ok(r.right >= 400 - 5 && r.bottom >= 800 - 5, 'si ferma attaccato al bordo, non torna a caso');
 }
 
-/* 5) grandezza tra 60% e 180%, dati rovinati non rompono niente */
+/* 5) grandezza tra 50% e 200%, dati rovinati non rompono niente */
 {
   const mem = { 'theborg.tasti.v1': salvato(null, { 'kart|v': { gas: { x: 'ciao', y: null, s: 9 }, fr: { s: 0.01 } } }) };
   const p = pagina(400, 800, mem);
   const gas = p.elemento('#gas', 100, 100, 60, 60), fr = p.elemento('#fr', 200, 100, 60, 60);
   p.T.registra('kart', { tasti: [{ k: 'gas', sel: '#gas' }, { k: 'fr', sel: '#fr' }] });
-  ok(gas.style.scale === '1.8' && fr.style.scale === '0.6', 'la grandezza resta fra 60% e 180%');
+  ok(gas.style.scale === '2' && fr.style.scale === '0.5', 'la grandezza resta fra 50% e 200%');
   ok(tr(gas)[0] === 0 && tr(gas)[1] === 0, 'numeri rovinati = nessuno spostamento');
   const p2 = pagina(400, 800, { 'theborg.tasti.v1': '{rotto' });
   const g2 = p2.elemento('#gas', 100, 100, 60, 60); p2.T.registra('kart', { tasti: [{ k: 'gas', sel: '#gas' }] });
@@ -160,7 +161,7 @@ const leggi = f => readFileSync(new URL('../' + f, import.meta.url), 'utf8');
 const pag = leggi('src/pagina.html');
 const iOr = pag.indexOf('@@include(src/avvio/orientamento.js)@@'), iTa = pag.indexOf('@@include(src/borgo/tasti-spostabili.js)@@'), iKart = pag.indexOf('@@include(src/minigiochi/go-kart/gioco.js)@@');
 ok(iOr > 0 && iTa > iOr && iTa < iKart, 'la pagina include il modulo dopo orientamento.js e prima dei minigiochi');
-ok(/id="btn-sposta-tasti"/.test(pag), 'nel Profilo c\'e\' il pulsante "Sposta i tasti della piazza"');
+ok(/id="btn-impostazioni"/.test(pag), 'nel Profilo c\'e\' il pulsante delle Impostazioni (tasti e schermo)');
 for (const [f, id, sel] of [
   ['src/minigiochi/go-kart/gioco.js', 'kart', ['#k-sterzo [data-b=sx]', '#k-bt [data-b=gas]', '#k-esci']],
   ['src/minigiochi/nascondino/gioco.js', 'nascondino', ['#nc-az', '#nc-ruota', '#nc-esci']],
@@ -174,6 +175,6 @@ for (const [f, id, sel] of [
 const fps = leggi('src/minigiochi/comandi-fps.js');
 ok(fps.includes('c.modifica = function') && fps.includes('Sposta i tasti'), 'gli sparatutto tengono il loro editor (Cripta, Paintball, Fronte)');
 const costruita = leggi('index.html');
-ok(costruita.includes('B.Tasti = {') && costruita.includes('btn-sposta-tasti'), 'index.html e\' costruito con il modulo');
+ok(costruita.includes('B.Tasti = {') && costruita.includes('btn-impostazioni') && costruita.includes('B.Tastiera = {'), 'index.html e\' costruito con il modulo');
 
 console.log('\n' + n + ' prove superate');

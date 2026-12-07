@@ -615,27 +615,8 @@ body.nc-attivo #nc-hud{display:block}
     ui.guida.innerHTML = 'I <b>nascosti</b> hanno 30 secondi per trasformarsi in un oggetto del cortile (vaso, cassa, barile, lampione...) e sembrare veri. I <b>cercatori</b> toccano gli oggetti sospetti: un nascosto toccato diventa cercatore, un oggetto vero ti stordisce 2 secondi. Ogni 25 secondi i nascosti fanno un fischio. ' +
       (B.touch ? 'Sinistra: muoviti. Destra: trascina per girare la visuale.' : '<b>WASD</b> per muoverti, trascina col mouse per girare la visuale, <b>E</b> o <b>spazio</b> per il tasto grande, <b>R</b> per ruotare l\'oggetto.');
     ui.via.addEventListener('click', () => premiVia(false));
-    // tasti spostabili (B.Tasti): tasto grande, ruota ed esci; il pulsante sta nel menu prima della partita
-    if (B.Tasti) {
-      let eraScelta = false, ruotaPrima = '', azPrima = null;
-      B.Tasti.registra('nascondino', {
-        nome: 'Nascondino',
-        tasti: [{ k: 'az', sel: '#nc-az', nome: 'Tasto grande' }, { k: 'ruota', sel: '#nc-ruota', nome: 'Ruota' }, { k: 'esci', sel: '#nc-esci', nome: 'Esci' }],
-        prepara(on) {
-          if (on) {
-            eraScelta = hud.classList.contains('scelta'); hud.classList.remove('scelta');
-            ruotaPrima = ui.ruota.style.display; ui.ruota.style.display = 'block';
-            if (!ui.az.textContent) { azPrima = ui.az.innerHTML; ui.az.textContent = 'Azione'; }
-          } else {
-            if (eraScelta) hud.classList.add('scelta');
-            ui.ruota.style.display = ruotaPrima;
-            if (azPrima !== null) { if (ui.az.textContent === 'Azione') ui.az.innerHTML = azPrima; azPrima = null; }
-          }
-        }
-      });
-      const bt = B.Tasti.bottone('nascondino', '✥ Sposta i tasti', 'nc-tasti');
-      ui.via.parentNode.insertBefore(bt, ui.via);
-    }
+    // tasti spostabili (B.Tasti, registrati in fondo al file): il pulsante sta nel menu prima della partita
+    if (B.Tasti) { ui.via.parentNode.insertBefore(B.Tasti.bottone('nascondino', '✥ Sposta i tasti', 'nc-tasti'), ui.via); B.Tasti.applica('nascondino'); }
     ui.esci.addEventListener('click', () => N.esci());
     ui.az.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); azione(); });
     ui.ruota.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); ruota(); });
@@ -662,6 +643,27 @@ body.nc-attivo #nc-hud{display:block}
     window.addEventListener('keyup', e => { tasti[e.key.toLowerCase()] = false; });
   }
 
+  // tasti spostabili (B.Tasti): tasto grande, ruota ed esci; anche in anteprima dalle Impostazioni, senza aprire il gioco
+  if (B.Tasti) {
+    let eraScelta = false, ruotaPrima = '', azPrima = null;
+    B.Tasti.registra('nascondino', {
+      nome: 'Nascondino', orizz: true,
+      tasti: [{ k: 'az', sel: '#nc-az', nome: 'Tasto grande' }, { k: 'ruota', sel: '#nc-ruota', nome: 'Ruota' }, { k: 'esci', sel: '#nc-esci', nome: 'Esci' }],
+      anteprima(on) { if (on && !pronto) { creaHud(); pronto = true; } if (!N.attivo) document.body.classList.toggle('nc-attivo', on); },
+      prepara(on) {
+        if (!hud) return;
+        if (on) {
+          eraScelta = hud.classList.contains('scelta'); hud.classList.remove('scelta');
+          ruotaPrima = ui.ruota.style.display; ui.ruota.style.display = 'block';
+          if (!ui.az.textContent) { azPrima = ui.az.innerHTML; ui.az.textContent = 'Azione'; }
+        } else {
+          if (eraScelta) hud.classList.add('scelta');
+          ui.ruota.style.display = ruotaPrima;
+          if (azPrima !== null) { if (ui.az.textContent === 'Azione') ui.az.innerHTML = azPrima; azPrima = null; }
+        }
+      }
+    });
+  }
   N.avvia = function () {
     if (!window.B3.app) return;
     if (!scena) costruisciScena(); if (!pronto) { creaHud(); pronto = true; }
