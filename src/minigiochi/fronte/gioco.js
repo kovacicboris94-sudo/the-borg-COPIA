@@ -130,6 +130,15 @@
   function scendiDalCielo(s, dt) { const g = RG.suolo(lista, s.x, s.z, s.y); s.y = Math.max(g, s.y - dt * 8); if (s.y <= g) { s.cade = false; s.vy = 0; } }
   const occhio = s => ({ x: s.x, y: s.y + s.occhi, z: s.z });
   const petto = s => ({ x: s.x, y: s.y + s.alt * 0.62, z: s.z });
+  /* altezza da far vedere: per le regole i gradini salgono a scatti di 30 cm, la camera e i pupazzetti
+     li seguono morbidi (come una rampa). Le regole (colpi, collisioni) restano su s.y. */
+  function yVista(s, dt) {
+    if (nova() && inAria(s)) { s.yv = s.y; return s.y; }   // in volo (nave, planata, pedana, teleferica) la quota cambia gia' liscia
+    const d = s.yv === undefined ? 0 : s.y - s.yv;
+    if (s.yv === undefined || Math.abs(d) > 1.5 || !(dt > 0)) s.yv = s.y;
+    else s.yv += d * (1 - Math.exp(-dt * (s.aTerra === false ? 30 : 16)));
+    return s.yv;
+  }
 
   /* ---------- nascere ---------- */
   function lato(s) { return modo.id === 'sigillo' ? (s.team === attaccanti() ? 0 : 1) : s.team; }
@@ -141,7 +150,7 @@
   }
   function nasci(s, p) {
     p = p || puntoRinascita(s);
-    s.x = p.x; s.z = p.z; s.yaw = p.yaw; s.pitch = 0; s.y = p.y || 0; s.vy = 0; s.scala = null; s.aTerra = true; s.vivo = true; s.hp = RG.VITA; s.tDanno = 9; s.serie = 0; s.danniDa = {}; s.via = null; s.cade = false; s.alt = 1.8; s.occhi = 1.55; s.nave = false; s.volo = null; s.fune = null;
+    s.x = p.x; s.z = p.z; s.yaw = p.yaw; s.pitch = 0; s.y = p.y || 0; s.yv = undefined; s.vy = 0; s.scala = null; s.aTerra = true; s.vivo = true; s.hp = RG.VITA; s.tDanno = 9; s.serie = 0; s.danniDa = {}; s.via = null; s.cade = false; s.alt = 1.8; s.occhi = 1.55; s.nave = false; s.volo = null; s.fune = null;
     if (s.classeNuova !== undefined) { s.classe = s.classeNuova; s.classeNuova = undefined; }
     if (!br()) equipaggia(s, s.classe);
     s.armi.forEach(a => { a.arma.cur = a.arma.def.cap; a.arma.ris = a.arma.def.ris; a.arma.annulla(); });
@@ -354,10 +363,10 @@
   }
   function camPrimaPersona(dt, t) {
     const w = io.armi[io.ai] || io.armi[0], ps = vista.m.posa, corsa = C.corsa ? 1 : 0;
-    const passo = io.vel > 0.5 && io.y <= 0 ? Math.sin(t * 10.5) : 0, bob = passo * 0.028 * (1 - mirK);
+    const passo = io.vel > 0.5 && io.aTerra !== false && !io.scala ? Math.sin(t * 10.5) : 0, bob = passo * 0.028 * (1 - mirK);
     scossa = Math.max(0, scossa - dt * 2.2);
     const sx = (Math.random() - 0.5) * scossa * 0.04, sy = (Math.random() - 0.5) * scossa * 0.04;
-    camFps.position.set(io.x, io.y + io.occhi + bob, io.z); camFps.rotation.set(io.pitch + sy, io.yaw + PI + sx, corpo.scivola > 0 ? 0.06 : 0);
+    camFps.position.set(io.x, yVista(io, dt) + io.occhi + bob, io.z); camFps.rotation.set(io.pitch + sy, io.yaw + PI + sx, corpo.scivola > 0 ? 0.06 : 0);
     vista.rinc = Math.max(0, (vista.rinc || 0) - dt * 9); vista.calcio = Math.max(0, (vista.calcio || 0) - dt);
     const ric = w.arma.progresso(), cambio = tCambio > 0 ? Math.sin(Math.min(1, tCambio / 0.45) * PI) : 0, cal = vista.calcio > 0 ? Math.sin(vista.calcio / 0.3 * PI) : 0;
     const k = ps.s, r = vista.m.root;
@@ -1043,7 +1052,7 @@
         return;
       }
       r.visible = !(spetta && spetta === s) && !s.nave; r.scale.setScalar(sc0);
-      r.position.set(s.x, s.y, s.z); r.rotation.y = s.yaw;
+      r.position.set(s.x, yVista(s, dt), s.z); r.rotation.y = s.yaw;
       // Zona Nova: in planata ci si stende in avanti (di piu' in picchiata), braccia aperte; sulla teleferica braccia in alto. Tutto sfumato, niente scatti
       const inc = nova() ? (s.cade ? (s.tuffo ? 1.2 : 0.8) : s.volo ? 0.18 : 0) : 0; s.inc = (s.inc || 0) + (inc - (s.inc || 0)) * Math.min(1, dt * 5); r.rotation.x = s.inc;
       s.kc = (s.kc || 0) + ((s.cade ? 1 : 0) - (s.kc || 0)) * Math.min(1, dt * 6); s.kf = (s.kf || 0) + ((s.fune ? 1 : 0) - (s.kf || 0)) * Math.min(1, dt * 8);
@@ -1054,6 +1063,14 @@
       const P_ = s.av.parti, p = s.pitch || 0;
       P_.bR.rotation.x = -1.35 - p * 0.9; P_.bR.rotation.z = -0.3; P_.bL.rotation.x = -1.3 - p * 0.9; P_.bL.rotation.z = 0.75;
       s.gun.rotation.x = -p; s.av.corpo.position.y -= (1.8 - s.alt) * 0.42;
+      // sulla scaletta: arma a tracolla, mani sui pioli e gambe che salgono un piolo alla volta (fase dall'altezza: si ferma se si ferma)
+      const suScala = !!s.scala; s.gun.visible = !suScala;
+      if (suScala) {
+        const f = (s.yv === undefined ? s.y : s.yv) / 0.6 * PI * 2, a1 = Math.sin(f), a2 = Math.sin(f + PI);
+        r.rotation.y = Math.atan2(-s.scala.nx, -s.scala.nz);
+        P_.bR.rotation.x = -2.7 + a1 * 0.35; P_.bR.rotation.z = -0.12; P_.bL.rotation.x = -2.7 + a2 * 0.35; P_.bL.rotation.z = 0.12;
+        P_.gR.rotation.x = -0.35 - Math.max(0, a2) * 0.7; P_.gL.rotation.x = -0.35 - Math.max(0, a1) * 0.7;
+      }
       if (s.kc > 0.01 || s.kf > 0.01) {
         const mix = (o, k, x, z) => { o.rotation.x += (x - o.rotation.x) * k; o.rotation.z += (z - o.rotation.z) * k; };
         mix(P_.bR, s.kc, -0.35, -1.25); mix(P_.bL, s.kc, -0.35, 1.25); mix(P_.bR, s.kf, -2.95, -0.12); mix(P_.bL, s.kf, -2.95, 0.12);
@@ -1185,7 +1202,7 @@
     } else spetta = null;
     if (chi === io && nova() && io.nave) camNave(dt);
     else if (chi === io) camPrimaPersona(dt, t);
-    else if (chi) { camFps.position.set(chi.x, chi.y + chi.occhi, chi.z); camFps.rotation.set(chi.pitch, chi.yaw + PI, 0); vista.g.visible = false; ui.scope.style.display = 'none'; }
+    else if (chi) { camFps.position.set(chi.x, (chi.yv === undefined ? chi.y : chi.yv) + chi.occhi, chi.z); camFps.rotation.set(chi.pitch, chi.yaw + PI, 0); vista.g.visible = false; ui.scope.style.display = 'none'; }
     else {
       vista.g.visible = false; ui.scope.style.display = 'none'; const u = io.uccisore;
       if (u && u.vivo) { const ty = Math.atan2(u.x - camFps.position.x, u.z - camFps.position.z) + PI; camFps.rotation.y += angDiff(camFps.rotation.y, ty) * Math.min(1, dt * 3); camFps.rotation.x += (-0.05 - camFps.rotation.x) * dt * 3; }
@@ -1614,7 +1631,7 @@ body.fr-attivo #fr-hud{display:block}
   F._nv = { lancia: s => lanciaDaNave(s || io), aggancia: (s, fv) => aggancia(s || io, fv), mappa: si => apriMappa(si), inAria, nave: () => nave, naveMesh: () => naveMesh };
   F._viaNova = o => { Object.assign(selN, o || {}); variante = 'nova'; via(); };
   F._via = o => { Object.assign(sel, o || {}); via(); };
-  F._scen = () => scen; F._vista = () => vista; F._fx = () => fx; F._bot3 = () => bot3;
+  F._scen = () => scen; F._vista = () => vista; F._fx = () => fx; F._bot3 = () => bot3; F._grid = () => grid;
   F._salta = () => { if (stato === 'conto') tStato = 0.01; };
   // simula 'sec' secondi senza disegnare (prove nel browser)
   F._simula = (sec, dt) => { dt = dt || 0.05; const r = { domElement: { width: 1280, height: 720 }, render() { } }; let t = 0; for (let i = 0; i < sec / dt && F.attivo; i++) { t += dt; F.frame(dt, t, r); if (stato === 'fine') break; } return stato; };

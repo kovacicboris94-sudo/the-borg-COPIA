@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="utf-8">
-  <meta name="versione" content="cfc445bb276e">
+  <meta name="versione" content="d4ab3feda79e">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
@@ -7985,8 +7985,32 @@ window.CONFIG = {
     if (geo.attributes._arto) { geo.setAttribute('arto', geo.attributes._arto); geo.deleteAttribute('_arto'); }
     if (dati.masc) { const k = dati.masc; k.encoding = T.LinearEncoding; k.generateMipmaps = false; k.minFilter = k.magFilter = T.LinearFilter; k.needsUpdate = true; base.masc = k; }
     base.capelli = dati.capelli || null;
+    lisciaTesta(geo);
     return base;
   }
+  /* La testa senza capelli del modello ha bozzi sui lati e dietro (dove c'erano i capelli e sotto le orecchie): con la luce a scalini
+     si vedevano chiazze. Le normali dei punti che stanno sul cranio liscio (B.ChibiLook.rho) si piegano verso quelle del cranio;
+     orecchie (sporgono), naso, bocca e occhi (davanti al centro) restano come sono. Solo le normali: la forma non cambia. */
+  function lisciaTesta(geo) {
+    const K = B.ChibiLook; if (!K || !K.rho || geo.userData.lisciata) return; geo.userData.lisciata = true;
+    const P = geo.attributes.position, N = geo.attributes.normal, C = K.C, e = 0.002;
+    const F = (x, y, z) => { const l = Math.hypot(x, y, z) || 1; return l / K.rho(x / l, y / l, z / l); };
+    let n = 0;
+    for (let i = 0; i < P.count; i++) {
+      const x = P.getX(i) - C[0], y = P.getY(i) - C[1], z = P.getZ(i) - C[2];
+      if (y < -0.27) continue;                                                   // collo e corpo
+      const l = Math.hypot(x, y, z), f = l - K.rho(x / l, y / l, z / l);
+      const vicino = 1 - (y < -0.1 ? smooth(0.02, 0.05, Math.abs(f)) : smooth(0.01, 0.028, Math.abs(f)));                      // sul cranio (non orecchie, non cappuccio)
+      const viso = smooth(0.1, 0.2, z) * (1 - smooth(0.13, 0.2, Math.abs(x))) * (1 - smooth(0.05, 0.12, y + 0.17)) ;   // davanti: occhi, naso, bocca
+      const giu = smooth(-0.27, -0.2, y);                                       // sfuma verso il collo
+      const k = 0.85 * vicino * (1 - viso) * giu; if (k <= 0.01) continue;
+      let gx = F(x + e, y, z) - F(x - e, y, z), gy = F(x, y + e, z) - F(x, y - e, z), gz = F(x, y, z + e) - F(x, y, z - e); const gl = Math.hypot(gx, gy, gz) || 1; gx /= gl; gy /= gl; gz /= gl;
+      let nx = N.getX(i) + (gx - N.getX(i)) * k, ny = N.getY(i) + (gy - N.getY(i)) * k, nz = N.getZ(i) + (gz - N.getZ(i)) * k; const nl = Math.hypot(nx, ny, nz) || 1;
+      N.setXYZ(i, nx / nl, ny / nl, nz / nl); n++;
+    }
+    N.needsUpdate = true; geo.userData.normaliLisciate = n;
+  }
+  function smooth(a, b, v) { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); }
   /* Le ossa dei piedi. Nel file la scarpa e' attaccata allo stinco (ginL, ginR): cosi' dondolerebbe con la gamba. Qui si aggiungono
      due ossa alla caviglia (pieL, pieR) e si passano a loro i vertici della scarpa, con una fascia sfumata sotto l'orlo dei pantaloni:
      la scarpa puo' restare piatta a terra mentre la gamba le gira sopra. Restituisce le misure della scarpa (caviglia, punta, tallone). */
@@ -8355,6 +8379,22 @@ window.CONFIG = {
     const a = az * D, e = el * D, ux = Math.sin(a) * Math.cos(e), uy = Math.sin(e), uz = Math.cos(a) * Math.cos(e), r = rho(ux, uy, uz) + (su || 0);
     return new V3(C[0] + ux * r, C[1] + uy * r, C[2] + uz * r);
   }
+  /* quanto i capelli scelti sporgono dalla cute in una direzione (az, el): raggi da fuori verso il centro della testa contro la mesh
+     "capelli" di sulCapo; si prende il punto piu' esterno di 5 raggi vicini (le ciocche hanno spazi in mezzo). Senza capelli: null.
+     Serve agli accessori appoggiati sui capelli (molletta, fiocco): prima stavano a una distanza fissa e restavano per aria. */
+  const fuoriCache = {}, rc = new T.Raycaster(), tmpM = new T.Mesh(undefined, new T.MeshBasicMaterial({ side: T.DoubleSide }));
+  function sopraCapelli(sc, az, el) {
+    const m = sc && sc.children.find(o => o.name === 'capelli'); if (!m) return null;
+    const k = m.geometry.uuid + '|' + az + '|' + el; if (fuoriCache[k] !== undefined) return fuoriCache[k];
+    tmpM.geometry = m.geometry; tmpM.matrixWorld.identity(); let su = null;
+    [[0, 0], [4, 0], [-4, 0], [0, 4], [0, -4]].forEach(([da, de]) => {
+      const o = pT(az + da, el + de, 0.8), dir = new V3(C[0], C[1], C[2]).sub(o).normalize(); rc.set(o, dir); rc.far = 1.2;
+      const h = rc.intersectObject(tmpM, false)[0]; if (!h) return;
+      const v = h.point.clone().sub(new V3(C[0], C[1], C[2])), l = v.length(), q = v.multiplyScalar(1 / l), f = l - rho(q.x, q.y, q.z);
+      if (su === null || f > su) su = f;
+    });
+    tmpM.geometry = undefined; return (fuoriCache[k] = su);
+  }
   /* attaccatura: fin dove scendono i capelli (elevazione) a ogni azimut. Fronte alta, tempie, sopra le orecchie, nuca bassa */
   const ATT = [[0, 36], [28, 35], [50, 27], [68, 14], [84, 12], [100, 4], [118, -16], [140, -30], [180, -36]];
   function attaccatura(az) {
@@ -8500,13 +8540,21 @@ window.CONFIG = {
   const FRAMMENTO = `
     vec3 mA = texture2D(uMasc, vec2(min(vUv.x * 0.5, 0.4995), vUv.y)).rgb;
     vec3 mB = texture2D(uMasc, vec2(max(0.5 + vUv.x * 0.5, 0.5005), vUv.y)).rgb;
+    // cappuccio stretto in colletto (morph): quei punti erano dentro del cappuccio o pelle del collo; ora sono tutti maglia, tinta unita
+    float cap = smoothstep(0.002, 0.012, vMorf);
+    mA = mix(mA, vec3(0.0, 1.0, 0.0), cap); mB = mix(mB, vec3(0.0), cap); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9), cap);
+    // sul busto non ci sono tratti dipinti: i punti senza zona (bordi delle isole della texture) diventano maglia, niente macchie bianche
+    float busto0 = step(0.6, vPosB.y) * step(vPosB.y, 1.26) * (1.0 - step(0.0, vArto.x)) * (1.0 - step(0.0, vArto.y));
+    mA.g += busto0 * clamp(1.0 - (mA.r + mA.g + mA.b + mB.r + mB.g), 0.0, 1.0);
     float kM = smoothstep(uManica - 0.012, uManica + 0.012, vArto.x), kG = smoothstep(uGamba - 0.012, uGamba + 0.012, vArto.y);
     float zTop = mA.g * (1.0 - kM), zDet = mB.g * (1.0 - kM), zPant = mA.b * (1.0 - kG);
     float nudo = (mA.g + mB.g) * kM + mA.b * kG;
     vec3 p = vPosB; float ax = abs(p.x), davanti = smoothstep(0.08, 0.15, p.z), braccio = step(0.0, vArto.x);
     vec3 cT = cTop, cD = cDet, cP = cPant; float ombra = 1.0;
     int mo = int(uMotivo + 0.5);
-    if (mo != 0 && mo != 4) { zTop += zDet; zDet = 0.0; }              // logo e strisce della felpa solo su felpa, tuta e piumino
+    if (mo != 0 && mo != 4) {                                          // senza logo, strisce e lacci: niente ombre di quei disegni
+      float lacci = (1.0 - braccio) * davanti * (1.0 - smoothstep(0.12, 0.14, ax)) * step(0.78, p.y) * step(p.y, 1.14);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9), clamp(zDet + lacci * zTop, 0.0, 1.0)); zTop += zDet; zDet = 0.0; }              // logo e strisce della felpa solo su felpa, tuta e piumino
     if (mo == 1 || mo == 3 || mo == 9) {                                       // giacca, cappotto, pelle: camicia a V e risvolti
       float v = (1.0 - p.y) * 0.36, dentro = (1.0 - braccio) * davanti * step(0.74, p.y) * (1.0 - smoothstep(v - 0.006, v + 0.006, ax));
       float risv = (1.0 - braccio) * davanti * step(0.72, p.y) * (1.0 - smoothstep(v + 0.05, v + 0.06, ax)) * (1.0 - dentro);
@@ -8528,21 +8576,25 @@ window.CONFIG = {
       float z = (1.0 - braccio) * davanti * (1.0 - smoothstep(0.012, 0.016, ax)); cT = mix(cT, cT * 0.8, z); }
     if (mo == 11) { float pl = braccio > 0.5 ? vArto.x * 7.0 : p.y * 14.0; ombra *= 0.78 + 0.22 * smoothstep(0.05, 0.25, fract(pl)); cT = mix(vec3(0.66, 0.68, 0.74), cT, 0.1);
       float tab = (1.0 - braccio) * step(abs(p.x), 0.11) * step(p.y, 0.95); cT = mix(cT, cTop, tab * davanti); float cr = tab * davanti * step(abs(p.x), 0.025) * step(0.72, p.y) * step(p.y, 0.9) + tab * davanti * step(abs(p.y - 0.84), 0.022) * step(abs(p.x), 0.07); cT = mix(cT, cD, cr); }
+    // pelle: la texture del modello ha graffi e chiazze grigie (resti dei capelli e dei riflessi tolti): si tiene il colore ma la luce
+    // resta uniforme; i tratti scuri (occhi, bocca, sopracciglia) non si toccano
+    { float lumP = dot(diffuseColor.rgb, vec3(0.3333)); float kP = clamp(mA.r, 0.0, 1.0) * smoothstep(0.5, 0.68, lumP) * 0.85;
+      diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * (0.92 / max(lumP, 0.05)), kP); }
     vec3 tinta = (mA.r + nudo) * cPelle + zTop * cT * ombra + zPant * cP + mB.r * cScar + zDet * cD;
     float resto = clamp(1.0 - (mA.r + mA.g + mA.b + mB.r + mB.g), 0.0, 1.0);
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.92), nudo) * (tinta + vec3(resto));`;
   function materiale(base) {
-    const m = new T.MeshToonMaterial({ color: 0xffffff, map: base.mat.map, gradientMap: base.mat.gradientMap });
+    const m = new T.MeshToonMaterial({ color: 0xffffff, map: base.mat.map, gradientMap: base.mat.gradientMap, side: T.DoubleSide });   // due facce: dal colletto si vede l'interno della giacca, non un buco
     const U = { uMasc: { value: base.masc }, cPelle: { value: col('#f6d5b8') }, cTop: { value: col('#2b2730') }, cPant: { value: col('#2b2030') }, cScar: { value: col('#f2efe9') }, cDet: { value: col('#e8e2d6') },
       cCam: { value: col('#f4e8d2') }, uManica: { value: 9 }, uGamba: { value: 9 }, uMotivo: { value: 0 } };
     m.userData.u = U; m.userData.chibi = true;
     m.onBeforeCompile = sh => {
       Object.assign(sh.uniforms, U);
-      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 arto;\nvarying vec2 vArto;\nvarying vec3 vPosB;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvArto = arto; vPosB = position;');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uMasc;\nuniform vec3 cPelle, cTop, cPant, cScar, cDet, cCam;\nuniform float uManica, uGamba, uMotivo;\nvarying vec2 vArto;\nvarying vec3 vPosB;')
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 arto;\nvarying vec2 vArto;\nvarying vec3 vPosB;\nvarying float vMorf;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvArto = arto; vPosB = position;').replace('#include <morphtarget_vertex>', '#include <morphtarget_vertex>\nvMorf = length(transformed - position);');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uMasc;\nuniform vec3 cPelle, cTop, cPant, cScar, cDet, cCam;\nuniform float uManica, uGamba, uMotivo;\nvarying vec2 vArto;\nvarying vec3 vPosB;\nvarying float vMorf;')
         .replace('#include <map_fragment>', '#include <map_fragment>\n' + FRAMMENTO);
     };
-    m.customProgramCacheKey = () => 'chibi-look-2';
+    m.customProgramCacheKey = () => 'chibi-look-3';
     return m;
   }
   const tinta = (c, hex, k) => { c.set(hex); c.multiplyScalar(1 / k); };
@@ -8568,7 +8620,25 @@ window.CONFIG = {
       const x = P.getX(i) - C[0], y = P.getY(i) - C[1], z = P.getZ(i) - C[2], l = Math.hypot(x, y, z) || 1, fu = l - rho(x / l, y / l, z / l);
       c[i * 3] = c[i * 3 + 1] = c[i * 3 + 2] = 0.72 + 0.28 * liscio(fu / 0.09);
     }
-    g.setAttribute('color', new T.BufferAttribute(c, 3)); return g;
+    g.setAttribute('color', new T.BufferAttribute(c, 3)); lisciaNormali(g, 3); return g;
+  }
+  /* normali piu' morbide (media coi vicini, n passate; i punti doppi nella stessa posizione contano come uno): i capelli del modello
+     hanno tante faccette piccole che con la luce a scalini facevano chiazze */
+  function lisciaNormali(g, n) {
+    const P = g.attributes.position, N = g.attributes.normal, I = g.index.array, cnt = P.count, chiave = new Map(), id = new Int32Array(cnt);
+    for (let i = 0; i < cnt; i++) { const k = Math.round(P.getX(i) * 2000) + ',' + Math.round(P.getY(i) * 2000) + ',' + Math.round(P.getZ(i) * 2000); if (!chiave.has(k)) chiave.set(k, chiave.size); id[i] = chiave.get(k); }
+    const m = chiave.size, vic = Array.from({ length: m }, () => new Set());
+    for (let t = 0; t < I.length; t += 3) for (let a = 0; a < 3; a++) { const u = id[I[t + a]], v = id[I[t + (a + 1) % 3]]; if (u !== v) { vic[u].add(v); vic[v].add(u); } }
+    let nn = new Float32Array(m * 3); for (let i = 0; i < cnt; i++) { nn[id[i] * 3] += N.getX(i); nn[id[i] * 3 + 1] += N.getY(i); nn[id[i] * 3 + 2] += N.getZ(i); }
+    for (let pass = 0; pass < n; pass++) {
+      const o = new Float32Array(m * 3);
+      for (let u = 0; u < m; u++) { let x = nn[u * 3], y = nn[u * 3 + 1], z = nn[u * 3 + 2]; const l0 = Math.hypot(x, y, z) || 1; x /= l0; y /= l0; z /= l0; let sx = x, sy = y, sz = z;
+        vic[u].forEach(v => { const l = Math.hypot(nn[v * 3], nn[v * 3 + 1], nn[v * 3 + 2]) || 1; sx += nn[v * 3] / l * 0.5; sy += nn[v * 3 + 1] / l * 0.5; sz += nn[v * 3 + 2] / l * 0.5; });
+        o[u * 3] = sx; o[u * 3 + 1] = sy; o[u * 3 + 2] = sz; }
+      nn = o;
+    }
+    for (let i = 0; i < cnt; i++) { const u = id[i], l = Math.hypot(nn[u * 3], nn[u * 3 + 1], nn[u * 3 + 2]) || 1; N.setXYZ(i, nn[u * 3] / l, nn[u * 3 + 1] / l, nn[u * 3 + 2] / l); }
+    N.needsUpdate = true;
   }
   /* unisce piu' geometrie (posizione, normale, colore) in una */
   function unisci(lista) {
@@ -8645,7 +8715,7 @@ window.CONFIG = {
     const v = Math.sin(x * 1.7 + y * 0.6) * Math.sin(y * 1.9 - z * 0.7) * Math.sin(z * 1.8 + x * 0.5) + 0.5 * Math.sin(x * 3.1 - z * 2.3 + 1) * Math.sin(y * 3.3 + x * 1.1);
     return 0.5 + 0.5 * Math.max(-1, Math.min(1, v * 1.3));
   }
-  B.ChibiLook = { bozzi, C, rho, pT, attaccatura, Geo, ciocca, cio, calotta, sfera, strato, seme, STILI, VOLUME, capelli, materiale, matCapelli, matCosa, vesti, unisci, V3, mix, liscio };
+  B.ChibiLook = { bozzi, C, rho, pT, sopraCapelli, attaccatura, Geo, ciocca, cio, calotta, sfera, strato, seme, STILI, VOLUME, capelli, materiale, matCapelli, matCosa, vesti, unisci, V3, mix, liscio };
 })();
 
 </script>
@@ -8962,7 +9032,14 @@ window.CONFIG = {
   const sulCapo = (sc, G, hex, lucido) => { const m = mesh(G, hex, lucido); sc.add(m); return m; };
 
   const ACCESSORI = [
-    /* 0 Molletta luna */ { pezzi: (p, at, vol, sc) => { const G = new Geo(), c = pT(58, 42, vol + 0.03); for (let i = 0; i <= 10; i++) { const a = -1.1 + i * 0.22, r = 0.05 * (1 - Math.abs(i - 5) / 7); sfera(G, new V3(c.x + Math.cos(a) * 0.06 * 0.6, c.y + Math.sin(a) * 0.06, c.z + Math.cos(a) * 0.06 * 0.8 + 0.01), [r * 0.55, r * 0.55, r * 0.35], { seg: 8, anelli: 5, ombra: 0.15 }); } sulCapo(sc, G, '#ffd86b', true); } },
+    /* 0 Molletta luna: una mezzaluna appoggiata sui capelli (in piano sulla superficie, non piu' sporgente in fuori) */
+    { pezzi: (p, at, vol, sc) => {
+      const sh = K.sopraCapelli(sc, 58, 42), c = pT(58, 42, sh === null ? vol + 0.03 : Math.max(0.02, sh + 0.004)), G = new Geo();
+      const n = new V3(c.x - C[0], c.y - C[1], c.z - C[2]).normalize(), lato = new V3(0, 1, 0).cross(n).normalize(), su = n.clone().cross(lato).normalize();
+      const q = new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(lato, su, n));
+      for (let i = 0; i <= 10; i++) { const a = -1.1 + i * 0.22, r = 0.05 * (1 - Math.abs(i - 5) / 7);
+        sfera(G, c.clone().add(su.clone().multiplyScalar(Math.sin(a) * 0.06)).add(lato.clone().multiplyScalar(Math.cos(a) * 0.036 - 0.02)), [r * 0.55, r * 0.55, r * 0.35], { q, seg: 8, anelli: 5, ombra: 0.15 }); }
+      sulCapo(sc, G, '#ffd86b', true); } },
     /* 1 Nessuno */ {},
     /* 2 Occhiali */ { pezzi: (p, at, vol, sc) => {
       const G = new Geo(), q = new T.Quaternion();
@@ -8990,7 +9067,7 @@ window.CONFIG = {
       const Cf = new Geo(); [1, -1].forEach(s => { const c = pT(s * 90, 2, Math.max(0.035, vol * 0.6) + 0.03); sfera(Cf, c, [0.05, 0.1, 0.1], { seg: 16, anelli: 8, ombra: 0.25 }); }); sulCapo(sc, Cf, p.trim, true);
       const L = new Geo(); [1, -1].forEach(s => { const c = pT(s * 90, 2, Math.max(0.035, vol * 0.6) + 0.075); sfera(L, c, [0.012, 0.06, 0.06], { seg: 12, anelli: 4, ombra: 0 }); }); const ml = sulCapo(sc, L, '#7ad7ff'); ml.material = new T.MeshBasicMaterial({ color: 0x9be6ff }); ml.material.userData.usaEGetta = true; } },
     /* 6 Fiocco */ { pezzi: (p, at, vol, sc) => {
-      const G = new Geo(), c = pT(38, 66, vol + 0.03), n = new V3(c.x - C[0], c.y - C[1], c.z - C[2]).normalize(), lato = new V3(0, 1, 0).cross(n).normalize(), su = n.clone().cross(lato).normalize();
+      const sh = K.sopraCapelli(sc, 38, 66), G = new Geo(), c = pT(38, 66, sh === null ? vol + 0.03 : Math.max(0.02, sh - 0.005)), n = new V3(c.x - C[0], c.y - C[1], c.z - C[2]).normalize(), lato = new V3(0, 1, 0).cross(n).normalize(), su = n.clone().cross(lato).normalize();
       [1, -1].forEach(s => sfera(G, c.clone().add(lato.clone().multiplyScalar(s * 0.075)), [0.07, 0.05, 0.035], { q: new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(lato, su, n)), ombra: 0.35, seg: 12, anelli: 7 }));
       [1, -1].forEach(s => ciocca(G, [c, c.clone().add(lato.clone().multiplyScalar(s * 0.04)).add(su.clone().multiplyScalar(-0.07)), c.clone().add(lato.clone().multiplyScalar(s * 0.06)).add(su.clone().multiplyScalar(-0.12))], { seg: 5, lati: 6, w: 0.05, d: 0.012, dg: 0.012, su: n, radice: 1, punta: 1, coda: 1 }));
       sfera(G, c, [0.03, 0.035, 0.03], { ombra: 0.2 }); sulCapo(sc, G, p.trim); } },
@@ -10972,9 +11049,11 @@ window.CONFIG = {
   // pavimento della piazza: lastre rettangolari di pietra chiara posate a correre, fughe sottili, qualche lastra piu' scura
   function texLastre() {
     return una('lastre', () => {
-      const S = 1024, [cv, x] = B.tela(S, S), [hc, hx] = B.tela(256, 256), rng = semi(4242);
-      x.fillStyle = '#5d5650'; x.fillRect(0, 0, S, S); hx.fillStyle = '#000'; hx.fillRect(0, 0, 256, 256);
-      const file = 8, hf = S / file, toni = [[196, 189, 178], [186, 178, 167], [204, 197, 186], [176, 170, 162], [192, 182, 168], [168, 162, 156], [210, 203, 192]];
+      // 2048 px (prima 1024: da vicino, col telefono, le lastre erano sfocate); 1024 con la grafica leggera
+      const G0 = window.Gioco, leggera = !!(G0 && G0.stato && G0.stato.grafica === 'leggera');
+      const S = leggera ? 1024 : 2048, k = S / 1024, [cv, x] = B.tela(S, S), [hc, hx] = B.tela(S / 4, S / 4), rng = semi(4242);
+      x.fillStyle = '#5d5650'; x.fillRect(0, 0, S, S); hx.fillStyle = '#000'; hx.fillRect(0, 0, S / 4, S / 4);
+      const file = 8, hf = S / file, g3 = 3 * k, toni = [[196, 189, 178], [186, 178, 167], [204, 197, 186], [176, 170, 162], [192, 182, 168], [168, 162, 156], [210, 203, 192]];
       for (let r = 0; r < file; r++) {
         let px = (r % 2) * hf * 0.9 - hf * 1.8;
         while (px < S) {
@@ -10983,19 +11062,24 @@ window.CONFIG = {
             [X, X - S, X + S].forEach(XX => {
               if (XX + w < 0 || XX > S) return;
               x.fillStyle = 'rgb(' + Math.round(b[0] + v) + ',' + Math.round(b[1] + v) + ',' + Math.round(b[2] + v) + ')';
-              x.fillRect(XX + 3, Y + 3, w - 6, hf - 6);
-              // venature leggere e un po' di grana
-              for (let k = 0; k < 26; k++) { x.fillStyle = rng() < 0.5 ? 'rgba(255,252,244,0.07)' : 'rgba(70,60,52,0.07)'; x.fillRect(XX + 3 + rng() * (w - 10), Y + 3 + rng() * (hf - 10), 2 + rng() * 14, 1 + rng() * 2); }
-              const g = x.createLinearGradient(0, Y, 0, Y + hf); g.addColorStop(0, 'rgba(255,255,255,0.08)'); g.addColorStop(1, 'rgba(0,0,0,0.08)'); x.fillStyle = g; x.fillRect(XX + 3, Y + 3, w - 6, hf - 6);
-              hx.fillStyle = '#c8c8c8'; hx.fillRect((XX + 3) / 4, (Y + 3) / 4, (w - 6) / 4, (hf - 6) / 4);
+              x.fillRect(XX + g3, Y + g3, w - 2 * g3, hf - 2 * g3);
+              // venature leggere e grana fine (piu' fitta: da vicino la pietra ha dettaglio)
+              for (let q = 0; q < 26 * k; q++) { x.fillStyle = rng() < 0.5 ? 'rgba(255,252,244,0.07)' : 'rgba(70,60,52,0.07)'; x.fillRect(XX + g3 + rng() * (w - 10 * k), Y + g3 + rng() * (hf - 10 * k), (2 + rng() * 14) * k, (1 + rng() * 2) * k); }
+              for (let q = 0; q < 90 * k * k; q++) { x.fillStyle = rng() < 0.5 ? 'rgba(255,255,255,0.10)' : 'rgba(40,34,30,0.10)'; x.fillRect(XX + g3 + rng() * (w - 2 * g3 - 2), Y + g3 + rng() * (hf - 2 * g3 - 2), 1 + rng() * k, 1 + rng() * k); }
+              const g = x.createLinearGradient(0, Y, 0, Y + hf); g.addColorStop(0, 'rgba(255,255,255,0.08)'); g.addColorStop(1, 'rgba(0,0,0,0.08)'); x.fillStyle = g; x.fillRect(XX + g3, Y + g3, w - 2 * g3, hf - 2 * g3);
+              // spigolo smussato: filo chiaro sopra e a sinistra, filo scuro sotto e a destra (la fuga resta netta)
+              x.fillStyle = 'rgba(255,250,240,0.18)'; x.fillRect(XX + g3, Y + g3, w - 2 * g3, k); x.fillRect(XX + g3, Y + g3, k, hf - 2 * g3);
+              x.fillStyle = 'rgba(30,24,20,0.16)'; x.fillRect(XX + g3, Y + hf - g3 - k, w - 2 * g3, k); x.fillRect(XX + w - g3 - k, Y + g3, k, hf - 2 * g3);
+              hx.fillStyle = '#c8c8c8'; hx.fillRect((XX + g3) / 4, (Y + g3) / 4, (w - 2 * g3) / 4, (hf - 2 * g3) / 4);
             });
           }
           px += w;
         }
       }
       B.macchie(x, S, 12, S * 0.1, S * 0.3, 0.06);
-      const map = B.tex(cv, true); map.anisotropy = 8; map.encoding = T.sRGBEncoding;
-      return { map, normal: normale(hc, 1.6) };
+      const map = B.tex(cv, true); map.anisotropy = 16; map.encoding = T.sRGBEncoding;   // three la porta al massimo della scheda
+      const normal = normale(hc, 1.6); normal.anisotropy = 16;
+      return { map, normal };
     });
   }
   // rivestimento dei palazzi: lastre grandi di pietra chiara con giunti sottili (bianca: il colore lo da' il materiale)
@@ -14528,7 +14612,7 @@ window.CONFIG = {
     MURA,
     mappa(c) {
       const m = MURA, sp = m.sp;
-      c.fillStyle = '#9a8a82'; c.fillRect(m.o - sp, m.n - sp, m.e - m.o + sp * 2, m.s - m.n + sp * 2);
+      c.fillStyle = B.CFG && B.CFG.stile === 'moderno' ? '#4a3a6e' : '#9a8a82'; c.fillRect(m.o - sp, m.n - sp, m.e - m.o + sp * 2, m.s - m.n + sp * 2);
     }
   };
 })();
@@ -20742,11 +20826,12 @@ body.nc-attivo #nc-hud{display:block}
   }
   /* tutte le strutture di una mappa (meta' + ribaltata). Memorizzate. */
   const cacheS = new WeakMap();
+  const SPECCHIO = { E: 'O', O: 'E', S: 'N', N: 'S' };
   function strutture(mp) {
     if (mp.lista) return mp.lista;
     if (cacheS.has(mp)) return cacheS.get(mp);
     const out = [];
-    mp.meta.forEach(s => { if (s.t === 'l') return; out.push(Object.assign({}, s)); if (s.sim !== false) out.push(Object.assign({}, s, { x: -s.x, z: -s.z })); });
+    mp.meta.forEach(s => { if (s.t === 'l') return; out.push(Object.assign({}, s)); if (s.sim !== false) out.push(Object.assign({}, s, { x: -s.x, z: -s.z }, s.dir ? { dir: SPECCHIO[s.dir] } : {})); });
     out.forEach((s, i) => { s.i = i; limiti(s); });
     cacheS.set(mp, out); return out;
   }
@@ -20883,16 +20968,28 @@ body.nc-attivo #nc-hud{display:block}
 
   /* ---------- spazio libero e movimento ---------- */
   /* senza y: conta tutto (come una pianta). Con y (i piedi) e alt: conta solo quello che sta tra un passo sopra i piedi e la testa */
-  function liberoIn(lista, AX, AZ, x, z, r, y, alt) {
-    if (Math.abs(x) > AX - r || Math.abs(z) > AZ - r) return false;
+  function liberoIn(lista, AX, AZ, x, z, r, y, alt) { return !chiBlocca(lista, AX, AZ, x, z, r, y, alt); }
+  // il primo pezzo che non lascia stare il cerchio in (x, z): null = libero, BORDO = fuori dal campo
+  const BORDO = { bordo: true };
+  function chiBlocca(lista, AX, AZ, x, z, r, y, alt) {
+    if (Math.abs(x) > AX - r || Math.abs(z) > AZ - r) return BORDO;
     const su = y === undefined ? -Infinity : y + FIS.passo, testa = y === undefined ? Infinity : y + (alt || FIS.alt);
     for (let i = 0; i < lista.length; i++) {
       const s = lista[i]; if (x < s.x0 - r || x > s.x1 + r || z < s.z0 - r || z > s.z1 + r) continue;
-      if (s.y1 <= su || s.y0 >= testa) continue;
-      if (s.t === 'b') { if (distBox(s, x, z) < r) return false; }
-      else if ((x - s.x) * (x - s.x) + (z - s.z) * (z - s.z) < (r + s.r) * (r + s.r)) return false;
+      // i gradini contano mezzo gradino piu' bassi: e' la rampa (vedi rampa) che li fa salire, non ci si sbatte
+      if ((s.dir ? s.y1 - (s.y1 - s.y0) / (2 * s.k) : s.y1) <= su || s.y0 >= testa) continue;
+      if (s.t === 'b') { if (distBox(s, x, z) < r) return s; }
+      else if ((x - s.x) * (x - s.x) + (z - s.z) * (z - s.z) < (r + s.r) * (r + s.r)) return s;
     }
-    return true;
+    return null;
+  }
+  // verso dove spinge fuori il pezzo s chi sta in (x, z): per scivolarci lungo (attorno a pilastri e serbatoi senza tremare)
+  function normale(s, x, z, AX, AZ) {
+    let nx, nz;
+    if (s.bordo) { nx = Math.abs(x) / AX > Math.abs(z) / AZ ? -Math.sign(x) : 0; nz = nx ? 0 : -Math.sign(z); }
+    else if (s.t === 'b') { nx = x - Math.max(s.x0, Math.min(x, s.x1)); nz = z - Math.max(s.z0, Math.min(z, s.z1)); if (!nx && !nz) { const dx = Math.min(x - s.x0, s.x1 - x), dz = Math.min(z - s.z0, s.z1 - z); if (dx < dz) nx = x - s.x0 < s.x1 - x ? -1 : 1; else nz = z - s.z0 < s.z1 - z ? -1 : 1; } }
+    else { nx = x - s.x; nz = z - s.z; }
+    const l = Math.hypot(nx, nz) || 1; return [nx / l, nz / l];
   }
 
   // tocca il cerchio (x, z, r)?
@@ -20900,8 +20997,15 @@ body.nc-attivo #nc-hud{display:block}
   /* dove si appoggiano i piedi: il piano piu' alto sotto (x, z) che non supera y di piu' di un passo (0 = terra) */
   function suolo(lista, x, z, y, r) {
     r = r === undefined ? FIS.rApp : r; let g = 0;
-    for (let i = 0; i < lista.length; i++) { const s = lista[i]; if (s.y1 > g && s.y1 <= y + FIS.passo + 1e-6 && tocca(s, x, z, r)) g = s.y1; }
+    for (let i = 0; i < lista.length; i++) { const s = lista[i]; if (s.y1 > g && s.y1 <= y + FIS.passo + 1e-6 && tocca(s, x, z, r)) { const q = s.dir ? rampa(s, x, z) : s.y1; if (q > g) g = q; } }
     return g;
+  }
+  /* sui gradini il pavimento e' una rampa: si sale (e si scende) liscio invece che a scatti di 30 cm.
+     L'altezza segue la linea dei gradini (mezzo gradino sopra), mai oltre la cima del gradino toccato. */
+  function rampa(s, x, z) {
+    const dx = s.dir === 'E' ? 1 : s.dir === 'O' ? -1 : 0, dz = s.dir === 'S' ? 1 : s.dir === 'N' ? -1 : 0, run = dx ? s.w : s.d, al = (s.y1 - s.y0) / s.k;
+    const a = (x - s.x) * dx + (z - s.z) * dz + (s.k - 0.5) * run;
+    return Math.min(s.y1, s.y0 + (a / run + 0.5) * al);
   }
   /* il soffitto: il fondo piu' basso di quello che sta sopra la testa (Infinity = cielo aperto) */
   function soffitto(lista, x, z, y, r) {
@@ -20929,12 +21033,18 @@ body.nc-attivo #nc-hud{display:block}
     const R = m.r || FIS.r, n = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dz)) / 0.15)), sx = dx / n, sz = dz / n, alt = s.alt || FIS.alt; let mosso = false;
     for (let i = 0; i < n; i++) {
       let ok = false;
-      if (liberoIn(m.lista, m.AX, m.AZ, s.x + sx, s.z + sz, R, s.y, alt)) { s.x += sx; s.z += sz; ok = true; }
+      const blocco = chiBlocca(m.lista, m.AX, m.AZ, s.x + sx, s.z + sz, R, s.y, alt);
+      if (!blocco) { s.x += sx; s.z += sz; ok = true; }
       else {
+        // prima si scivola lungo il pezzo che blocca (tangente), poi lungo gli assi, poi girando un poco
+        const n = normale(blocco, s.x, s.z, m.AX, m.AZ), dn = sx * n[0] + sz * n[1];
+        if (dn < 0) { const tx = sx - n[0] * dn, tz = sz - n[1] * dn; if (tx * tx + tz * tz > 1e-8 && liberoIn(m.lista, m.AX, m.AZ, s.x + tx, s.z + tz, R, s.y, alt)) { s.x += tx; s.z += tz; ok = true; } }
+      }
+      if (!ok) {
         if (Math.abs(sx) > 1e-5 && liberoIn(m.lista, m.AX, m.AZ, s.x + sx, s.z, R, s.y, alt)) { s.x += sx; ok = true; }
         if (Math.abs(sz) > 1e-5 && liberoIn(m.lista, m.AX, m.AZ, s.x, s.z + sz, R, s.y, alt)) { s.z += sz; ok = true; }
         // contro uno spigolo: si scivola di lato girando un poco
-        if (!ok) for (const a of [0.7, -0.7, 1.3, -1.3]) { const c = Math.cos(a) * 0.8, n = Math.sin(a) * 0.8, qx = sx * c - sz * n, qz = sx * n + sz * c; if (liberoIn(m.lista, m.AX, m.AZ, s.x + qx, s.z + qz, R, s.y, alt)) { s.x += qx; s.z += qz; ok = true; break; } }
+        if (!ok) for (const a of [0.35, -0.35, 0.7, -0.7]) { const c = Math.cos(a) * 0.8, n = Math.sin(a) * 0.8, qx = sx * c - sz * n, qz = sx * n + sz * c; if (liberoIn(m.lista, m.AX, m.AZ, s.x + qx, s.z + qz, R, s.y, alt)) { s.x += qx; s.z += qz; ok = true; break; } }
       }
       if (!ok) break; mosso = true;
       if (aTerra) { const g = suolo(m.lista, s.x, s.z, s.y); if (g > s.y) s.y = g; }   // il gradino si sale camminando
@@ -20944,19 +21054,21 @@ body.nc-attivo #nc-hud{display:block}
   /* un passo di fisica. m = { lista, scal, AX, AZ }, s = soldato { x, y, z, vy, alt, scala }, c = { vx, vz (m/s), salta }.
      Restituisce { mosso, aTerra, scala } */
   function passoFisico(m, s, c, dt) {
+    // stacco dalla scaletta col salto: una spinta all'indietro che si spegne piano (niente teletrasporto) e per un attimo non ci si riaggrappa
+    if (s.stacco > 0) { const k = s.stacco / 0.4; c = Object.assign({}, c, { vx: (c.vx || 0) + s.spx * k, vz: (c.vz || 0) + s.spz * k }); s.stacco = Math.max(0, s.stacco - dt); }
     const sp = Math.hypot(c.vx || 0, c.vz || 0);
     let terra = suolo(m.lista, s.x, s.z, s.y);
     const aTerra = s.y <= terra + 0.02 && (s.vy || 0) <= 0;
     // --- la scaletta ---
     let L = s.scala && scalaVicina([s.scala], s.x, s.z, s.y) ? s.scala : null;
-    if (!L) {
+    if (!L && !(s.stacco > 0)) {
       const q = scalaVicina(m.scal, s.x, s.z, s.y);
       if (q) {
         const verso = sp > 0.1 ? -((c.vx || 0) * q.nx + (c.vz || 0) * q.nz) / sp : 0;
         if ((verso > 0.35 && s.y < q.y1 - 0.05) || (!aTerra && (s.vy || 0) <= 0 && s.y > q.y0 + 0.3 && s.y < q.y1 - 0.02)) L = q;
       }
     }
-    if (L && c.salta && s.y > L.y0 + 0.2) { s.scala = null; s.vy = FIS.salto * 0.5; s.x += L.nx * 0.25; s.z += L.nz * 0.25; L = null; c = Object.assign({}, c, { salta: false }); }
+    if (L && c.salta && s.y > L.y0 + 0.2) { s.scala = null; s.vy = FIS.salto * 0.5; s.stacco = 0.4; s.spx = L.nx * 3.5; s.spz = L.nz * 3.5; L = null; c = Object.assign({}, c, { salta: false }); }
     if (L) {
       s.scala = L; s.vy = 0;
       const verso = sp > 0.1 ? -((c.vx || 0) * L.nx + (c.vz || 0) * L.nz) / sp : 0;
@@ -21056,7 +21168,7 @@ body.nc-attivo #nc-hud{display:block}
   function griglia(mp, passo, r) {
     passo = passo || 1; r = r === undefined ? 0.5 : r;
     const lista = strutture(mp), scal = scalette(mp), W = Math.floor(2 * mp.AX / passo), H = Math.floor(2 * mp.AZ / passo), piani = !!mp.piani;
-    const nx = [], nz = [], ny = [], inizio = new Int32Array(W * H + 1);
+    const nx = [], nz = [], ny = [], rp = [], inizio = new Int32Array(W * H + 1);
     // i pezzi vicini a ogni quadrato di 2 m (per non guardare tutta la mappa a ogni prova)
     const QB = 2, BW = Math.ceil(2 * mp.AX / QB) + 1, BH = Math.ceil(2 * mp.AZ / QB) + 1, secchi = [];
     for (let j = 0; j < BH; j++) for (let i = 0; i < BW; i++) { const x0 = -mp.AX + i * QB - 1.2, z0 = -mp.AZ + j * QB - 1.2, x1 = x0 + QB + 2.4, z1 = z0 + QB + 2.4; secchi.push(lista.filter(s => s.x1 >= x0 && s.x0 <= x1 && s.z1 >= z0 && s.z0 <= z1)); }
@@ -21064,12 +21176,13 @@ body.nc-attivo #nc-hud{display:block}
     for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
       const k = j * W + i, x = -mp.AX + (i + 0.5) * passo, z = -mp.AZ + (j + 0.5) * passo; inizio[k] = nx.length;
       const alt = [0], lv = vic(x, z);
-      if (piani) for (let q = 0; q < lv.length; q++) { const s = lv[q]; if (s.t === 'b' && Math.min(s.w, s.d) >= 0.5 && x >= s.x0 && x <= s.x1 && z >= s.z0 && z <= s.z1 && alt.indexOf(s.y1) < 0) alt.push(s.y1); }   // sopra ringhiere e parapetti non ci si ferma
+      const rampe = [];   // sui gradini: l'altezza della rampa in questo punto (vedi rampa)
+      if (piani) for (let q = 0; q < lv.length; q++) { const s = lv[q]; if (s.t !== 'b' || x < s.x0 || x > s.x1 || z < s.z0 || z > s.z1) continue; if (s.dir) { const y = suolo(lv, x, z, s.y1, 0); if (alt.indexOf(y) < 0) { alt.push(y); rampe.push(y); } } else if (Math.min(s.w, s.d) >= 0.5 && alt.indexOf(s.y1) < 0) alt.push(s.y1); }   // sopra ringhiere e parapetti non ci si ferma
       alt.sort((a, b) => a - b);
       for (const y of alt) {
-        if (piani ? !liberoIn(lv, mp.AX, mp.AZ, x, z, r, y, FIS.alt) : !liberoIn(lv, mp.AX, mp.AZ, x, z, r)) continue;
+        if (piani ? !liberoIn(lv, mp.AX, mp.AZ, x, z, rampe.indexOf(y) < 0 ? r : Math.min(r, 0.3), y, FIS.alt) : !liberoIn(lv, mp.AX, mp.AZ, x, z, r)) continue;
         if (piani && suolo(lv, x, z, y, 0) !== y) continue;   // davvero appoggiati li'
-        nx.push(x); nz.push(z); ny.push(y);
+        nx.push(x); nz.push(z); ny.push(y); rp.push(rampe.indexOf(y) >= 0 ? 1 : 0);
       }
     }
     inizio[W * H] = nx.length;
@@ -21094,7 +21207,7 @@ body.nc-attivo #nc-hud{display:block}
         const diag = di && dj, base = diag ? 1.414 : 1;
         for (const b of posti(i + di, j + dj)) {
           const dy = ny[b] - ya;
-          if (Math.abs(dy) <= FIS.passo + 1e-6) {
+          if (Math.abs(dy) <= FIS.passo + 1e-6 || ((rp[a] || rp[b]) && Math.abs(dy) <= 0.65)) {   // sulla rampa dei gradini si cammina anche se sale di piu'
             // niente angoli tagliati: anche le due celle di lato devono avere un posto a quell'altezza
             if (diag && (posto(i + di, j, ya, FIS.passo) < 0 || posto(i, j + dj, ya, FIS.passo) < 0)) continue;
             arco(a, b, base + Math.abs(dy), 0);
@@ -24838,6 +24951,15 @@ body.nc-attivo #nc-hud{display:block}
   function scendiDalCielo(s, dt) { const g = RG.suolo(lista, s.x, s.z, s.y); s.y = Math.max(g, s.y - dt * 8); if (s.y <= g) { s.cade = false; s.vy = 0; } }
   const occhio = s => ({ x: s.x, y: s.y + s.occhi, z: s.z });
   const petto = s => ({ x: s.x, y: s.y + s.alt * 0.62, z: s.z });
+  /* altezza da far vedere: per le regole i gradini salgono a scatti di 30 cm, la camera e i pupazzetti
+     li seguono morbidi (come una rampa). Le regole (colpi, collisioni) restano su s.y. */
+  function yVista(s, dt) {
+    if (nova() && inAria(s)) { s.yv = s.y; return s.y; }   // in volo (nave, planata, pedana, teleferica) la quota cambia gia' liscia
+    const d = s.yv === undefined ? 0 : s.y - s.yv;
+    if (s.yv === undefined || Math.abs(d) > 1.5 || !(dt > 0)) s.yv = s.y;
+    else s.yv += d * (1 - Math.exp(-dt * (s.aTerra === false ? 30 : 16)));
+    return s.yv;
+  }
 
   /* ---------- nascere ---------- */
   function lato(s) { return modo.id === 'sigillo' ? (s.team === attaccanti() ? 0 : 1) : s.team; }
@@ -24849,7 +24971,7 @@ body.nc-attivo #nc-hud{display:block}
   }
   function nasci(s, p) {
     p = p || puntoRinascita(s);
-    s.x = p.x; s.z = p.z; s.yaw = p.yaw; s.pitch = 0; s.y = p.y || 0; s.vy = 0; s.scala = null; s.aTerra = true; s.vivo = true; s.hp = RG.VITA; s.tDanno = 9; s.serie = 0; s.danniDa = {}; s.via = null; s.cade = false; s.alt = 1.8; s.occhi = 1.55; s.nave = false; s.volo = null; s.fune = null;
+    s.x = p.x; s.z = p.z; s.yaw = p.yaw; s.pitch = 0; s.y = p.y || 0; s.yv = undefined; s.vy = 0; s.scala = null; s.aTerra = true; s.vivo = true; s.hp = RG.VITA; s.tDanno = 9; s.serie = 0; s.danniDa = {}; s.via = null; s.cade = false; s.alt = 1.8; s.occhi = 1.55; s.nave = false; s.volo = null; s.fune = null;
     if (s.classeNuova !== undefined) { s.classe = s.classeNuova; s.classeNuova = undefined; }
     if (!br()) equipaggia(s, s.classe);
     s.armi.forEach(a => { a.arma.cur = a.arma.def.cap; a.arma.ris = a.arma.def.ris; a.arma.annulla(); });
@@ -25062,10 +25184,10 @@ body.nc-attivo #nc-hud{display:block}
   }
   function camPrimaPersona(dt, t) {
     const w = io.armi[io.ai] || io.armi[0], ps = vista.m.posa, corsa = C.corsa ? 1 : 0;
-    const passo = io.vel > 0.5 && io.y <= 0 ? Math.sin(t * 10.5) : 0, bob = passo * 0.028 * (1 - mirK);
+    const passo = io.vel > 0.5 && io.aTerra !== false && !io.scala ? Math.sin(t * 10.5) : 0, bob = passo * 0.028 * (1 - mirK);
     scossa = Math.max(0, scossa - dt * 2.2);
     const sx = (Math.random() - 0.5) * scossa * 0.04, sy = (Math.random() - 0.5) * scossa * 0.04;
-    camFps.position.set(io.x, io.y + io.occhi + bob, io.z); camFps.rotation.set(io.pitch + sy, io.yaw + PI + sx, corpo.scivola > 0 ? 0.06 : 0);
+    camFps.position.set(io.x, yVista(io, dt) + io.occhi + bob, io.z); camFps.rotation.set(io.pitch + sy, io.yaw + PI + sx, corpo.scivola > 0 ? 0.06 : 0);
     vista.rinc = Math.max(0, (vista.rinc || 0) - dt * 9); vista.calcio = Math.max(0, (vista.calcio || 0) - dt);
     const ric = w.arma.progresso(), cambio = tCambio > 0 ? Math.sin(Math.min(1, tCambio / 0.45) * PI) : 0, cal = vista.calcio > 0 ? Math.sin(vista.calcio / 0.3 * PI) : 0;
     const k = ps.s, r = vista.m.root;
@@ -25751,7 +25873,7 @@ body.nc-attivo #nc-hud{display:block}
         return;
       }
       r.visible = !(spetta && spetta === s) && !s.nave; r.scale.setScalar(sc0);
-      r.position.set(s.x, s.y, s.z); r.rotation.y = s.yaw;
+      r.position.set(s.x, yVista(s, dt), s.z); r.rotation.y = s.yaw;
       // Zona Nova: in planata ci si stende in avanti (di piu' in picchiata), braccia aperte; sulla teleferica braccia in alto. Tutto sfumato, niente scatti
       const inc = nova() ? (s.cade ? (s.tuffo ? 1.2 : 0.8) : s.volo ? 0.18 : 0) : 0; s.inc = (s.inc || 0) + (inc - (s.inc || 0)) * Math.min(1, dt * 5); r.rotation.x = s.inc;
       s.kc = (s.kc || 0) + ((s.cade ? 1 : 0) - (s.kc || 0)) * Math.min(1, dt * 6); s.kf = (s.kf || 0) + ((s.fune ? 1 : 0) - (s.kf || 0)) * Math.min(1, dt * 8);
@@ -25762,6 +25884,14 @@ body.nc-attivo #nc-hud{display:block}
       const P_ = s.av.parti, p = s.pitch || 0;
       P_.bR.rotation.x = -1.35 - p * 0.9; P_.bR.rotation.z = -0.3; P_.bL.rotation.x = -1.3 - p * 0.9; P_.bL.rotation.z = 0.75;
       s.gun.rotation.x = -p; s.av.corpo.position.y -= (1.8 - s.alt) * 0.42;
+      // sulla scaletta: arma a tracolla, mani sui pioli e gambe che salgono un piolo alla volta (fase dall'altezza: si ferma se si ferma)
+      const suScala = !!s.scala; s.gun.visible = !suScala;
+      if (suScala) {
+        const f = (s.yv === undefined ? s.y : s.yv) / 0.6 * PI * 2, a1 = Math.sin(f), a2 = Math.sin(f + PI);
+        r.rotation.y = Math.atan2(-s.scala.nx, -s.scala.nz);
+        P_.bR.rotation.x = -2.7 + a1 * 0.35; P_.bR.rotation.z = -0.12; P_.bL.rotation.x = -2.7 + a2 * 0.35; P_.bL.rotation.z = 0.12;
+        P_.gR.rotation.x = -0.35 - Math.max(0, a2) * 0.7; P_.gL.rotation.x = -0.35 - Math.max(0, a1) * 0.7;
+      }
       if (s.kc > 0.01 || s.kf > 0.01) {
         const mix = (o, k, x, z) => { o.rotation.x += (x - o.rotation.x) * k; o.rotation.z += (z - o.rotation.z) * k; };
         mix(P_.bR, s.kc, -0.35, -1.25); mix(P_.bL, s.kc, -0.35, 1.25); mix(P_.bR, s.kf, -2.95, -0.12); mix(P_.bL, s.kf, -2.95, 0.12);
@@ -25893,7 +26023,7 @@ body.nc-attivo #nc-hud{display:block}
     } else spetta = null;
     if (chi === io && nova() && io.nave) camNave(dt);
     else if (chi === io) camPrimaPersona(dt, t);
-    else if (chi) { camFps.position.set(chi.x, chi.y + chi.occhi, chi.z); camFps.rotation.set(chi.pitch, chi.yaw + PI, 0); vista.g.visible = false; ui.scope.style.display = 'none'; }
+    else if (chi) { camFps.position.set(chi.x, (chi.yv === undefined ? chi.y : chi.yv) + chi.occhi, chi.z); camFps.rotation.set(chi.pitch, chi.yaw + PI, 0); vista.g.visible = false; ui.scope.style.display = 'none'; }
     else {
       vista.g.visible = false; ui.scope.style.display = 'none'; const u = io.uccisore;
       if (u && u.vivo) { const ty = Math.atan2(u.x - camFps.position.x, u.z - camFps.position.z) + PI; camFps.rotation.y += angDiff(camFps.rotation.y, ty) * Math.min(1, dt * 3); camFps.rotation.x += (-0.05 - camFps.rotation.x) * dt * 3; }
@@ -26322,7 +26452,7 @@ body.fr-attivo #fr-hud{display:block}
   F._nv = { lancia: s => lanciaDaNave(s || io), aggancia: (s, fv) => aggancia(s || io, fv), mappa: si => apriMappa(si), inAria, nave: () => nave, naveMesh: () => naveMesh };
   F._viaNova = o => { Object.assign(selN, o || {}); variante = 'nova'; via(); };
   F._via = o => { Object.assign(sel, o || {}); via(); };
-  F._scen = () => scen; F._vista = () => vista; F._fx = () => fx; F._bot3 = () => bot3;
+  F._scen = () => scen; F._vista = () => vista; F._fx = () => fx; F._bot3 = () => bot3; F._grid = () => grid;
   F._salta = () => { if (stato === 'conto') tStato = 0.01; };
   // simula 'sec' secondi senza disegnare (prove nel browser)
   F._simula = (sec, dt) => { dt = dt || 0.05; const r = { domElement: { width: 1280, height: 720 }, render() { } }; let t = 0; for (let i = 0; i < sec / dt && F.attivo; i++) { t += dt; F.frame(dt, t, r); if (stato === 'fine') break; } return stato; };
@@ -43703,18 +43833,21 @@ Notazione: R re, D donna, T torre, A alfiere, C cavallo.</p>`, ['Ho capito']);
     const r = st.rect;
     if (est) {
       if (B.Mura) B.Mura.mappa(c);   // le mura attorno alla piazza
-      c.fillStyle = '#e3cfae'; const PX = B.CFG.plaza; c.fillRect(r.x0, r.z0, PX.x1 - r.x0, r.z1 - r.z0);;
-      c.fillStyle = '#8fcbc5'; c.beginPath(); c.arc(0, 30, 6.3, 0, 7); c.fill();
-      c.fillStyle = '#f1e7dc'; { const BL = B.BEL; c.fillRect(BL.x0, BL.z0, BL.x1 - BL.x0, BL.z1 - BL.z0); }
-      c.fillStyle = '#6f9a60'; [[-16.2, 33.2, 2.2, 1.2], [16.4, 33.6, 2.2, 1.2]].forEach(q => c.fillRect(q[0] - q[2] / 2, q[1] - q[3] / 2, q[2], q[3]));
-      st.edifici.forEach(e => { if (e.mappa === 'acqua') { c.fillStyle = '#9cc77a'; c.beginPath(); c.ellipse(e.x, e.z, e.w / 2 + 2, e.d / 2 + 2, 0, 0, 7); c.fill(); c.fillStyle = '#58b4da'; c.beginPath(); c.ellipse(e.x, e.z, e.w / 2, e.d / 2, 0, 0, 7); c.fill(); return; } if (e.mappa === 'banchi') return; c.fillStyle = '#8a6a7a'; c.fillRect(e.x - e.w / 2, e.z - e.d / 2, e.w, e.d); });
+      // colori della mappa: stile moderno (lastre scure, acqua azzurra neon, palazzi viola) o quello di prima (pergamena)
+      const MC = B.CFG.stile === 'moderno' ? { suolo: '#33285a', fontana: '#46c8ff', bel: '#433568', verde: '#3f8a63', prato: '#3f8a63', acqua: '#2fa8e8', ed: '#7a5cc4', bordo: 'rgba(196,170,255,.55)' }
+        : { suolo: '#e3cfae', fontana: '#8fcbc5', bel: '#f1e7dc', verde: '#6f9a60', prato: '#9cc77a', acqua: '#58b4da', ed: '#8a6a7a', bordo: null };
+      c.fillStyle = MC.suolo; const PX = B.CFG.plaza; c.fillRect(r.x0, r.z0, PX.x1 - r.x0, r.z1 - r.z0);
+      c.fillStyle = MC.fontana; c.beginPath(); c.arc(0, 30, 6.3, 0, 7); c.fill();
+      c.fillStyle = MC.bel; { const BL = B.BEL; c.fillRect(BL.x0, BL.z0, BL.x1 - BL.x0, BL.z1 - BL.z0); }
+      c.fillStyle = MC.verde; [[-16.2, 33.2, 2.2, 1.2], [16.4, 33.6, 2.2, 1.2]].forEach(q => c.fillRect(q[0] - q[2] / 2, q[1] - q[3] / 2, q[2], q[3]));
+      st.edifici.forEach(e => { if (e.mappa === 'acqua') { c.fillStyle = MC.prato; c.beginPath(); c.ellipse(e.x, e.z, e.w / 2 + 2, e.d / 2 + 2, 0, 0, 7); c.fill(); c.fillStyle = MC.acqua; c.beginPath(); c.ellipse(e.x, e.z, e.w / 2, e.d / 2, 0, 0, 7); c.fill(); return; } if (e.mappa === 'banchi') return; c.fillStyle = MC.ed; c.fillRect(e.x - e.w / 2, e.z - e.d / 2, e.w, e.d); if (MC.bordo) { c.strokeStyle = MC.bordo; c.lineWidth = 0.35; c.strokeRect(e.x - e.w / 2, e.z - e.d / 2, e.w, e.d); } });
     } else if (st.id === 'negozio' || st.id === 'sala' || st.id === 'collectibles' || st.id === 'tcg' || st.id === 'biblioteca' || st.id === 'scacchi') {
       if (st.id === 'sala') { c.fillStyle = '#4a3a7a'; c.fillRect(-17, -13, 34, 28); c.fillStyle = '#35607a'; c.fillRect(-27, -6, 10, 14); c.fillStyle = '#5a5a68'; c.fillRect(17, -6, 10, 14); c.fillStyle = '#ffd36a'; c.font = 'bold 2px sans-serif'; c.textAlign = 'center'; c.fillText('PAINTBALL', -22, 1); c.fillText('KART', 22, 1); } else { c.fillStyle = '#b9a090'; c.fillRect(r.x0, r.z0, r.x1 - r.x0, r.z1 - r.z0); c.fillStyle = '#6a4bd6'; c.fillRect(-0.2, r.z0, 0.4, 0.3); }
     } else {
       c.fillStyle = '#cf966a'; c.fillRect(-5, -4, 10, 7); c.fillStyle = '#d9a877'; c.fillRect(-5, 3, 10, 3.1);
       c.fillStyle = '#e9d5c0'; c.fillRect(-5.3, -4.3, 10.6, 0.3); c.fillRect(-5.3, -4.3, 0.3, 7.3);
     }
-    c.fillStyle = 'rgba(70,45,70,.55)';
+    c.fillStyle = est && B.CFG.stile === 'moderno' ? 'rgba(170,140,230,.38)' : 'rgba(70,45,70,.55)';
     st.ostacoli.forEach(o => { if (o.t === 'f') return; if (o.t === 'b') c.fillRect(o.x0, o.z0, o.x1 - o.x0, o.z1 - o.z0); else { c.beginPath(); c.arc(o.x, o.z, Math.max(o.r, 0.3), 0, 7); c.fill(); } });
     st.porte.forEach(p => { c.fillStyle = p.verso ? '#ffd98a' : '#c9c1d6'; c.beginPath(); c.arc(p.x, p.z, 0.5, 0, 7); c.fill(); });
     if (est) a.npc.forEach(n => { if (n.bloccato) return; c.fillStyle = '#ffffff'; c.beginPath(); c.arc(n.x, n.z, 0.45, 0, 7); c.fill(); });
