@@ -144,6 +144,7 @@
       if (nome === 'luce') m = new T.MeshBasicMaterial({ vertexColors: true });
       else if (nome === 'lontano') m = new T.MeshBasicMaterial({ vertexColors: true, fog: false, side: T.DoubleSide });
       else if (nome === 'liscio') m = new T.MeshLambertMaterial({ vertexColors: true });
+      else if (nome === 'vetro') m = new T.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.3, depthWrite: false, side: T.DoubleSide });
       else if (nome === 'foglio') m = new T.MeshLambertMaterial({ map: TX.prendi('foglio'), vertexColors: true, alphaTest: 0.35, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
       else m = new T.MeshLambertMaterial({ map: TX.prendi(nome), vertexColors: true, side: nome === 'tegole' || nome === 'lamiera' ? T.DoubleSide : T.FrontSide });
       m.name = 'fronte:' + nome; return (fatti[nome] = m);
@@ -177,7 +178,7 @@
 
   /* ---------- terreno: tre superfici vere mescolate da una mappa, piu' una mappa di ombre e macchie ---------- */
   function texTerreno(mp, ar, lista, leggera) {
-    const big = mp.id === 'ultima', W = leggera ? 1024 : 2048, H = big ? W : W / 2, AX = mp.AX, AZ = mp.AZ, kx = W / (2 * AX), kz = H / (2 * AZ), R = RG.caso(91 + mp.id.length * 7 + (mp.seme || 0));
+    const big = mp.id === 'ultima' || !!mp.grande, W = leggera ? 1024 : 2048, H = big ? W : W / 2, AX = mp.AX, AZ = mp.AZ, kx = W / (2 * AX), kz = H / (2 * AZ), R = RG.caso(91 + mp.id.length * 7 + (mp.seme || 0));
     const X = v => (v + AX) * kx, Z = v => (v + AZ) * kz, [ct, t] = B.tela(W, H), [cm, m] = B.tela(W, H), L = norma(ar.sole), ox = -L[0] / L[1], oz = -L[2] / L[1];
     t.fillStyle = '#808080'; t.fillRect(0, 0, W, H); m.fillStyle = '#000'; m.fillRect(0, 0, W, H); m.globalCompositeOperation = 'lighter';
     // chiazza morbida su un canale della maschera (r = seconda superficie, g = terza, b = acqua)
@@ -217,6 +218,13 @@
       [[-17, 9, 1.6], [12, -12, 1.4], [22, 5, 1.8], [-24, -7, 1.3], [7, 14, 1.2]].forEach(c => pozza(c[0], c[1], c[2]));
       [[-11, 12, 1.2], [16, -6, 1.3], [24, 14, 1.1], [-22, -15, 1.2]].forEach(c => { if (libero(c[0], c[1], 0.2)) cratere(c[0], c[1], c[2]); });
       for (let i = 0; i < 40; i++) chiazza((R() * 2 - 1) * AX, (R() * 2 - 1) * AZ, 1 + R() * 2.5, 'r', 0.7);
+    } else if (mp.piani) {
+      // mappe coi piani: le zone di pavimento le dice la mappa (r = seconda superficie, g = terza), ribaltate come le strutture
+      (mp.suolo || []).forEach(q => {
+        const rett = [[q.x0, q.x1, q.z0, q.z1]]; if (q.sim !== false) rett.push([-q.x1, -q.x0, -q.z1, -q.z0]);
+        m.fillStyle = q.c === 'r' ? 'rgba(255,0,0,1)' : 'rgba(0,255,0,1)'; rett.forEach(r => m.fillRect(X(r[0]), Z(r[2]), (r[1] - r[0]) * kx, (r[3] - r[2]) * kz));
+      });
+      for (let i = 0; i < 30; i++) alone((R() * 2 - 1) * AX, (R() * 2 - 1) * AZ, 1 + R() * 2.5, R() < 0.6 ? '40,36,34' : '150,146,140', 0.12 + R() * 0.12);
     } else {
       // valle: sentieri di terra tra i villaggi, piazzette di ghiaia
       const V = mp.villaggi || [];
@@ -229,7 +237,8 @@
     const q = 4, [co, o] = B.tela(W / q, H / q), ax = v => X(v) / q, az = v => Z(v) / q;
     o.fillStyle = '#000';
     lista.forEach(s => {
-      const hh = s.h + (s.tipo === 'casa' ? 0.7 : s.tipo === 'torre' ? 1 : 0), dx = ox * hh, dz = oz * hh;
+      if (s.passa || s.tipo === 'lucernario' || (mp.piani && s.y0 > 0.5)) return;   // vetro e ringhiere: niente ombra piena
+      const hh = (s.y1 === undefined ? s.h : s.y1) + (s.tipo === 'casa' ? 0.7 : s.tipo === 'torre' ? 1 : 0), dx = ox * hh, dz = oz * hh;
       if (s.t === 'b') {
         const c = [[s.x0, s.z0], [s.x1, s.z0], [s.x1, s.z1], [s.x0, s.z1]];
         for (let i = 0; i < 4; i++) { const a = c[i], b = c[(i + 1) % 4]; o.beginPath(); o.moveTo(ax(a[0]), az(a[1])); o.lineTo(ax(b[0]), az(b[1])); o.lineTo(ax(b[0] + dx), az(b[1] + dz)); o.lineTo(ax(a[0] + dx), az(a[1] + dz)); o.fill(); }
@@ -246,7 +255,7 @@
     lista.forEach(s => { const e = 0.3; if (s.t === 'b') o.fillRect(ax(s.x0 - e), az(s.z0 - e), (s.x1 - s.x0 + 2 * e) * kx / q, (s.z1 - s.z0 + 2 * e) * kz / q); else { o.beginPath(); o.arc(ax(s.x), az(s.z), Math.max(1, (s.r + e) * kx / q), 0, 7); o.fill(); } });
     t.save(); t.globalAlpha = 0.34; t.drawImage(co, 0, 0, W, H); t.restore();
     // fuori dal campo: bordo neutro (i colori del bordo si allungano fino all'orizzonte)
-    const bordo = mp.id === 'borgo' ? '#ff0000' : mp.id === 'cava' ? '#00ff00' : '#000000';
+    const bordo = mp.id === 'borgo' ? '#ff0000' : mp.id === 'cava' ? '#00ff00' : mp.piani ? (mp.bordo || '#00ff00') : '#000000';
     m.globalCompositeOperation = 'source-over'; m.fillStyle = bordo; m.fillRect(0, 0, W, 3); m.fillRect(0, H - 3, W, 3); m.fillRect(0, 0, 3, H); m.fillRect(W - 3, 0, 3, H);
     t.fillStyle = mp.id === 'ultima' ? '#7c7c7c' : '#747474'; t.fillRect(0, 0, W, 3); t.fillRect(0, H - 3, W, 3); t.fillRect(0, 0, 3, H); t.fillRect(W - 3, 0, 3, H);
     const tt = B.tex(ct), tm = B.tex(cm); tt.anisotropy = 2; tm.anisotropy = 2; return { tinta: tt, maschera: tm };
@@ -295,10 +304,12 @@
   /* minimappa vista dall'alto (per l'HUD): sfondo e strutture */
   function minimappa(mp, S) {
     const [cv, x] = B.tela(S, S), k = S / (2 * Math.max(mp.AX, mp.AZ)), ox = S / 2, oz = S / 2;
-    x.fillStyle = mp.id === 'borgo' ? '#8d8676' : mp.id === 'cava' ? '#9a8566' : '#6f8452'; x.fillRect(0, 0, S, S);
+    x.fillStyle = mp.id === 'borgo' ? '#8d8676' : mp.id === 'cava' ? '#9a8566' : mp.piani ? (mp.terra || '#8a8478') : '#6f8452'; x.fillRect(0, 0, S, S);
     x.fillStyle = 'rgba(0,0,0,.25)'; x.fillRect(0, 0, S, oz - mp.AZ * k); x.fillRect(0, oz + mp.AZ * k, S, S); x.fillRect(0, 0, ox - mp.AX * k, S); x.fillRect(ox + mp.AX * k, 0, S, S);
-    (RG.strutture(mp)).forEach(s => {
-      x.fillStyle = s.tipo === 'albero' ? '#46703f' : s.h > 2.2 ? '#3d3a40' : '#6d6870';
+    // mappe coi piani: si disegna prima quello che sta in alto (pavimenti, passerelle) chiaro, poi muri e coperture a terra
+    const SOPRA = { solaio: 1, tetto: 1, lucernario: 1, tetto_fab: 1, gru_trave: 1 };
+    (RG.strutture(mp)).filter(s => !SOPRA[s.tipo]).sort((a, b) => (a.y0 || 0) - (b.y0 || 0) || a.h - b.h).forEach(s => {
+      x.fillStyle = s.tipo === 'albero' ? '#46703f' : (s.y0 || 0) > 0.5 ? 'rgba(200,196,186,.55)' : s.h > 2.2 ? '#3d3a40' : '#6d6870';
       if (s.t === 'b') x.fillRect(ox + s.x0 * k, oz + s.z0 * k, (s.x1 - s.x0) * k, (s.z1 - s.z0) * k);
       else { x.beginPath(); x.arc(ox + s.x * k, oz + s.z * k, Math.max(1, s.r * k), 0, 7); x.fill(); }
     });
@@ -306,7 +317,7 @@
   }
 
 
-  const RICETTE = {};
+  const RICETTE = {}, CONTORNI = {};
   /* ---------- edifici: muri veri (intonaco scrostato, mattoni, cemento), finestre, porte, danni, tetti ---------- */
   const INTONACI = [[1.0, 0.96, 0.88], [1.0, 0.9, 0.72], [1.0, 0.88, 0.8], [0.9, 0.93, 0.88], [1.05, 1.04, 1.0], [0.86, 0.9, 0.95], [0.98, 0.84, 0.66], [0.92, 0.9, 0.86]];
   const SCURO = [0.2, 0.2, 0.21], RUGGINE = [0.62, 0.38, 0.24];
@@ -592,6 +603,7 @@
     C.quad('foglio', [x - c, 0, z - s], [x + c, 0, z + s], [x + c, hh, z + s], [x - c, hh, z - s], r, per(col, 0.7), col); C.quad('foglio', [x + s, 0, z - c], [x - s, 0, z + c], [x - s, hh, z + c], [x + s, hh, z - c], r, per(col, 0.7), col);
   }
   function arredi(C, mp, lista, R) {
+    if (mp.piani) return;   // le mappe coi piani hanno i loro dettagli (scenario-piani.js)
     const G = geo(), A = mp.AX, Z = mp.AZ, big = mp.id === 'ultima', erba = mp.id === 'ultima' ? [0.8, 1, 0.66] : mp.id === 'cava' ? [1, 0.86, 0.6] : [0.92, 0.92, 0.66];
     const libero = (x, z, r) => RG.liberoIn(lista, A, Z, x, z, r);
     lista.forEach(s => {
@@ -665,6 +677,7 @@
     C.zona(); C.porta();
     const A = mp.AX, Cz = mp.AZ, big = Math.max(A, Cz);
     if (mp.id === 'borgo') { colline(C, ar, R, 230, 380, 52, [0.34, 0.39, 0.42], 1.7); colline(C, ar, R, 140, 240, 26, [0.33, 0.35, 0.32], 4.1); }
+    else if (mp.piani && CONTORNI[mp.id]) { if (mp.colline) colline(C, ar, R, mp.colline[0], mp.colline[1], mp.colline[2], mp.colline[3], 2.9); CONTORNI[mp.id](C, mp, ar, R); }
     else if (mp.id === 'cava') { colline(C, ar, R, 220, 380, 80, [0.44, 0.36, 0.32], 2.2); scogliere(C, mp, R); }
     else { colline(C, ar, R, 300, 460, 100, [0.32, 0.41, 0.50], 3.3); colline(C, ar, R, big * 1.7, big * 2.9, 40, [0.24, 0.34, 0.27], 5.2); recinto(C, mp); }
     if (mp.id === 'borgo') dintorni(C, mp, R);
@@ -673,7 +686,7 @@
   }
 
   function costruisci(scena, mp) {
-    const ar = ARIA[mp.id] || ARIA.borgo, R = RG.caso(((mp.seme || 0) ^ (mp.id.length * 977)) + 13), lista = RG.strutture(mp), big = mp.id === 'ultima';
+    const ar = ARIA[mp.id] || ARIA.borgo, R = RG.caso(((mp.seme || 0) ^ (mp.id.length * 977)) + 13), lista = RG.strutture(mp), big = mp.id === 'ultima' || !!mp.grande;
     const leggera = !!(window.Gioco && window.Gioco.stato && window.Gioco.stato.grafica === 'leggera');
     const L = norma(ar.sole), nb = new T.Color(ar.nebbia[0], ar.nebbia[1], ar.nebbia[2]), mio = [];
     TX.prendi('foglio');
@@ -690,6 +703,7 @@
       const r = RICETTE[s.tipo]; if (r) { C.zona(s.x, s.z); C.porta(); r(C, s, mp); }
     });
     arredi(C, mp, lista, R);
+    if (mp.piani && B.FronteScenario.scalette) { C.zona(); C.porta(); B.FronteScenario.scalette(C, mp); }
     C.porta();
     contorno(C, mp, ar, R);
     const mesh = C.chiudi(scena, mats);
@@ -717,5 +731,5 @@
     return { mesh, anim, libera, minimappa: S => minimappa(mp, S), aria: ar };
   }
 
-  B.FronteScenario = { costruisci, minimappa, RICETTE, ARIA, cantiere };
+  B.FronteScenario = { costruisci, minimappa, RICETTE, ARIA, CONTORNI, cantiere, geo, mtx, h };
 })();

@@ -73,7 +73,14 @@
   const sulCapo = (sc, G, hex, lucido) => { const m = mesh(G, hex, lucido); sc.add(m); return m; };
 
   const ACCESSORI = [
-    /* 0 Molletta luna */ { pezzi: (p, at, vol, sc) => { const G = new Geo(), c = pT(58, 42, vol + 0.03); for (let i = 0; i <= 10; i++) { const a = -1.1 + i * 0.22, r = 0.05 * (1 - Math.abs(i - 5) / 7); sfera(G, new V3(c.x + Math.cos(a) * 0.06 * 0.6, c.y + Math.sin(a) * 0.06, c.z + Math.cos(a) * 0.06 * 0.8 + 0.01), [r * 0.55, r * 0.55, r * 0.35], { seg: 8, anelli: 5, ombra: 0.15 }); } sulCapo(sc, G, '#ffd86b', true); } },
+    /* 0 Molletta luna: una mezzaluna appoggiata sui capelli (in piano sulla superficie, non piu' sporgente in fuori) */
+    { pezzi: (p, at, vol, sc) => {
+      const sh = K.sopraCapelli(sc, 58, 42), c = pT(58, 42, sh === null ? vol + 0.03 : Math.max(0.02, sh + 0.004)), G = new Geo();
+      const n = new V3(c.x - C[0], c.y - C[1], c.z - C[2]).normalize(), lato = new V3(0, 1, 0).cross(n).normalize(), su = n.clone().cross(lato).normalize();
+      const q = new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(lato, su, n));
+      for (let i = 0; i <= 10; i++) { const a = -1.1 + i * 0.22, r = 0.05 * (1 - Math.abs(i - 5) / 7);
+        sfera(G, c.clone().add(su.clone().multiplyScalar(Math.sin(a) * 0.06)).add(lato.clone().multiplyScalar(Math.cos(a) * 0.036 - 0.02)), [r * 0.55, r * 0.55, r * 0.35], { q, seg: 8, anelli: 5, ombra: 0.15 }); }
+      sulCapo(sc, G, '#ffd86b', true); } },
     /* 1 Nessuno */ {},
     /* 2 Occhiali */ { pezzi: (p, at, vol, sc) => {
       const G = new Geo(), q = new T.Quaternion();
@@ -101,7 +108,7 @@
       const Cf = new Geo(); [1, -1].forEach(s => { const c = pT(s * 90, 2, Math.max(0.035, vol * 0.6) + 0.03); sfera(Cf, c, [0.05, 0.1, 0.1], { seg: 16, anelli: 8, ombra: 0.25 }); }); sulCapo(sc, Cf, p.trim, true);
       const L = new Geo(); [1, -1].forEach(s => { const c = pT(s * 90, 2, Math.max(0.035, vol * 0.6) + 0.075); sfera(L, c, [0.012, 0.06, 0.06], { seg: 12, anelli: 4, ombra: 0 }); }); const ml = sulCapo(sc, L, '#7ad7ff'); ml.material = new T.MeshBasicMaterial({ color: 0x9be6ff }); ml.material.userData.usaEGetta = true; } },
     /* 6 Fiocco */ { pezzi: (p, at, vol, sc) => {
-      const G = new Geo(), c = pT(38, 66, vol + 0.03), n = new V3(c.x - C[0], c.y - C[1], c.z - C[2]).normalize(), lato = new V3(0, 1, 0).cross(n).normalize(), su = n.clone().cross(lato).normalize();
+      const sh = K.sopraCapelli(sc, 38, 66), G = new Geo(), c = pT(38, 66, sh === null ? vol + 0.03 : Math.max(0.02, sh - 0.005)), n = new V3(c.x - C[0], c.y - C[1], c.z - C[2]).normalize(), lato = new V3(0, 1, 0).cross(n).normalize(), su = n.clone().cross(lato).normalize();
       [1, -1].forEach(s => sfera(G, c.clone().add(lato.clone().multiplyScalar(s * 0.075)), [0.07, 0.05, 0.035], { q: new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(lato, su, n)), ombra: 0.35, seg: 12, anelli: 7 }));
       [1, -1].forEach(s => ciocca(G, [c, c.clone().add(lato.clone().multiplyScalar(s * 0.04)).add(su.clone().multiplyScalar(-0.07)), c.clone().add(lato.clone().multiplyScalar(s * 0.06)).add(su.clone().multiplyScalar(-0.12))], { seg: 5, lati: 6, w: 0.05, d: 0.012, dg: 0.012, su: n, radice: 1, punta: 1, coda: 1 }));
       sfera(G, c, [0.03, 0.035, 0.03], { ombra: 0.2 }); sulCapo(sc, G, p.trim); } },

@@ -104,15 +104,17 @@
     const lontano = (x, z, d) => Math.hypot(x - occhio.x, z - occhio.z) > d;
 
     /* la scia di un colpo: un tratto luminoso che corre dalla bocca dell'arma al punto colpito */
-    function scia(x0, y0, z0, x1, y1, z1, forte) {
+    // col = [r, g, b]: il colore dei colpi a energia (Zona Nova): piu' lenti, piu' larghi, ben visibili
+    function scia(x0, y0, z0, x1, y1, z1, forte, col) {
       const dx = x1 - x0, dy = y1 - y0, dz = z1 - z0, L = Math.hypot(dx, dy, dz); if (L < 1.2) return;
-      const vel = 240, p = posto(2, C_.striscia, x0, y0, z0, L / vel + 0.02);
+      const vel = col ? 150 : 240, p = posto(2, C_.striscia, x0, y0, z0, L / vel + 0.02);
       p.tipo = 3; p.dx = dx / L; p.dy = dy / L; p.dz = dz / L; p.L = L; p.vel = vel; p.lung = Math.min(forte ? 12 : 8, L * 0.6); p.w = forte ? 0.045 : 0.03; p.r = 1; p.g = 0.88; p.b = 0.6; p.a = forte ? 1 : 0.85;
+      if (col) { p.r = col[0]; p.g = col[1]; p.b = col[2]; p.w *= 1.6; p.a = 1; }
     }
     /* la fiammata dell'arma di un altro soldato (la mia sta attaccata all'arma: lampoArma) */
-    function lampo(x, y, z, dx, dy, dz) {
-      let p = posto(2, C_.stella, x, y, z, 0.055); p.s0 = 0.34; p.s1 = 0.22; p.rot = rn(0, PI); p.g = 0.92; p.b = 0.72;
-      p = posto(2, C_.alone, x, y, z, 0.07); p.s0 = 0.7; p.s1 = 0.5; p.g = 0.72; p.b = 0.36; p.a = 0.55;
+    function lampo(x, y, z, dx, dy, dz, col) {
+      let p = posto(2, C_.stella, x, y, z, 0.055); p.s0 = 0.34; p.s1 = 0.22; p.rot = rn(0, PI); p.g = 0.92; p.b = 0.72; if (col) { p.r = col[0]; p.g = col[1]; p.b = col[2]; }
+      p = posto(2, C_.alone, x, y, z, 0.07); p.s0 = 0.7; p.s1 = 0.5; p.g = 0.72; p.b = 0.36; p.a = 0.55; if (col) { p.r = col[0]; p.g = col[1]; p.b = col[2]; }
       if (dx !== undefined && !lontano(x, z, 40)) { p = posto(2, C_.lingua, x + dx * 0.2, y + dy * 0.2, z + dz * 0.2, 0.055); p.tipo = 1; p.dx = dx; p.dy = dy; p.dz = dz; p.s0 = p.s1 = 0.26; p.w = 0.09; }
     }
     /* un colpo che arriva su una superficie: polvere, schegge, scintille e il foro che resta */

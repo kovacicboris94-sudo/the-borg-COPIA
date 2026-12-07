@@ -11,6 +11,8 @@
   'use strict';
   const B = window.B3 = window.B3 || {};
   const PI = Math.PI, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  // il corpo: passo = gradino che si sale camminando, alt = altezza in piedi, r = ingombro, rApp = quanto piede serve per stare su un bordo, scala = metri al secondo sulle scalette
+  const FIS = { passo: 0.45, alt: 1.8, r: 0.38, rApp: 0.22, grav: 17, salto: 5.4, scala: 3.2, presa: 0.8 };
 
   /* numeri casuali ripetibili: stesso seme, stessa sequenza (anche su telefoni diversi) */
   function caso(seme) {
@@ -253,7 +255,7 @@
       siti: [{ id: 'A', x: 17, z: -11 }, { id: 'B', x: 15, z: 9 }]
     }
   };
-  const ELENCO_MAPPE = ['borgo', 'cava'];
+  const ELENCO_MAPPE = ['borgo', 'cava'];   // le mappe con piani, tetti e scale si aggiungono da mappe.js
   // dove si nasce: ogni squadra sul suo lato, file di punti dietro le coperture
   function rinascite(mp, team) {
     const s = team ? 1 : -1, out = [];
@@ -262,18 +264,37 @@
   }
   /* tutte le strutture di una mappa (meta' + ribaltata). Memorizzate. */
   const cacheS = new WeakMap();
+  const SPECCHIO = { E: 'O', O: 'E', S: 'N', N: 'S' };
   function strutture(mp) {
     if (mp.lista) return mp.lista;
     if (cacheS.has(mp)) return cacheS.get(mp);
     const out = [];
-    mp.meta.forEach(s => { out.push(Object.assign({}, s)); if (s.sim !== false) out.push(Object.assign({}, s, { x: -s.x, z: -s.z })); });
+    mp.meta.forEach(s => { if (s.t === 'l') return; out.push(Object.assign({}, s)); if (s.sim !== false) out.push(Object.assign({}, s, { x: -s.x, z: -s.z }, s.dir ? { dir: SPECCHIO[s.dir] } : {})); });
     out.forEach((s, i) => { s.i = i; limiti(s); });
     cacheS.set(mp, out); return out;
   }
+  /* y = dove comincia il pezzo (0 = a terra: pavimenti dei piani, passerelle e architravi stanno in alto), h = quanto e' alto */
   function limiti(s) {
     if (s.t === 'b') { s.x0 = s.x - s.w / 2; s.x1 = s.x + s.w / 2; s.z0 = s.z - s.d / 2; s.z1 = s.z + s.d / 2; }
     else { s.x0 = s.x - s.r; s.x1 = s.x + s.r; s.z0 = s.z - s.r; s.z1 = s.z + s.r; }
+    s.y0 = s.y || 0; s.y1 = s.y0 + s.h;
     return s;
+  }
+  /* scalette a pioli: x, z = centro sul muro (o sul bordo della passerella), nx, nz = verso dove si sta per salire, w = larghezza, y0 -> y1 */
+  const cacheL = new WeakMap();
+  function scalette(mp) {
+    if (cacheL.has(mp)) return cacheL.get(mp);
+    const out = [];
+    (mp.meta || []).forEach(s => { if (s.t !== 'l') return; const a = Object.assign({ w: 0.8, y0: 0 }, s); out.push(a); if (s.sim !== false) out.push(Object.assign({}, a, { x: -a.x, z: -a.z, nx: -a.nx, nz: -a.nz })); });
+    cacheL.set(mp, out); return out;
+  }
+  /* una rampa di gradini: (x, z) = centro del bordo dove si comincia a salire, dir = verso dove si sale ('E' +x, 'O' -x, 'S' +z, 'N' -z).
+     Ogni gradino e' un pezzo pieno (alzata 0,3 al massimo, pedata 0,4): si sale camminando. Il piano d'arrivo comincia a n * 0,4 m. */
+  function gradini(x, z, dir, larg, y0, y1, extra) {
+    const n = Math.max(1, Math.ceil((y1 - y0) / 0.3 - 1e-6)), al = (y1 - y0) / n, run = 0.4, out = [];
+    const dx = dir === 'E' ? 1 : dir === 'O' ? -1 : 0, dz = dir === 'S' ? 1 : dir === 'N' ? -1 : 0;
+    for (let k = 1; k <= n; k++) { const c = (k - 0.5) * run; out.push(Object.assign({ t: 'b', tipo: 'gradino', x: +(x + dx * c).toFixed(3), z: +(z + dz * c).toFixed(3), w: dx ? run : larg, d: dx ? larg : run, y: y0, h: +(al * k).toFixed(4), k, n, dir }, extra || {})); }
+    return out;
   }
 
   /* ---------- Ultima Luce: la valle, il bottino e la zona ---------- */
@@ -384,14 +405,142 @@
   const fuoriZona = (z, x, y) => Math.hypot(x - z.x, y - z.z) > z.r;
 
   /* ---------- spazio libero e movimento ---------- */
-  function liberoIn(lista, AX, AZ, x, z, r) {
-    if (Math.abs(x) > AX - r || Math.abs(z) > AZ - r) return false;
+  /* senza y: conta tutto (come una pianta). Con y (i piedi) e alt: conta solo quello che sta tra un passo sopra i piedi e la testa */
+  function liberoIn(lista, AX, AZ, x, z, r, y, alt) { return !chiBlocca(lista, AX, AZ, x, z, r, y, alt); }
+  // il primo pezzo che non lascia stare il cerchio in (x, z): null = libero, BORDO = fuori dal campo
+  const BORDO = { bordo: true };
+  function chiBlocca(lista, AX, AZ, x, z, r, y, alt) {
+    if (Math.abs(x) > AX - r || Math.abs(z) > AZ - r) return BORDO;
+    const su = y === undefined ? -Infinity : y + FIS.passo, testa = y === undefined ? Infinity : y + (alt || FIS.alt);
     for (let i = 0; i < lista.length; i++) {
       const s = lista[i]; if (x < s.x0 - r || x > s.x1 + r || z < s.z0 - r || z > s.z1 + r) continue;
-      if (s.t === 'b') { if (distBox(s, x, z) < r) return false; }
-      else if ((x - s.x) * (x - s.x) + (z - s.z) * (z - s.z) < (r + s.r) * (r + s.r)) return false;
+      // i gradini contano mezzo gradino piu' bassi: e' la rampa (vedi rampa) che li fa salire, non ci si sbatte
+      if ((s.dir ? s.y1 - (s.y1 - s.y0) / (2 * s.k) : s.y1) <= su || s.y0 >= testa) continue;
+      if (s.t === 'b') { if (distBox(s, x, z) < r) return s; }
+      else if ((x - s.x) * (x - s.x) + (z - s.z) * (z - s.z) < (r + s.r) * (r + s.r)) return s;
     }
-    return true;
+    return null;
+  }
+  // verso dove spinge fuori il pezzo s chi sta in (x, z): per scivolarci lungo (attorno a pilastri e serbatoi senza tremare)
+  function normale(s, x, z, AX, AZ) {
+    let nx, nz;
+    if (s.bordo) { nx = Math.abs(x) / AX > Math.abs(z) / AZ ? -Math.sign(x) : 0; nz = nx ? 0 : -Math.sign(z); }
+    else if (s.t === 'b') { nx = x - Math.max(s.x0, Math.min(x, s.x1)); nz = z - Math.max(s.z0, Math.min(z, s.z1)); if (!nx && !nz) { const dx = Math.min(x - s.x0, s.x1 - x), dz = Math.min(z - s.z0, s.z1 - z); if (dx < dz) nx = x - s.x0 < s.x1 - x ? -1 : 1; else nz = z - s.z0 < s.z1 - z ? -1 : 1; } }
+    else { nx = x - s.x; nz = z - s.z; }
+    const l = Math.hypot(nx, nz) || 1; return [nx / l, nz / l];
+  }
+
+  // tocca il cerchio (x, z, r)?
+  const tocca = (s, x, z, r) => x >= s.x0 - r && x <= s.x1 + r && z >= s.z0 - r && z <= s.z1 + r && (s.t === 'b' ? distBox(s, x, z) <= r : Math.hypot(x - s.x, z - s.z) <= s.r + r);
+  /* dove si appoggiano i piedi: il piano piu' alto sotto (x, z) che non supera y di piu' di un passo (0 = terra) */
+  function suolo(lista, x, z, y, r) {
+    r = r === undefined ? FIS.rApp : r; let g = 0;
+    for (let i = 0; i < lista.length; i++) { const s = lista[i]; if (s.y1 > g && s.y1 <= y + FIS.passo + 1e-6 && tocca(s, x, z, r)) { const q = s.dir ? rampa(s, x, z) : s.y1; if (q > g) g = q; } }
+    return g;
+  }
+  /* sui gradini il pavimento e' una rampa: si sale (e si scende) liscio invece che a scatti di 30 cm.
+     L'altezza segue la linea dei gradini (mezzo gradino sopra), mai oltre la cima del gradino toccato. */
+  function rampa(s, x, z) {
+    const dx = s.dir === 'E' ? 1 : s.dir === 'O' ? -1 : 0, dz = s.dir === 'S' ? 1 : s.dir === 'N' ? -1 : 0, run = dx ? s.w : s.d, al = (s.y1 - s.y0) / s.k;
+    const a = (x - s.x) * dx + (z - s.z) * dz + (s.k - 0.5) * run;
+    return Math.min(s.y1, s.y0 + (a / run + 0.5) * al);
+  }
+  /* il soffitto: il fondo piu' basso di quello che sta sopra la testa (Infinity = cielo aperto) */
+  function soffitto(lista, x, z, y, r) {
+    r = r === undefined ? FIS.rApp : r; let c = Infinity;
+    for (let i = 0; i < lista.length; i++) { const s = lista[i]; if (s.y0 < c && s.y0 > y + FIS.passo && tocca(s, x, z, r)) c = s.y0; }
+    return c;
+  }
+  // un punto e' dentro un pezzo? (granate)
+  function dentro(lista, x, y, z) {
+    for (let i = 0; i < lista.length; i++) { const s = lista[i]; if (y < s.y0 || y > s.y1 || x < s.x0 || x > s.x1 || z < s.z0 || z > s.z1) continue; if (s.t === 'b' || Math.hypot(x - s.x, z - s.z) < s.r) return s; }
+    return null;
+  }
+
+  /* ---------- il corpo: camminare, gradini, salti, cadute e scalette (uguale per il giocatore e per i bot) ---------- */
+  // la scaletta qui vicino: davanti (fino a 0,8 m dal muro) e tra la sua base e la cima
+  function scalaVicina(scal, x, z, y) {
+    if (!scal) return null;
+    for (let i = 0; i < scal.length; i++) {
+      const L = scal[i], dx = x - L.x, dz = z - L.z, dn = dx * L.nx + dz * L.nz, u = -dx * L.nz + dz * L.nx;
+      if (dn > -0.15 && dn < FIS.presa && Math.abs(u) < L.w / 2 + 0.2 && y > L.y0 - 0.1 && y < L.y1 + 0.3) return L;
+    }
+    return null;
+  }
+  function muovi3(m, s, dx, dz, aTerra) {
+    const R = m.r || FIS.r, n = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dz)) / 0.15)), sx = dx / n, sz = dz / n, alt = s.alt || FIS.alt; let mosso = false;
+    for (let i = 0; i < n; i++) {
+      let ok = false;
+      const blocco = chiBlocca(m.lista, m.AX, m.AZ, s.x + sx, s.z + sz, R, s.y, alt);
+      if (!blocco) { s.x += sx; s.z += sz; ok = true; }
+      else {
+        // prima si scivola lungo il pezzo che blocca (tangente), poi lungo gli assi, poi girando un poco
+        const n = normale(blocco, s.x, s.z, m.AX, m.AZ), dn = sx * n[0] + sz * n[1];
+        if (dn < 0) { const tx = sx - n[0] * dn, tz = sz - n[1] * dn; if (tx * tx + tz * tz > 1e-8 && liberoIn(m.lista, m.AX, m.AZ, s.x + tx, s.z + tz, R, s.y, alt)) { s.x += tx; s.z += tz; ok = true; } }
+      }
+      if (!ok) {
+        if (Math.abs(sx) > 1e-5 && liberoIn(m.lista, m.AX, m.AZ, s.x + sx, s.z, R, s.y, alt)) { s.x += sx; ok = true; }
+        if (Math.abs(sz) > 1e-5 && liberoIn(m.lista, m.AX, m.AZ, s.x, s.z + sz, R, s.y, alt)) { s.z += sz; ok = true; }
+        // contro uno spigolo: si scivola di lato girando un poco
+        if (!ok) for (const a of [0.35, -0.35, 0.7, -0.7]) { const c = Math.cos(a) * 0.8, n = Math.sin(a) * 0.8, qx = sx * c - sz * n, qz = sx * n + sz * c; if (liberoIn(m.lista, m.AX, m.AZ, s.x + qx, s.z + qz, R, s.y, alt)) { s.x += qx; s.z += qz; ok = true; break; } }
+      }
+      if (!ok) break; mosso = true;
+      if (aTerra) { const g = suolo(m.lista, s.x, s.z, s.y); if (g > s.y) s.y = g; }   // il gradino si sale camminando
+    }
+    return mosso;
+  }
+  /* un passo di fisica. m = { lista, scal, AX, AZ }, s = soldato { x, y, z, vy, alt, scala }, c = { vx, vz (m/s), salta }.
+     Restituisce { mosso, aTerra, scala } */
+  function passoFisico(m, s, c, dt) {
+    // stacco dalla scaletta col salto: una spinta all'indietro che si spegne piano (niente teletrasporto) e per un attimo non ci si riaggrappa
+    if (s.stacco > 0) { const k = s.stacco / 0.4; c = Object.assign({}, c, { vx: (c.vx || 0) + s.spx * k, vz: (c.vz || 0) + s.spz * k }); s.stacco = Math.max(0, s.stacco - dt); }
+    const sp = Math.hypot(c.vx || 0, c.vz || 0);
+    let terra = suolo(m.lista, s.x, s.z, s.y);
+    const aTerra = s.y <= terra + 0.02 && (s.vy || 0) <= 0;
+    // --- la scaletta ---
+    let L = s.scala && scalaVicina([s.scala], s.x, s.z, s.y) ? s.scala : null;
+    if (!L && !(s.stacco > 0)) {
+      const q = scalaVicina(m.scal, s.x, s.z, s.y);
+      if (q) {
+        const verso = sp > 0.1 ? -((c.vx || 0) * q.nx + (c.vz || 0) * q.nz) / sp : 0;
+        if ((verso > 0.35 && s.y < q.y1 - 0.05) || (!aTerra && (s.vy || 0) <= 0 && s.y > q.y0 + 0.3 && s.y < q.y1 - 0.02)) L = q;
+      }
+    }
+    if (L && c.salta && s.y > L.y0 + 0.2) { s.scala = null; s.vy = FIS.salto * 0.5; s.stacco = 0.4; s.spx = L.nx * 3.5; s.spz = L.nz * 3.5; L = null; c = Object.assign({}, c, { salta: false }); }
+    if (L) {
+      s.scala = L; s.vy = 0;
+      const verso = sp > 0.1 ? -((c.vx || 0) * L.nx + (c.vz || 0) * L.nz) / sp : 0;
+      // ci si tiene alla scaletta: davanti al muro, in mezzo ai montanti
+      const dx = s.x - L.x, dz = s.z - L.z, dn = dx * L.nx + dz * L.nz, u = -dx * L.nz + dz * L.nx, k = Math.min(1, dt * 10);
+      const dn2 = dn + ((m.r || FIS.r) + 0.08 - dn) * k, u2 = u * (1 - k);
+      s.x = L.x + L.nx * dn2 - L.nz * u2; s.z = L.z + L.nz * dn2 + L.nx * u2;
+      if (Math.abs(verso) > 0.2) s.y += Math.sign(verso) * FIS.scala * dt;
+      if (s.y >= L.y1) {
+        s.y = L.y1;
+        // in cima: chi spinge verso il muro scende sul tetto
+        if (verso > 0.2) { s.scala = null; muovi3(m, s, (c.vx || 0) * dt, (c.vz || 0) * dt, true); }
+        return { mosso: true, aTerra: false, scala: true };
+      }
+      terra = suolo(m.lista, s.x, s.z, s.y);
+      if (s.y <= terra) { s.y = terra; if (verso <= 0.2) s.scala = null; }   // giu' in fondo si lascia la scaletta
+      return { mosso: true, aTerra: s.y <= terra, scala: !!s.scala };
+    }
+    s.scala = null;
+    // --- camminare ---
+    const mosso = sp > 1e-4 ? muovi3(m, s, (c.vx || 0) * dt, (c.vz || 0) * dt, aTerra) : false;
+    // --- salto, caduta, gradini in discesa ---
+    terra = suolo(m.lista, s.x, s.z, s.y);
+    if (c.salta && aTerra) s.vy = FIS.salto;
+    if ((s.vy || 0) > 0 || s.y > terra + 0.001) {
+      if ((s.vy || 0) <= 0 && aTerra && s.y - terra <= FIS.passo + 0.01) { s.y = terra; s.vy = 0; }
+      else {
+        s.vy = (s.vy || 0) - FIS.grav * dt; let ny = s.y + s.vy * dt;
+        if (s.vy > 0) { const tetto = soffitto(m.lista, s.x, s.z, s.y, (m.r || FIS.r) * 0.8); if (ny + (s.alt || FIS.alt) > tetto) { ny = Math.max(s.y, tetto - (s.alt || FIS.alt)); s.vy = 0; } }
+        if (ny <= terra) { ny = terra; s.vy = 0; }
+        s.y = ny;
+      }
+    } else { s.y = terra; s.vy = 0; }
+    return { mosso, aTerra: s.y <= terra + 0.001 && s.vy <= 0, scala: false };
   }
 
   /* ---------- colpi: raggio contro strutture e soldati ----------
@@ -407,8 +556,8 @@
     if (tmax < 0) return Infinity;
     return tmin >= 0 ? tmin : 0;
   }
-  function raggioCil(ox, oy, oz, dx, dy, dz, cx, cz, r, h) {
-    let best = Infinity;
+  function raggioCil(ox, oy, oz, dx, dy, dz, cx, cz, r, h, y0) {
+    let best = Infinity; if (y0) { oy -= y0; }
     const px = ox - cx, pz = oz - cz, a = dx * dx + dz * dz, b = 2 * (px * dx + pz * dz), c = px * px + pz * pz - r * r;
     if (c <= 0 && oy >= 0 && oy <= h) return 0;
     if (a > 1e-9) { const D = b * b - 4 * a * c; if (D >= 0) { const t = (-b - Math.sqrt(D)) / (2 * a); if (t >= 0) { const y = oy + dy * t; if (y >= 0 && y <= h) best = t; } } }
@@ -419,8 +568,8 @@
     let best = max;
     const ex = o.x + d.x * max, ez = o.z + d.z * max, bx0 = Math.min(o.x, ex), bx1 = Math.max(o.x, ex), bz0 = Math.min(o.z, ez), bz1 = Math.max(o.z, ez);
     for (let i = 0; i < lista.length; i++) {
-      const s = lista[i]; if (s.x1 < bx0 || s.x0 > bx1 || s.z1 < bz0 || s.z0 > bz1) continue;
-      const t = s.t === 'b' ? raggioBox(o.x, o.y, o.z, d.x, d.y, d.z, s.x0, 0, s.z0, s.x1, s.h, s.z1) : raggioCil(o.x, o.y, o.z, d.x, d.y, d.z, s.x, s.z, s.r, s.h);
+      const s = lista[i]; if (s.passa || s.x1 < bx0 || s.x0 > bx1 || s.z1 < bz0 || s.z0 > bz1) continue;   // passa = ringhiere: i colpi passano tra le sbarre
+      const t = s.t === 'b' ? raggioBox(o.x, o.y, o.z, d.x, d.y, d.z, s.x0, s.y0 || 0, s.z0, s.x1, s.y1 === undefined ? s.h : s.y1, s.z1) : raggioCil(o.x, o.y, o.z, d.x, d.y, d.z, s.x, s.z, s.r, s.h, s.y0 || 0);
       if (t < best) best = t;
     }
     return best;
@@ -448,54 +597,162 @@
   }
   const direzione = (yaw, pitch) => ({ x: Math.sin(yaw) * Math.cos(pitch), y: Math.sin(pitch), z: Math.cos(yaw) * Math.cos(pitch) });
 
-  /* ---------- percorsi dei bot (griglia e A*) ---------- */
+  /* ---------- percorsi dei bot: griglia a piani e A* ----------
+     Ogni cella puo' avere piu' "posti" uno sopra l'altro (terra, gradini, pavimento del primo piano, tetto...).
+     Da un posto si va a quello accanto camminando (dislivello fino a un passo), saltando (su un gradino alto fino a 1 m
+     o sopra un vuoto fino a 2 m), lasciandosi cadere (fino a 8 m) o con una scaletta. Le mappe vecchie (senza piani) hanno
+     solo la terra: per loro e' la griglia di sempre. */
+  const MOSSE = ['cammina', 'giu', 'salto', 'scala'];
   function griglia(mp, passo, r) {
     passo = passo || 1; r = r === undefined ? 0.5 : r;
-    const lista = strutture(mp), W = Math.floor(2 * mp.AX / passo), H = Math.floor(2 * mp.AZ / passo), b = new Uint8Array(W * H);
-    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const x = -mp.AX + (i + 0.5) * passo, z = -mp.AZ + (j + 0.5) * passo; b[j * W + i] = liberoIn(lista, mp.AX, mp.AZ, x, z, r) ? 0 : 1; }
-    return { W, H, passo, AX: mp.AX, AZ: mp.AZ, b };
+    const lista = strutture(mp), scal = scalette(mp), W = Math.floor(2 * mp.AX / passo), H = Math.floor(2 * mp.AZ / passo), piani = !!mp.piani;
+    const nx = [], nz = [], ny = [], rp = [], inizio = new Int32Array(W * H + 1);
+    // i pezzi vicini a ogni quadrato di 2 m (per non guardare tutta la mappa a ogni prova)
+    const QB = 2, BW = Math.ceil(2 * mp.AX / QB) + 1, BH = Math.ceil(2 * mp.AZ / QB) + 1, secchi = [];
+    for (let j = 0; j < BH; j++) for (let i = 0; i < BW; i++) { const x0 = -mp.AX + i * QB - 1.2, z0 = -mp.AZ + j * QB - 1.2, x1 = x0 + QB + 2.4, z1 = z0 + QB + 2.4; secchi.push(lista.filter(s => s.x1 >= x0 && s.x0 <= x1 && s.z1 >= z0 && s.z0 <= z1)); }
+    const vic = (x, z) => secchi[clamp(Math.floor((z + mp.AZ) / QB), 0, BH - 1) * BW + clamp(Math.floor((x + mp.AX) / QB), 0, BW - 1)];
+    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+      const k = j * W + i, x = -mp.AX + (i + 0.5) * passo, z = -mp.AZ + (j + 0.5) * passo; inizio[k] = nx.length;
+      const alt = [0], lv = vic(x, z);
+      const rampe = [];   // sui gradini: l'altezza della rampa in questo punto (vedi rampa)
+      if (piani) for (let q = 0; q < lv.length; q++) { const s = lv[q]; if (s.t !== 'b' || x < s.x0 || x > s.x1 || z < s.z0 || z > s.z1) continue; if (s.dir) { const y = suolo(lv, x, z, s.y1, 0); if (alt.indexOf(y) < 0) { alt.push(y); rampe.push(y); } } else if (Math.min(s.w, s.d) >= 0.5 && alt.indexOf(s.y1) < 0) alt.push(s.y1); }   // sopra ringhiere e parapetti non ci si ferma
+      alt.sort((a, b) => a - b);
+      for (const y of alt) {
+        if (piani ? !liberoIn(lv, mp.AX, mp.AZ, x, z, rampe.indexOf(y) < 0 ? r : Math.min(r, 0.3), y, FIS.alt) : !liberoIn(lv, mp.AX, mp.AZ, x, z, r)) continue;
+        if (piani && suolo(lv, x, z, y, 0) !== y) continue;   // davvero appoggiati li'
+        nx.push(x); nz.push(z); ny.push(y); rp.push(rampe.indexOf(y) >= 0 ? 1 : 0);
+      }
+    }
+    inizio[W * H] = nx.length;
+    const N = nx.length, g = { W, H, passo, AX: mp.AX, AZ: mp.AZ, N, nx: Float32Array.from(nx), nz: Float32Array.from(nz), ny: Float32Array.from(ny), inizio, piani };
+    // vecchio formato: celle bloccate a terra
+    g.b = new Uint8Array(W * H).fill(1); for (let k = 0; k < W * H; k++) for (let n = inizio[k]; n < inizio[k + 1]; n++) if (ny[n] === 0) g.b[k] = 0;
+    // archi
+    const da = [], ar = [], co = [], ti = [], posto = (i, j, y, tol) => { if (i < 0 || j < 0 || i >= W || j >= H) return -1; const k = j * W + i; let best = -1, bd = tol; for (let n = inizio[k]; n < inizio[k + 1]; n++) { const d = Math.abs(ny[n] - y); if (d <= bd) { bd = d; best = n; } } return best; };
+    const posti = (i, j) => { if (i < 0 || j < 0 || i >= W || j >= H) return []; const k = j * W + i, o = []; for (let n = inizio[k]; n < inizio[k + 1]; n++) o.push(n); return o; };
+    const arco = (a, b, c, t) => { da.push(a); ar.push(b); co.push(c); ti.push(t); };
+    // il tratto da a a b e' libero all'altezza y (passaggio stretto: raggio 0.3)
+    const libero = (x0, z0, x1, z1, y) => { const L = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.ceil(L / 0.25)); for (let q = 1; q < n; q++) { const f = q / n, x = x0 + (x1 - x0) * f, z = z0 + (z1 - z0) * f; if (!liberoIn(vic(x, z), mp.AX, mp.AZ, x, z, 0.3, y, FIS.alt)) return false; } return true; };
+    const sotto = (x, z, y) => suolo(vic(x, z), x, z, y, 0.05) >= y - 0.05;   // c'e' un pavimento a quell'altezza
+    // per saltare o cadere da a a b serve aria libera dal piano piu' basso fino alla testa sul piano piu' alto
+    const colonna = (a, b) => { const lo = ny[a] < ny[b] ? a : b, hi = lo === a ? b : a; return liberoIn(vic(nx[lo], nz[lo]), mp.AX, mp.AZ, nx[lo], nz[lo], 0.3, ny[lo], ny[hi] - ny[lo] + FIS.alt); };
+    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) for (const a of posti(i, j)) {
+      const ya = ny[a];
+      // salti e cadute partono solo dal bordo di un piano (accanto c'e' un vuoto o un dislivello)
+      let bordo = false; if (piani) for (let dj = -1; dj <= 1 && !bordo; dj++) for (let di = -1; di <= 1; di++) if ((di || dj) && posto(i + di, j + dj, ya, FIS.passo) < 0) { bordo = true; break; }
+      for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+        if (!di && !dj) continue;
+        const diag = di && dj, base = diag ? 1.414 : 1;
+        for (const b of posti(i + di, j + dj)) {
+          const dy = ny[b] - ya;
+          if (Math.abs(dy) <= FIS.passo + 1e-6 || ((rp[a] || rp[b]) && Math.abs(dy) <= 0.65)) {   // sulla rampa dei gradini si cammina anche se sale di piu'
+            // niente angoli tagliati: anche le due celle di lato devono avere un posto a quell'altezza
+            if (diag && (posto(i + di, j, ya, FIS.passo) < 0 || posto(i, j + dj, ya, FIS.passo) < 0)) continue;
+            arco(a, b, base + Math.abs(dy), 0);
+          } else if (piani && dy > 0 && dy <= 1.0 && colonna(a, b) && libero(nx[a], nz[a], nx[b], nz[b], ny[b])) arco(a, b, base + 3, 2);
+          else if (piani && dy < 0 && dy >= -8 && colonna(a, b) && libero(nx[a], nz[a], nx[b], nz[b], ya)) arco(a, b, base + 1 - dy * 0.3, 1);
+        }
+        if (!piani || !bordo) continue;
+        // due o piu' celle in la': caduta da un bordo, salto su un gradino alto o sopra un vuoto
+        for (let d = 2; d <= 4; d++) {
+          const ii = i + di * d, jj = j + dj * d, dist = d * base * passo;
+          for (const b of posti(ii, jj)) {
+            const dy = ny[b] - ya, mezzo = { x: (nx[a] + nx[b]) / 2, z: (nz[a] + nz[b]) / 2 };
+            if (Math.abs(dy) <= FIS.passo && sotto(mezzo.x, mezzo.z, ya)) continue;   // ci si arriva camminando
+            if (Math.abs(dy) > 0.05 && !colonna(a, b)) continue;
+            if (dy < -FIS.passo && dy >= -8 && dist <= 1.05 && libero(nx[a], nz[a], nx[b], nz[b], ya)) arco(a, b, d * base + 1 - dy * 0.3, 1);
+            else if (dy > FIS.passo && dy <= 1.0 && dist <= 1.05 && libero(nx[a], nz[a], nx[b], nz[b], ny[b])) arco(a, b, d * base + 3, 2);
+            else if (dy <= 0.3 && dy >= -6 && dist <= 2.05 && libero(nx[a], nz[a], nx[b], nz[b], ya + 0.3)) arco(a, b, d * base * 1.5 + 3 - Math.min(0, dy) * 0.3, 2);
+          }
+        }
+      }
+    }
+    // scalette: dal piede alla cima e ritorno
+    g.scal = scal.map(L => {
+      const cel = (x, z) => [clamp(Math.floor((x + mp.AX) / passo), 0, W - 1), clamp(Math.floor((z + mp.AZ) / passo), 0, H - 1)];
+      const vicino = (x, z, y) => { const [ci, cj] = cel(x, z); let best = -1, bd = 9; for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) for (const n of posti(ci + di, cj + dj)) { if (Math.abs(ny[n] - y) > 0.1) continue; const d = Math.hypot(nx[n] - x, nz[n] - z); if (d < bd) { bd = d; best = n; } } return best; };
+      const a = vicino(L.x + L.nx * 0.7, L.z + L.nz * 0.7, L.y0), b = vicino(L.x - L.nx * 0.55, L.z - L.nz * 0.55, L.y1);
+      if (a >= 0 && b >= 0) { const c = (L.y1 - L.y0) * 1.3 + 2; arco(a, b, c, 3); arco(b, a, c, 3); }
+      return [a, b];
+    });
+    // archi raccolti per partenza
+    const E = da.length, cnt = new Int32Array(N + 1); for (let e = 0; e < E; e++) cnt[da[e] + 1]++; for (let n = 0; n < N; n++) cnt[n + 1] += cnt[n];
+    const ea = new Int32Array(E), ec = new Float32Array(E), et = new Uint8Array(E), pos = cnt.slice(0, N);
+    for (let e = 0; e < E; e++) { const q = pos[da[e]]++; ea[q] = ar[e]; ec[q] = co[e]; et[q] = ti[e]; }
+    Object.assign(g, { ep: cnt, ea, ec, et, E, vic, AXm: mp.AX, AZm: mp.AZ });
+    return g;
   }
   const cella = (g, x, z) => [clamp(Math.floor((x + g.AX) / g.passo), 0, g.W - 1), clamp(Math.floor((z + g.AZ) / g.passo), 0, g.H - 1)];
   const centro = (g, i, j) => ({ x: -g.AX + (i + 0.5) * g.passo, z: -g.AZ + (j + 0.5) * g.passo });
   const bloccata = (g, i, j) => i < 0 || j < 0 || i >= g.W || j >= g.H || g.b[j * g.W + i] === 1;
-  // cella libera piu' vicina (se il punto e' dentro un ostacolo)
-  function liberaVicina(g, i, j) {
-    if (!bloccata(g, i, j)) return [i, j];
-    for (let k = 1; k < 12; k++) for (let a = -k; a <= k; a++) for (const [x, y] of [[i + a, j - k], [i + a, j + k], [i - k, j + a], [i + k, j + a]]) if (!bloccata(g, x, y)) return [x, y];
-    return null;
+  // il posto della griglia piu' vicino a un punto (x, z, y): prima l'altezza giusta, poi la distanza
+  function postoVicino(g, p, raggio) {
+    const [i, j] = cella(g, p.x, p.z), y = p.y || 0; let best = -1, bv = Infinity;
+    for (let k = 0; k <= (raggio || 12) && (best < 0 || k <= 2); k++) for (let dj = -k; dj <= k; dj++) for (let di = -k; di <= k; di++) {
+      if (Math.max(Math.abs(di), Math.abs(dj)) !== k) continue; const ii = i + di, jj = j + dj; if (ii < 0 || jj < 0 || ii >= g.W || jj >= g.H) continue;
+      const c = jj * g.W + ii; for (let n = g.inizio[c]; n < g.inizio[c + 1]; n++) { const dy = g.ny[n] - y, v = Math.hypot(g.nx[n] - p.x, g.nz[n] - p.z) + (dy > FIS.passo ? 6 + dy * 3 : Math.abs(dy) * 2.5); if (v < bv) { bv = v; best = n; } }
+    }
+    return best;
   }
+  // via = [{ x, z, y, t }]: t = come ci si arriva ('cammina', 'giu', 'salto', 'scala')
   function percorso(g, da, a, maxNodi) {
-    const s0 = liberaVicina(g, ...cella(g, da.x, da.z)), s1 = liberaVicina(g, ...cella(g, a.x, a.z)); if (!s0 || !s1) return null;
-    const W = g.W, N = W * g.H, st = s0[1] * W + s0[0], fi = s1[1] * W + s1[0];
-    if (st === fi) return [{ x: a.x, z: a.z }];
-    const gs = new Float32Array(N).fill(Infinity), da0 = new Int32Array(N).fill(-1), chiuso = new Uint8Array(N);
+    const st = postoVicino(g, da), fi = postoVicino(g, a); if (st < 0 || fi < 0) return null;
+    if (st === fi) return [{ x: a.x, z: a.z, y: g.ny[fi], t: 'cammina' }];
+    const N = g.N, gs = new Float32Array(N).fill(Infinity), da0 = new Int32Array(N).fill(-1), dt0 = new Uint8Array(N), chiuso = new Uint8Array(N);
     const heap = [], push = (k, f) => { heap.push([f, k]); let i = heap.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; const q = heap[p]; heap[p] = heap[i]; heap[i] = q; i = p; } };
     const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === i) break; const q = heap[m]; heap[m] = heap[i]; heap[i] = q; i = m; } } return top; };
-    const hx = s1[0], hz = s1[1], h = k => { const dx = Math.abs(k % W - hx), dz = Math.abs(((k / W) | 0) - hz); return Math.max(dx, dz) + 0.414 * Math.min(dx, dz); };
+    const hx = g.nx[fi], hz = g.nz[fi], hy = g.ny[fi], h = k => { const dx = Math.abs(g.nx[k] - hx) / g.passo, dz = Math.abs(g.nz[k] - hz) / g.passo; return Math.max(dx, dz) + 0.414 * Math.min(dx, dz) + Math.abs(g.ny[k] - hy) * 0.5; };
     gs[st] = 0; push(st, h(st)); let nodi = 0, trovato = false;
     while (heap.length) {
       const [, k] = pop(); if (chiuso[k]) continue; chiuso[k] = 1;
       if (k === fi) { trovato = true; break; }
       if (++nodi > (maxNodi || 60000)) break;
-      const i = k % W, j = (k / W) | 0;
-      for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
-        if (!di && !dj) continue; const ni = i + di, nj = j + dj; if (bloccata(g, ni, nj)) continue;
-        if (di && dj && (bloccata(g, i + di, j) || bloccata(g, i, j + dj))) continue;   // niente angoli tagliati
-        const nk = nj * W + ni, c = gs[k] + (di && dj ? 1.414 : 1); if (c < gs[nk]) { gs[nk] = c; da0[nk] = k; push(nk, c + h(nk)); }
-      }
+      for (let e = g.ep[k]; e < g.ep[k + 1]; e++) { const nk = g.ea[e], c = gs[k] + g.ec[e]; if (c < gs[nk]) { gs[nk] = c; da0[nk] = k; dt0[nk] = g.et[e]; push(nk, c + h(nk)); } }
     }
     if (!trovato) return null;
-    const celle = []; for (let k = fi; k !== -1; k = da0[k]) celle.push(k); celle.reverse();
-    // si tengono solo i punti dove cambia direzione, saltando quelli in linea retta libera
-    const pt = celle.map(k => centro(g, k % W, (k / W) | 0)); pt[pt.length - 1] = { x: a.x, z: a.z };
+    const nodi_ = []; for (let k = fi; k !== -1; k = da0[k]) nodi_.push(k); nodi_.reverse();
+    const pt = nodi_.map(k => ({ x: g.nx[k], z: g.nz[k], y: g.ny[k], t: MOSSE[dt0[k]] })); pt[0].t = 'cammina';
+    pt[pt.length - 1] = { x: a.x, z: a.z, y: pt[pt.length - 1].y, t: pt[pt.length - 1].t };
+    // si tengono solo i punti dove cambia direzione, saltando quelli in linea retta libera sullo stesso piano
+    // se il bot non sta proprio sul primo posto, ci passa prima (cosi' non taglia gli spigoli)
     const out = []; let cur = 0;
-    while (cur < pt.length - 1) { let nx = pt.length - 1; while (nx > cur + 1 && !lineaLibera(g, pt[cur], pt[nx])) nx--; out.push(pt[nx]); cur = nx; }
+    if (Math.hypot(da.x - pt[0].x, da.z - pt[0].z) > 0.3 && !lineaLibera(g, { x: da.x, z: da.z, y: pt[0].y }, pt[Math.min(1, pt.length - 1)])) out.push(pt[0]);
+    while (cur < pt.length - 1) {
+      let nx = cur + 1;
+      for (let q = pt.length - 1; q > cur + 1; q--) {
+        let piatto = true; for (let r = cur + 1; r <= q; r++) if (pt[r].t !== 'cammina' || Math.abs(pt[r].y - pt[cur].y) > 0.01) { piatto = false; break; }
+        if (piatto && lineaLibera(g, pt[cur], pt[q])) { nx = q; break; }
+      }
+      out.push(pt[nx]); cur = nx;
+    }
     return out;
   }
+  // in linea retta da a a b sullo stesso piano: ogni punto ha un posto della griglia e c'e' spazio per il corpo intero
   function lineaLibera(g, a, b) {
-    const L = Math.hypot(b.x - a.x, b.z - a.z), n = Math.max(1, Math.ceil(L / (g.passo * 0.45)));
-    for (let k = 1; k < n; k++) { const x = a.x + (b.x - a.x) * k / n, z = a.z + (b.z - a.z) * k / n, [i, j] = cella(g, x, z); if (bloccata(g, i, j)) return false; }
+    const y = a.y || 0, L = Math.hypot(b.x - a.x, b.z - a.z), n = Math.max(1, Math.ceil(L / Math.min(0.2, g.passo * 0.45)));
+    for (let k = 1; k < n; k++) {
+      const x = a.x + (b.x - a.x) * k / n, z = a.z + (b.z - a.z) * k / n, [i, j] = cella(g, x, z), c = j * g.W + i; let ok = false;
+      for (let q = g.inizio[c]; q < g.inizio[c + 1]; q++) if (Math.abs(g.ny[q] - y) < 0.01) { ok = true; break; }
+      if (!ok) return false;
+      if (g.vic && !liberoIn(g.vic(x, z), g.AXm, g.AZm, x, z, FIS.r + 0.04, y, FIS.alt)) return false;
+    }
     return true;
+  }
+  /* dove si arriva partendo da certi posti (avanti = seguendo gli archi, indietro = al contrario) */
+  function raggiungibili(g, partenze, indietro) {
+    const vis = new Uint8Array(g.N), coda = partenze.filter(k => k >= 0); coda.forEach(k => { vis[k] = 1; });
+    let inv = null;
+    if (indietro) { inv = Array.from({ length: g.N }, () => []); for (let k = 0; k < g.N; k++) for (let e = g.ep[k]; e < g.ep[k + 1]; e++) inv[g.ea[e]].push(k); }
+    while (coda.length) { const k = coda.pop(); if (indietro) { for (const q of inv[k]) if (!vis[q]) { vis[q] = 1; coda.push(q); } } else for (let e = g.ep[k]; e < g.ep[k + 1]; e++) { const q = g.ea[e]; if (!vis[q]) { vis[q] = 1; coda.push(q); } } }
+    return vis;
+  }
+  /* un bot segue la via: dove spingere e quando saltare. Restituisce { mx, mz, salta, arrivato } */
+  function guida(s, p) {
+    if (!p) return { mx: 0, mz: 0, salta: false, arrivato: true };
+    const dx = p.x - s.x, dz = p.z - s.z, d = Math.hypot(dx, dz), dy = (p.y || 0) - s.y;
+    if (d < 0.3 && dy < 0.6 && dy > -1.2) return { mx: 0, mz: 0, salta: false, arrivato: true };
+    if (d < 0.15) return { mx: 0, mz: 0, salta: false, arrivato: dy > -2 };
+    return { mx: dx / d, mz: dz / d, salta: p.t === 'salto' && !s.scala && d < (dy > FIS.passo ? 1.3 : 2.4) && d > 0.35, arrivato: false };
   }
 
   /* ---------- grado del giocatore (punti esperienza) ---------- */
@@ -531,7 +788,8 @@
     MODALITA, ORDINE, limiteScontro, esitoScontro, DOMINIO, aggLampione, puntiDominio, esitoDominio,
     SIGILLO, attaccaNelRound, esitoSigillo, fineSigillo,
     MAPPE, ELENCO_MAPPE, rinascite, strutture, ULTIMA, mappaUltima, bottinoUltima, partenzeUltima, cerchiZona, zona, fuoriZona,
-    liberoIn, ostacolo, colpisceSoldato, colpo, vista, direzione, SAGOMA, griglia, cella, percorso, lineaLibera,
+    liberoIn, ostacolo, colpisceSoldato, colpo, vista, direzione, SAGOMA, griglia, cella, percorso, lineaLibera, postoVicino, raggiungibili, guida,
+    FIS, suolo, soffitto, dentro, scalette, scalaVicina, passoFisico, muovi3, gradini, limiti,
     XP, GRADI, grado, premio, LIVELLI
   };
 })();

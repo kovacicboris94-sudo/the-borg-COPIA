@@ -54,6 +54,7 @@ prova('lo stile moderno e\' acceso e i contorni neri da fumetto sono spenti', B.
 prova('il contesto "di prima" e\' davvero quello medievale (niente B.Moderno)', !VECCHIO.B3.Moderno);
 prova('la notte e\' viola (cielo prugna)', B.CFG.atmosfere.notte.cieloBasso === '#3a1d6e');
 prova('pavimento e fontana della piazza sono quelli nuovi', B.PM.suolo === B.Moderno.suolo && B.PM.fontana === B.Moderno.fontana);
+{ const L = B.Moderno.lastre(); prova('le lastre del pavimento sono nitide da vicino: texture 2048 px, rilievo 512 px, filtro anisotropo al massimo (' + L.map.image.width + ')', L.map.image.width === 2048 && L.map.image.height === 2048 && L.normal.image.width === 512 && L.map.anisotropy === 16 && L.normal.anisotropy === 16); }
 
 /* ---------- mura, torri e ingresso: si cammina come prima ---------- */
 console.log('Mura e ingresso');

@@ -30,7 +30,8 @@
       { id: 'mercato', t: 'Compra o vendi qualcosa al mercatino', ev: 'mercato', n: 1, r: 20 },
       { id: 'scacchi', t: 'Gioca una partita a scacchi', ev: 'scacchi', n: 1, r: 25 },
       { id: 'fronte', t: 'Gioca una partita al Fronte della Cometa', ev: 'fronte', n: 1, r: 25 },
-      { id: 'barca', t: 'Fai una corsa in barca nella Sala Giochi', ev: 'barca', n: 1, r: 25 }
+      { id: 'barca', t: 'Fai una corsa in barca nella Sala Giochi', ev: 'barca', n: 1, r: 25 },
+      { id: 'nova', t: 'Lanciati in una partita a Zona Nova', ev: 'nova', n: 1, r: 25 }
     ],
     settimanale: { t: 'Completa 5 missioni quotidiane in una settimana', n: 5, coins: Math.round(B.Eco.quota('missioni') * 1.5 / 5) * 5, premio: 'statua' },
     serieLunga: { giorni: 7, premio: 'lanterna' },
