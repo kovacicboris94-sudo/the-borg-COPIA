@@ -368,7 +368,7 @@
     if (p.arredi) { if (B.NegozioArredi) B.NegozioArredi.apri(); return; }
     if (p.biblioteca) { if (B.Biblioteca) B.Biblioteca.apri(); return; }
     if (p.sito) { if (B.Sito) B.Sito.apri(); return; }
-    if (p.gioco) { const gm = p.gioco === 'paintball' ? B.Paintball : p.gioco === 'raid' ? B.Raid : p.gioco === 'nascondino' ? B.Nascondino : p.gioco === 'scacchi' ? B.Scacchi : p.gioco === 'fronte' ? B.Fronte : p.gioco === 'barca' ? B.Barca : B.Kart; if (gm) gm.avvia(); return; }
+    if (p.gioco) { const gm = p.gioco === 'paintball' ? B.Paintball : p.gioco === 'raid' ? B.Raid : p.gioco === 'nascondino' ? B.Nascondino : p.gioco === 'scacchi' ? B.Scacchi : p.gioco === 'fronte' ? B.Fronte : p.gioco === 'nova' ? B.Nova : p.gioco === 'barca' ? B.Barca : B.Kart; if (gm) gm.avvia(); return; }
     if (!p.verso) { G.emetti('toast', p.nome + ': non ancora disponibile (dimostrativo)'); return; }
     G.emetti('transizione', () => entraStanza(p.verso, p.arrivo || (p.verso === 'casa' ? stanze.casa.spawn : { x: 12.4, z: -4.3, yaw: PI / 4 })));
   }

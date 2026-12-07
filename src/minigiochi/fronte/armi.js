@@ -664,6 +664,13 @@
     pistola: (o, t, v, l) => { rumore(o, t, 'bandpass', l ? 800 : 1500, 0.9, 0.32 * v, 0.075); tono(o, t, 230, 80, 0.2 * v, 0.07); },
     pistolaGrossa: (o, t, v, l) => { rumore(o, t, 'bandpass', l ? 600 : 1050, 0.8, 0.36 * v, 0.1); tono(o, t, 165, 55, 0.3 * v, 0.1); rumore(o, t + 0.02, 'lowpass', 450, 0, 0.06 * v, 0.18); },
     revolver: (o, t, v, l) => { if (!l) rumore(o, t, 'bandpass', 3400, 7, 0.06 * v, 0.02); rumore(o, t + 0.012, 'bandpass', l ? 700 : 1250, 0.8, 0.34 * v, 0.09); tono(o, t + 0.012, 190, 60, 0.26 * v, 0.09); rumore(o, t + 0.03, 'lowpass', 500, 0, 0.06 * v, 0.2); },
+    // armi di Zona Nova (energia, niente polvere da sparo): ronzio che scende, schiocco elettrico, coda brillante
+    impulso: (o, t, v, l) => { tono(o, t, l ? 900 : 1500, 260, 0.16 * v, 0.09, 'square'); rumore(o, t, 'bandpass', l ? 1200 : 2600, 1.2, 0.22 * v, 0.06); tono(o, t, 220, 70, 0.22 * v, 0.08); },
+    sciame: (o, t, v, l) => { tono(o, t, l ? 1100 : 1900, 500, 0.11 * v, 0.06, 'square'); rumore(o, t, 'bandpass', l ? 1500 : 3000, 1.4, 0.16 * v, 0.045); },
+    plasma: (o, t, v, l) => { rumore(o, t, 'lowpass', l ? 700 : 1400, 0, 0.42 * v, 0.2); tono(o, t, 340, 60, 0.3 * v, 0.2, 'sawtooth'); tono(o, t + 0.02, 900, 200, 0.08 * v, 0.14, 'triangle'); },
+    rotaia: (o, t, v, l) => { if (!l) tono(o, t, 2400, 4200, 0.06 * v, 0.05, 'sine'); rumore(o, t + 0.03, 'highpass', l ? 1400 : 3000, 0, 0.3 * v, 0.06); tono(o, t + 0.03, 160, 40, 0.42 * v, 0.32); rumore(o, t + 0.08, 'lowpass', 400, 0, 0.12 * v, 0.7); },
+    pesanteN: (o, t, v, l) => { tono(o, t, l ? 600 : 1000, 180, 0.14 * v, 0.1, 'square'); rumore(o, t, 'lowpass', l ? 500 : 900, 0, 0.36 * v, 0.12); tono(o, t, 130, 45, 0.3 * v, 0.1); },
+    bobina: (o, t, v, l) => { tono(o, t, 600, 2200, 0.06 * v, 0.05, 'triangle'); rumore(o, t + 0.04, 'bandpass', l ? 900 : 1700, 0.9, 0.34 * v, 0.09); tono(o, t + 0.04, 200, 60, 0.3 * v, 0.12, 'sawtooth'); },
     pompa: (o, t, v, l) => { rumore(o, t, 'lowpass', l ? 600 : 1200, 0, 0.55 * v, 0.28); tono(o, t, 140, 45, 0.4 * v, 0.18); if (!l) { rumore(o, t + 0.32, 'bandpass', 2400, 4, 0.08 * v, 0.05); rumore(o, t + 0.45, 'bandpass', 2000, 4, 0.08 * v, 0.05); } }
   };
   const S = {
@@ -685,8 +692,20 @@
     bip(alto) { if (muti()) return; tono(mst, ac.currentTime, alto ? 1500 : 1100, alto ? 1500 : 1100, 0.07, 0.06, 'square'); },
     serie() { if (muti()) return; const t = ac.currentTime; [67, 71, 74, 79].forEach((m, i) => tono(mst, t + i * 0.1, 440 * Math.pow(2, (m - 69) / 12), 440 * Math.pow(2, (m - 69) / 12), 0.11, 0.28, 'sawtooth')); },
     buio() { if (muti()) return; const t = ac.currentTime; tono(mst, t, 70, 55, 0.18, 0.4, 'sawtooth'); },
-    avviso() { if (muti()) return; const t = ac.currentTime; [0, 0.18].forEach(d => tono(mst, t + d, 740, 740, 0.08, 0.14, 'triangle')); }
+    avviso() { if (muti()) return; const t = ac.currentTime; [0, 0.18].forEach(d => tono(mst, t + d, 740, 740, 0.08, 0.14, 'triangle')); },
+    // Zona Nova: il salto dalla nave, la pedana che lancia in alto, la teleferica, lo scudo che si ricarica o si rompe
+    tuffo() { if (muti()) return; const t = ac.currentTime; rumore(mst, t, 'bandpass', 500, 0.6, 0.22, 0.9); tono(mst, t, 300, 120, 0.08, 0.6, 'sawtooth'); },
+    pedana() { if (muti()) return; const t = ac.currentTime; tono(mst, t, 180, 900, 0.16, 0.35, 'sawtooth'); rumore(mst, t, 'lowpass', 600, 0, 0.25, 0.3); },
+    teleferica() { if (muti()) return; const t = ac.currentTime; rumore(mst, t, 'bandpass', 3200, 3, 0.07, 0.6); tono(mst, t, 520, 760, 0.04, 0.6, 'triangle'); },
+    scudo() { if (muti()) return; const t = ac.currentTime; tono(mst, t, 520, 1040, 0.09, 0.22, 'triangle'); tono(mst, t + 0.08, 780, 1560, 0.06, 0.2, 'sine'); },
+    scudoRotto() { if (muti()) return; const t = ac.currentTime; rumore(mst, t, 'highpass', 2600, 0, 0.22, 0.18); tono(mst, t, 1200, 300, 0.1, 0.22, 'square'); }
   };
 
-  B.FronteArmi = { inMano, sagoma, geoSagoma, fondi, POSA, MODELLI, SUONO, SPARI, suoni: S, libera() { [texTrama, texAmb, texVetro].forEach(t => { if (t) t.dispose(); }); } };
+  /* armi nuove disegnate fuori da qui (armi-nova.js): stessi attrezzi, stessa versione semplice */
+  function registra(id, disegno, posa, suono) {
+    DISEGNI[id] = disegno; MODELLI[id] = lo => { basso = !!lo; try { return disegno(lo); } finally { basso = false; } };
+    if (posa) POSA[id] = posa; if (suono) SUONO[id] = suono; delete geoSag[id];
+  }
+  const attrezzi = { pz, blocco, tubo, anello, perno, uovo, profilo, sezione, olografico, cannocchiale, manoDestra, manoSinistra, dueMani, mobile, scatto, fuori, grilletto, TIPI, mk, vetro };
+  B.FronteArmi = { inMano, sagoma, geoSagoma, fondi, POSA, MODELLI, SUONO, SPARI, registra, attrezzi, suoni: S, libera() { [texTrama, texAmb, texVetro].forEach(t => { if (t) t.dispose(); }); } };
 })();

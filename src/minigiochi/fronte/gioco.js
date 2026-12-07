@@ -17,6 +17,13 @@
   const angDiff = (a, b) => ((b - a + PI) % (2 * PI) + 2 * PI) % (2 * PI) - PI;
   const esc = t => String(t).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
   const F = { attivo: false }; B.Fronte = F;
+  // Zona Nova (il battle royale futuristico) gira su questo stesso motore: variante = 'nova' (nova.js, armi-nova.js, scenario-nova.js)
+  const NV = B.FronteNova;
+  let variante = 'fronte';
+  const selN = { dim: 3, liv: 1 }, statN = { xp: 0, partite: 0, vittorie: 0, elim: 0, morti: 0, primi: 0 };
+  try { Object.assign(selN, JSON.parse(localStorage.getItem('theborg.nova') || '{}')); Object.assign(statN, JSON.parse(localStorage.getItem('theborg.nova.stat') || '{}')); } catch (e) { }
+  const salvaSelN = () => { try { localStorage.setItem('theborg.nova', JSON.stringify(selN)); } catch (e) { } };
+  const salvaStatN = () => { try { localStorage.setItem('theborg.nova.stat', JSON.stringify(statN)); } catch (e) { } };
 
   /* ---------- scelte e statistiche salvate sul telefono ---------- */
   const sel = { modo: 'scontro', mappa: 'caso', n: 4, liv: 1, classe: 0 };
@@ -34,19 +41,23 @@
   let C = null, corpo = null, vista = null, mirK = 0, tCambio = 0, tCalcio = 0, scossa = 0, tColpo = 0, tFlash = 0, azione = null, spettaI = 0, tZonaDanno = 0;
   const granate = [], effetti = [], serieIo = [];
   let semOld = -1, ui = {}, hud = null, pronto = false;
+  // Zona Nova: la rotta della nave, quanto e' passato da quando e' partita, la sua grafica
+  let nave = null, tNave = 0, naveMesh = null, mappaAperta = false;
+  const nova = () => !!(modo && modo.id === 'nova'), br = () => !!(modo && (modo.id === 'ultima' || modo.id === 'nova'));
+  const zonaOra = () => nova() ? NV.zona(cerchi, tGara) : RG.zona(cerchi, tGara);
 
   /* ---------- scena e mappa ---------- */
   function preparaMappa(mappa) {
     liberaScena();
     scena = new T.Scene(); mp = mappa; lista = RG.strutture(mp);
     scen = B.FronteScenario.costruisci(scena, mp);
-    grid = RG.griglia(mp, mp.piani ? 0.5 : mp.id === 'ultima' ? 1.5 : 1, 0.45);
+    grid = RG.griglia(mp, mp.passoGriglia || (mp.piani ? 0.5 : mp.id === 'ultima' ? 1.5 : 1), 0.45);
     fis = { lista, scal: RG.scalette(mp), AX: mp.AX, AZ: mp.AZ, r: RAGGIO };
     // dove possono andare i bot (sui piani alti e sui tetti compresi): i posti che si raggiungono da dove si nasce
     postiBot = [];
     if (mp.piani) { const vis = RG.raggiungibili(grid, [0, 1].flatMap(t => RG.rinascite(mp, t).map(p => RG.postoVicino(grid, p)))); for (let k = 0; k < grid.N; k++) if (vis[k]) postiBot.push(k); }
     mini = scen.minimappa(512);
-    camFps = new T.PerspectiveCamera(75, 2, 0.05, 420); camFps.rotation.order = 'YXZ'; scena.add(camFps);
+    camFps = new T.PerspectiveCamera(75, 2, 0.05, mp.grande ? 520 : 420); camFps.rotation.order = 'YXZ'; scena.add(camFps);
     vista = { g: new T.Group(), m: null, id: '', fatte: {}, oy: 0, op: 0, yaw: 0, pitch: 0 }; camFps.add(vista.g);
     vista.luce = new T.PointLight(0xffd59a, 0, 6); camFps.add(vista.luce); vista.luce.position.set(0.2, -0.1, -0.8);
     ombre = FS.ombre(scena, 24);
@@ -78,7 +89,7 @@
   // in campo ci sono gli abitanti del borgo cosi' come sono (pelle, capelli e vestiti di chi gioca), con elmetto, giubbetto e arma.
   // (soldato.js, i soldati "veri", resta spento: si accende solo con F.soldatiVeri = true)
   function creaAvatar(s) {
-    const tm = modo.squadre ? RG.SQUADRE[s.team] : null, colSq = tm ? tm.colore : '#c9b07a';
+    const tm = modo.squadre ? RG.SQUADRE[s.team] : null, colSq = tm ? tm.colore : nova() ? NV.COLORI[s.team % NV.COLORI.length] : '#c9b07a';
     if (F.soldatiVeri) {
       const av = FS.crea({ look: s.look, squadra: tm, arma: s.armi[0] ? s.armi[0].id : 'm4a1' }); scena.add(av.root); s.av = av; s.gun = null; s.gunId = s.armi[0] ? s.armi[0].id : 'm4a1';
       if (tm && io && s.team === io.team && !s.io) { s.et = B.etichetta(s.nome, { sfondo: tm.scuro, colore: '#fff', altezza: 0.19 }); s.et.position.y = 2.04; av.root.add(s.et); }
@@ -96,6 +107,7 @@
     const gun = AR.sagoma(s.armi[0] ? s.armi[0].id : 'm4a1'); posaArma(gun); av.parti.busto.add(gun);
     s.av = av; s.gun = gun; s.gunId = s.armi[0] ? s.armi[0].id : 'm4a1';
     if (tm && io && s.team === io.team && !s.io) { s.et = B.etichetta(s.nome, { sfondo: tm.scuro, colore: '#fff', altezza: 0.32 }); s.et.position.y = 2.45; av.root.add(s.et); }
+    if (nova() && io && s.team === io.team && !s.io) { s.et = B.etichetta(s.nome, { sfondo: '#0b3a4a', colore: '#bff6ff', altezza: 0.32 }); s.et.position.y = 2.45; av.root.add(s.et); }
   }
   // l'arma degli altri: imbracciata davanti al petto, tra le due manine (il davanti dell'arma e' -z, l'abitante guarda +z)
   function posaArma(gun) { gun.rotation.y = PI; gun.position.set(-0.13, 0.33, 0.3); gun.scale.setScalar(1.05); }
@@ -121,6 +133,7 @@
   /* altezza da far vedere: per le regole i gradini salgono a scatti di 30 cm, la camera e i pupazzetti
      li seguono morbidi (come una rampa). Le regole (colpi, collisioni) restano su s.y. */
   function yVista(s, dt) {
+    if (nova() && inAria(s)) { s.yv = s.y; return s.y; }   // in volo (nave, planata, pedana, teleferica) la quota cambia gia' liscia
     const d = s.yv === undefined ? 0 : s.y - s.yv;
     if (s.yv === undefined || Math.abs(d) > 1.5 || !(dt > 0)) s.yv = s.y;
     else s.yv += d * (1 - Math.exp(-dt * (s.aTerra === false ? 30 : 16)));
@@ -137,9 +150,9 @@
   }
   function nasci(s, p) {
     p = p || puntoRinascita(s);
-    s.x = p.x; s.z = p.z; s.yaw = p.yaw; s.pitch = 0; s.y = p.y || 0; s.yv = undefined; s.vy = 0; s.scala = null; s.aTerra = true; s.vivo = true; s.hp = RG.VITA; s.tDanno = 9; s.serie = 0; s.danniDa = {}; s.via = null; s.cade = false; s.alt = 1.8; s.occhi = 1.55;
+    s.x = p.x; s.z = p.z; s.yaw = p.yaw; s.pitch = 0; s.y = p.y || 0; s.yv = undefined; s.vy = 0; s.scala = null; s.aTerra = true; s.vivo = true; s.hp = RG.VITA; s.tDanno = 9; s.serie = 0; s.danniDa = {}; s.via = null; s.cade = false; s.alt = 1.8; s.occhi = 1.55; s.nave = false; s.volo = null; s.fune = null;
     if (s.classeNuova !== undefined) { s.classe = s.classeNuova; s.classeNuova = undefined; }
-    if (modo.id !== 'ultima') equipaggia(s, s.classe);
+    if (!br()) equipaggia(s, s.classe);
     s.armi.forEach(a => { a.arma.cur = a.arma.def.cap; a.arma.ris = a.arma.def.ris; a.arma.annulla(); });
     if (s.av) { s.av.root.visible = true; s.av.root.rotation.x = 0; s.av.root.position.set(s.x, 0, s.z); s.morto = 0; }
     if (s.io) { if (corpo) corpo.alt = 1.62; if (C) C.alzati(); mirK = 0; aggVista(true); }
@@ -158,14 +171,14 @@
       // solo per l'occhio: il colpo che non trova niente si ferma a terra (polvere e segno), le regole non cambiano
       let tt = h.t, suolo = false; if (!h.chi && d.y < -0.001) { const tg = (o.y - 0.02) / -d.y; if (tg < tt) { tt = tg; suolo = true; } }
       const ex = o.x + d.x * tt, ey = o.y + d.y * tt, ez = o.z + d.z * tt;
-      if (k < 3 && (!s.io || Math.random() < 0.7)) fx.scia(bx, by, bz, ex, ey, ez, !/^(leggero|pistola)$/.test(def.suono));
+      if (k < 3 && (!s.io || Math.random() < 0.7)) fx.scia(bx, by, bz, ex, ey, ez, def.forte || !/^(leggero|pistola|sciame)$/.test(def.suono), def.scia);
       if (h.chi) { const c = colpiti.get(h.chi) || { d: 0, testa: false }; c.d += RG.danno(w.id, h.t, h.testa, w.rar); c.testa = c.testa || h.testa; colpiti.set(h.chi, c); if (k < 2) fx.impatto(ex, ey, ez, -d.x, -d.y, -d.z, 'soldato'); }
       else if ((h.muro || suolo) && k < 5) { const q = FX.superficie(lista, mp, ex, ey, ez, d.x, d.y, d.z); fx.impatto(ex, ey, ez, q.nx, q.ny, q.nz, q.sup); }
     }
     const dv = RG.direzione(dirYaw, dirPitch);
-    if (!s.io) fx.lampo(bx, by, bz, dv.x, dv.y, dv.z);
+    if (!s.io) fx.lampo(bx, by, bz, dv.x, dv.y, dv.z, def.scia);
     // il bossolo salta fuori a destra dell'arma (solo se sono vicino)
-    if (s.io || (io && Math.hypot(s.x - io.x, s.z - io.z) < 28)) { const rx = -Math.cos(s.yaw), rz = Math.sin(s.yaw); fx.bossolo(bx - dv.x * 0.25 + rx * 0.04, by + 0.02, bz - dv.z * 0.25 + rz * 0.04, rx * rnd(1.6, 2.6) - dv.x * 0.5, rnd(1.4, 2.4), rz * rnd(1.6, 2.6) - dv.z * 0.5); }
+    if (!def.nova && (s.io || (io && Math.hypot(s.x - io.x, s.z - io.z) < 28))) { const rx = -Math.cos(s.yaw), rz = Math.sin(s.yaw); fx.bossolo(bx - dv.x * 0.25 + rx * 0.04, by + 0.02, bz - dv.z * 0.25 + rz * 0.04, rx * rnd(1.6, 2.6) - dv.x * 0.5, rnd(1.4, 2.4), rz * rnd(1.6, 2.6) - dv.z * 0.5); }
     s.tRadar = /^(leggero|pistola)$/.test(def.suono) && def.cap > 20 ? 1.2 : 2;   // chi spara compare sul radar degli avversari
     // il suono: forte per me, piu' piano e smorzato da lontano
     if (s.io) SN.sparo(def.suono, 0.9);
@@ -179,7 +192,7 @@
     if (da.io) segnaColpo(testa);
     if (v.remoto) return;                                   // online: decide il telefono di chi viene colpito
     if (gara && v.io && !da.remoto && da !== io) return;
-    if (v.scudo > 0) { const a = Math.min(v.scudo, dmg); v.scudo -= a; dmg -= a; }
+    if (v.scudo > 0) { const a = Math.min(v.scudo, dmg); v.scudo -= a; dmg -= a; if (v.scudo <= 0 && nova()) { if (da.io) SN.scudoRotto(); if (v.io) { SN.scudoRotto(); annuncio('Scudo rotto', 'cattivo'); } } }
     v.hp -= dmg; v.tDanno = 0; v.danniDa[da.id] = tGara;
     if (v.io) { mostraDanno(da); SN.ferito(); if (C) C.vibra(25); scossa = Math.min(1, scossa + dmg / 60); }
     if (v.bot && da !== v) { v.minaccia = da; v.tMinaccia = 3; }
@@ -191,12 +204,13 @@
     if (v.av) scintille(v.x, v.y, v.z, 12, modo.squadre ? RG.SQUADRE[v.team].colore : '#fff1b0');
     if (sig && sig.chi === v) { sig.chi = null; sig.x = v.x; sig.z = v.z; sig.aTerra = true; }
     if (modo.id === 'ultima') { v.posto = soldati.filter(q => q.vivo).length + 1; lasciaCadere(v); }
+    if (nova()) { v.nave = false; v.cade = false; v.volo = null; v.fune = null; lasciaCadere(v); if (!soldati.some(q => q.vivo && q.team === v.team)) { const p = NV.postoSquadra(soldati); soldati.forEach(q => { if (q.team === v.team) q.posto = p; }); if (io && v.team !== io.team) annuncio('Squadra eliminata · ne restano ' + NV.squadreVive(soldati), 'buono'); } }
     const contro = da && da !== v && nemici(da, v);
     if (contro) {
       const prima = da.serie; da.elim++; da.serie++; if (testa) da.testa++;
       if (modo.id === 'scontro' && (!gara || capo())) punti[da.team]++;
-      if (da.io) { xp(RG.XP.elimina + (testa ? RG.XP.testa : 0), testa ? 'Colpo alla testa' : 'Eliminazione'); SN.elimina(); serieOttenute(prima, da.serie); }
-      else if (da.bot) RG.serieNuove(prima, da.serie).forEach(sr => { if (sr.id !== 'cometa') usaSerie(da, sr.id); });
+      if (da.io) { xp(RG.XP.elimina + (testa ? RG.XP.testa : 0), testa ? 'Colpo alla testa' : 'Eliminazione'); SN.elimina(); if (!nova()) serieOttenute(prima, da.serie); }
+      else if (da.bot && !nova()) RG.serieNuove(prima, da.serie).forEach(sr => { if (sr.id !== 'cometa') usaSerie(da, sr.id); });
     }
     Object.keys(v.danniDa).forEach(id => { const a = soldati.find(q => q.id === id); if (a && a !== da && a !== v && tGara - v.danniDa[id] < 8 && nemici(a, v)) { a.assist++; if (a.io) xp(RG.XP.assist, 'Aiuto'); } });
     feed(da && da !== v ? da : null, v, arma, testa);
@@ -270,7 +284,7 @@
   function serieOttenute(prima, dopo) { RG.serieNuove(prima, dopo).forEach(sr => { serieIo.push(sr.id); annuncio(sr.nome + ' pronta: toccala per chiamarla', 'buono'); SN.serie(); }); aggSerieHud(); }
 
   /* ---------- il mio soldato ---------- */
-  let wasRic = false, vuotoT = 0;
+  let wasRic = false, vuotoT = 0, fovAria = 0;
   function aggIo(dt) {
     const c = C.leggi(dt, mirinoSu), w = io.armi[io.ai] || io.armi[0], def = RG.ARMI[w.id];
     const aTerra = io.aTerra !== false && !io.cade && !io.scala;
@@ -280,8 +294,10 @@
     const s = Math.sin(io.yaw), co = Math.cos(io.yaw), mx = blocca ? 0 : c.dir.x, my = blocca ? 0 : c.dir.y;
     const vx = s * -my - co * mx, vz = co * -my + s * mx, L = Math.hypot(vx, vz);
     let sp = VEL * corpo.vel * def.vel * (io.cade ? 1.6 : 1); io.vel = L * sp;
-    // muoversi, saltare, salire gradini e scalette; caduta dal cielo (Ultima Luce)
-    if (io.cade) { if (L > 0.05) RG.muovi3(fis, io, vx * sp * dt, vz * sp * dt, false); scendiDalCielo(io, dt); c.prendi('salto'); }
+    io.mvL = L; if (L > 0.05) { io.mvX = vx / L; io.mvZ = vz / L; }
+    // muoversi, saltare, salire gradini e scalette; caduta dal cielo (Ultima Luce); in Zona Nova anche nave, planata, pedane e teleferiche
+    if (nova() && inAria(io)) { const salta = c.prendi('salto'); muoviAria(io, dt, vx, vz, L, salta); }
+    else if (io.cade) { if (L > 0.05) RG.muovi3(fis, io, vx * sp * dt, vz * sp * dt, false); scendiDalCielo(io, dt); c.prendi('salto'); }
     else {
       let salta = false;
       if (c.prendi('salto')) { if (c.giu || c.terra) c.alzati(); else salta = true; }
@@ -289,7 +305,8 @@
     }
     // mirino
     const mira = (c.mira || F._mira) && !w.arma.inRicarica() && tCambio <= 0 && !blocca; mirK += ((mira ? 1 : 0) - mirK) * Math.min(1, dt * 12);
-    const fov = 75 / (1 + (def.zoom - 1) * mirK); if (Math.abs(camFps.fov - fov) > 0.05) { camFps.fov = fov; camFps.updateProjectionMatrix(); }
+    fovAria += ((nova() && io.cade ? (io.tuffo ? 14 : 6) : 0) - fovAria) * Math.min(1, dt * 2.5);
+    const fov = 75 / (1 + (def.zoom - 1) * mirK) + fovAria; if (Math.abs(camFps.fov - fov) > 0.05) { camFps.fov = fov; camFps.updateProjectionMatrix(); }
     if (c.prendi('ricarica') && w.arma.ricarica()) c.lasciaMira();
     const ric = w.arma.inRicarica(); if (ric && !wasRic) SN.ricarica(); wasRic = ric;
     if ((c.prendi('cambia') || c.eventi.armaN) && io.armi.length > 1) { const n = c.eventi.armaN ? c.eventi.armaN - 1 : 1 - io.ai; c.eventi.armaN = 0; if (n !== io.ai && io.armi[n]) { io.ai = n; tCambio = 0.45; w.arma.annulla(); c.lasciaMira(); SN.cambio(); aggVista(); } }
@@ -298,7 +315,8 @@
     tCalcio -= dt; tCambio -= dt;
     if (c.prendi('corpo') && tCalcio <= 0 && !blocca) calcio(io);
     // sparare
-    const colpo = w.arma.tick(dt, c.sparo && !c.corsa && tCambio <= 0 && !blocca && tCalcio < 0.6, { mira, moto: c.dir.L, giu: c.giu, terra: c.terra, aria: !io.aTerra || !!io.scala });
+    const giuNave = nova() && (io.nave || io.cade);
+    const colpo = w.arma.tick(dt, c.sparo && !c.corsa && tCambio <= 0 && !blocca && tCalcio < 0.6 && !giuNave, { mira, moto: c.dir.L, giu: c.giu, terra: c.terra, aria: !io.aTerra || !!io.scala });
     if (colpo) {
       let a = io.yaw, p = io.pitch; if (B.touch) { const z = aiuto(a, p, mira ? 0.025 : 0.045); a = z.y; p = z.p; }
       spara(io, a, p, w, colpo.disp);
@@ -386,11 +404,13 @@
       if (att) { if (sig.aTerra) return { x: sig.x, z: sig.z }; const st = mp.siti[sig.meta]; return { x: st.x + rnd(-1, 1), z: st.z + rnd(-1, 1) }; }
       const st = mp.siti[b.idx % 2]; return { x: st.x + rnd(-4, 4), z: st.z + rnd(-4, 4) };
     }
-    if (modo.id === 'ultima') {
-      const z = RG.zona(cerchi, tGara), dz = Math.hypot(b.x - z.x, b.z - z.z), dentro = z.prossima ? Math.hypot(b.x - z.prossima.x, b.z - z.prossima.z) < z.prossima.r * 0.85 : true;
+    if (br()) {
+      // Zona Nova: si resta vicini al capo della squadra (io, se sono nella sua squadra)
+      if (nova()) { const capoSq = capoSquadra(b); if (capoSq && capoSq !== b && Math.hypot(capoSq.x - b.x, capoSq.z - b.z) > 16) { const a = (b.idx * 2.1) % (PI * 2); return { x: capoSq.x + Math.cos(a) * 3, z: capoSq.z + Math.sin(a) * 3, y: capoSq.y > 0.5 ? undefined : 0 }; } }
+      const z = zonaOra(), dz = Math.hypot(b.x - z.x, b.z - z.z), dentro = z.prossima ? Math.hypot(b.x - z.prossima.x, b.z - z.prossima.z) < z.prossima.r * 0.85 : true;
       if (dz > z.r * 0.8 || (!dentro && z.tra < 25)) { const zz = z.prossima || z, a = Math.random() * PI * 2, d = Math.random() * zz.r * 0.6; return { x: zz.x + Math.cos(a) * d, z: zz.z + Math.sin(a) * d }; }
-      const debole = b.armi.length < 2 || b.scudo < 50 || RG.secondaria(b.armi[0].id);
-      if (debole) { const it = bottino.filter(o => !o.preso).map(o => ({ o, d: Math.hypot(o.x - b.x, o.z - b.z) })).filter(q => q.d < 40).sort((a, c) => a.d - c.d)[0]; if (it) return { x: it.o.x, z: it.o.z, preso: it.o }; }
+      const debole = b.armi.length < 2 || (nova() ? (b.scudoMax || 0) < 75 || b.scudo < (b.scudoMax || 0) * 0.5 || b.hp < 60 : b.scudo < 50) || RG.secondaria(b.armi[0].id);
+      if (debole) { const it = bottino.filter(o => !o.preso && !o.y).map(o => ({ o, d: Math.hypot(o.x - b.x, o.z - b.z) })).filter(q => q.d < 40).sort((a, c) => a.d - c.d)[0]; if (it) return { x: it.o.x, z: it.o.z, preso: it.o }; }
       const p = casuale(); return Math.hypot(p.x - z.x, p.z - z.z) < z.r * 0.8 ? p : { x: z.x, z: z.z };
     }
     // scontro: verso dove si combatte (l'ultimo avversario sentito) o un punto a caso nella meta' avversaria
@@ -410,6 +430,7 @@
   }
   function aggBot(b, dt) {
     const w = b.armi[b.ai] || b.armi[0], def = RG.ARMI[w.id], L = b.lvl;
+    if (nova() && inAria(b)) { ariaBot(b, dt); return; }
     if (b.cade) scendiDalCielo(b, dt);
     // percezione: ogni tanto cerca avversari visibili
     if ((b.tVede -= dt) <= 0) {
@@ -451,7 +472,7 @@
     if (!e || urg) {
       if (!e) b.giu = false;
       if (!b.via || b.vi >= b.via.length || (b.tVia -= dt) <= 0) {
-        const ob = obiettivoBot(b); b.meta = ob; b.via = RG.percorso(grid, b, ob, mp.id === 'ultima' ? 9000 : 6000) || [ob]; b.vi = 0; b.tVia = (urg ? 2.5 : 5) + Math.random() * 4;
+        const ob = obiettivoBot(b); b.meta = ob; b.via = RG.percorso(grid, b, ob, mp.id === 'ultima' || mp.grande ? 9000 : 6000) || [ob]; b.vi = 0; b.tVia = (urg ? 2.5 : 5) + Math.random() * 4;
       }
       // la via: camminare, saltare, scendere, salire le scalette (le regole dicono dove spingere)
       let p = b.via[b.vi], q = RG.guida(b, p);
@@ -475,7 +496,8 @@
     if (colpo && e && e.vivo) { const err = L.err * (1 + Math.hypot(e.x - b.x, e.z - b.z) / 40) * (b.vel > 1 ? 1.3 : 1) * (e.vel > 3 ? 1.25 : 1); spara(b, b.yaw + rnd(-err, err), b.pitch + rnd(-err, err) * 0.7, w, colpo.disp * 0.5); }
     if (w.arma.cur <= 0 && w.arma.ris <= 0 && b.armi.length > 1) { b.ai = 1 - b.ai; cambiaSagoma(b); }
     if (b.granate > 0 && e && e.vivo && Math.random() < dt * 0.06 * (L.fuoco + 0.2)) { const d = Math.hypot(e.x - b.x, e.z - b.z); if (d > 8 && d < 22) { const py = b.pitch; b.pitch = 0.1 + d / 80; lancia(b); b.pitch = py; } }
-    if (modo.id === 'ultima' && !b.bers) raccogliVicino(b);
+    if (br() && !b.bers) raccogliVicino(b);
+    if (nova() && !e && !inAria(b) && Math.random() < dt * 0.35) { const fv = NV.funeVicina(mp, b); if (fv) aggancia(b, fv); }
   }
 
   /* ---------- Dominio dei Lampioni ---------- */
@@ -607,25 +629,28 @@
       const g = new T.Group();
       if (RG.ARMI[k]) { const ga = AR.geoSagoma(k).clone(); ga.rotateY(PI / 2); return ga; }
       if (k === 'corazza') { g.add(B.mesh(new T.BoxGeometry(0.5, 0.55, 0.25), B.M('#3c6bb0'), { cast: false })); g.add(B.mesh(new T.BoxGeometry(0.52, 0.08, 0.27), B.M('#ffd36a'), { y: 0.1, cast: false })); }
+      else if (k === 'scudo') { g.add(B.mesh(new T.CylinderGeometry(0.3, 0.3, 0.08, 6), B.M('#dfe4ea'), { cast: false })); g.add(B.mesh(new T.CylinderGeometry(0.2, 0.2, 0.1, 6), B.M('#41e6ff'), { y: 0.01, cast: false })); g.children.forEach(m => { m.rotation.x = PI / 2; }); }
+      else if (k === 'cella') { g.add(B.mesh(new T.CylinderGeometry(0.09, 0.09, 0.3, 8), B.M('#2a2d34'), { cast: false })); g.add(B.mesh(new T.CylinderGeometry(0.095, 0.095, 0.16, 8), B.M('#41e6ff'), { cast: false })); }
+      else if (k === 'kit') { g.add(B.mesh(new T.BoxGeometry(0.42, 0.24, 0.3), B.M('#e8ecef'), { cast: false })); g.add(B.mesh(new T.BoxGeometry(0.16, 0.25, 0.05), B.M('#ff4a5a'), { cast: false })); g.add(B.mesh(new T.BoxGeometry(0.05, 0.25, 0.16), B.M('#ff4a5a'), { cast: false })); }
       else if (k === 'fiala') { g.add(B.mesh(new T.CylinderGeometry(0.12, 0.15, 0.32, 10), B.M('#7dffb0'), { cast: false })); g.add(B.mesh(new T.CylinderGeometry(0.05, 0.05, 0.12, 8), B.M('#8a5a36'), { y: 0.21, cast: false })); }
-      else g.add(B.mesh(new T.SphereGeometry(0.14, 10, 8), B.M('#3d4a32'), { cast: false }));
+      else g.add(B.mesh(new T.SphereGeometry(0.14, 10, 8), B.M(nova() ? '#2a2d34' : '#3d4a32'), { cast: false }));
       const geo = AR.fondi(g); g.traverse(m => { if (m.geometry) m.geometry.dispose(); }); return geo;
     };
     const gruppo = k => gr[k] || (gr[k] = nuovo(forma(k), matO, (conta[k] || 0) + (RG.ARMI[k] ? 22 : 4)));
     return {
       metti(o) {
         const k = o.tipo === 'arma' ? o.arma : o.tipo, g = gruppo(k);
-        col.set(o.tipo === 'arma' ? RG.RARITA[o.rar].colore : o.tipo === 'corazza' ? '#4aa3ff' : o.tipo === 'fiala' ? '#7dffb0' : '#ffb347');
+        col.set(o.tipo === 'arma' ? (nova() ? NV.LIVELLI_B[o.rar].colore : RG.RARITA[o.rar].colore) : o.tipo === 'corazza' ? '#4aa3ff' : o.tipo === 'scudo' ? NV.LIVELLI_B[o.liv].colore : o.tipo === 'cella' ? '#3fe0ff' : o.tipo === 'fiala' || o.tipo === 'kit' ? '#7dffb0' : '#ffb347');
         o.p3 = { k, i: posto(g), a: posto(gr.anello), f: posto(gr.fascio) };
-        M4.makeTranslation(o.x, 0.05, o.z); if (o.p3.a >= 0) { gr.anello.im.setMatrixAt(o.p3.a, M4); gr.anello.im.setColorAt(o.p3.a, col); gr.anello.im.instanceColor.needsUpdate = true; gr.anello.im.instanceMatrix.needsUpdate = true; }
-        M4.makeTranslation(o.x, 0, o.z); if (o.p3.f >= 0) { gr.fascio.im.setMatrixAt(o.p3.f, M4); gr.fascio.im.setColorAt(o.p3.f, col); gr.fascio.im.instanceColor.needsUpdate = true; gr.fascio.im.instanceMatrix.needsUpdate = true; }
+        const oy = o.y || 0; M4.makeTranslation(o.x, oy + 0.05, o.z); if (o.p3.a >= 0) { gr.anello.im.setMatrixAt(o.p3.a, M4); gr.anello.im.setColorAt(o.p3.a, col); gr.anello.im.instanceColor.needsUpdate = true; gr.anello.im.instanceMatrix.needsUpdate = true; }
+        M4.makeTranslation(o.x, oy, o.z); if (o.p3.f >= 0) { gr.fascio.im.setMatrixAt(o.p3.f, M4); gr.fascio.im.setColorAt(o.p3.f, col); gr.fascio.im.instanceColor.needsUpdate = true; gr.fascio.im.instanceMatrix.needsUpdate = true; }
       },
       togli(o) {
         const p = o.p3; if (!p) return; o.p3 = null;
         [[gr[p.k], p.i], [gr.anello, p.a], [gr.fascio, p.f]].forEach(([g, i]) => { if (i < 0) return; g.im.setMatrixAt(i, NIENTE); g.im.instanceMatrix.needsUpdate = true; g.liberi.push(i); });
       },
       gira(t) {   // gli oggetti girano e dondolano piano
-        bottino.forEach(o => { const p = o.p3; if (!p || p.i < 0) return; Q.setFromAxisAngle(SU, t * 1.5 + o.id); V.set(o.x, 0.6 + Math.sin(t * 2 + o.id) * 0.08, o.z); M4.compose(V, Q, UNO); gr[p.k].im.setMatrixAt(p.i, M4); });
+        bottino.forEach(o => { const p = o.p3; if (!p || p.i < 0) return; Q.setFromAxisAngle(SU, t * 1.5 + o.id); V.set(o.x, (o.y || 0) + 0.6 + Math.sin(t * 2 + o.id) * 0.08, o.z); M4.compose(V, Q, UNO); gr[p.k].im.setMatrixAt(p.i, M4); });
         Object.keys(gr).forEach(k => { if (k !== 'anello' && k !== 'fascio') gr[k].im.instanceMatrix.needsUpdate = true; });
       },
       gruppi: gr
@@ -635,38 +660,280 @@
   function lasciaCadere(v) {
     if (gara) return;
     const w = v.armi.find(a => !RG.secondaria(a.id)); if (!w) return;
-    const o = { id: bottino.length, tipo: 'arma', arma: w.id, rar: w.rar, x: v.x, z: v.z, preso: false }; bottino.push(o); modelloBottino(o);
+    const o = { id: bottino.length, tipo: 'arma', arma: w.id, rar: w.rar, x: v.x, z: v.z, preso: false }; if (v.y > 0.3) o.y = +v.y.toFixed(2); bottino.push(o); modelloBottino(o);
+    if (nova() && v.scudoLiv) { const q = { id: bottino.length, tipo: 'scudo', liv: v.scudoLiv, x: v.x + 0.7, z: v.z + 0.3, preso: false }; if (v.y > 0.3) q.y = o.y; bottino.push(q); modelloBottino(q); }
   }
   // cosa succede prendendo un oggetto: restituisce true se l'ha preso
   function raccogli(s, o, scambia) {
-    if (o.preso || Math.hypot(s.x - o.x, s.z - o.z) > 1.8) return false;
+    if (o.preso || Math.hypot(s.x - o.x, s.z - o.z) > 1.8 || Math.abs((o.y || 0) - s.y) > 1.5) return false;
     if (o.tipo === 'arma') {
       const w = armaDi(o.arma, o.rar), gia = s.armi.findIndex(a => a.id === o.arma);
       if (gia >= 0) { if (s.armi[gia].rar >= o.rar) { s.armi[gia].arma.ris = Math.min(s.armi[gia].arma.def.ris * 2, s.armi[gia].arma.ris + w.arma.def.cap * 2); o.preso = true; } else { s.armi[gia] = w; o.preso = true; } }
       else if (s.armi.length < 2) { s.armi.push(w); s.ai = s.armi.length - 1; o.preso = true; }
       else if (scambia || s.bot) { const k = s.bot ? (RG.secondaria(s.armi[0].id) ? 0 : RG.secondaria(s.armi[1].id) ? 1 : s.armi[0].rar <= s.armi[1].rar ? 0 : 1) : s.ai; if (s.bot && s.armi[k].rar > o.rar && !RG.secondaria(s.armi[k].id)) return false; const vecchia = s.armi[k]; s.armi[k] = w; s.ai = k; o.preso = true; if (!gara) { const n = { id: bottino.length, tipo: 'arma', arma: vecchia.id, rar: vecchia.rar, x: s.x + 0.6, z: s.z, preso: false }; bottino.push(n); modelloBottino(n); } }
       if (o.preso) { cambiaSagoma(s); if (s.io) aggVista(true); }
-    } else if (o.tipo === 'corazza') { if (s.scudo >= RG.ULTIMA.corazza) return false; s.scudo = Math.min(RG.ULTIMA.corazza, s.scudo + o.n); o.preso = true; }
+    } else if (o.tipo === 'scudo') { if (!NV.prendiScudo(s, o.liv)) return false; o.preso = true; if (s.io) { SN.scudo(); annuncio('Scudo ' + NV.LIVELLI_B[o.liv].nome.toLowerCase() + ': ' + s.scudoMax + ' punti', 'buono'); } }
+    else if (o.tipo === 'cella') { if (!NV.prendiCella(s, o.n)) return false; o.preso = true; if (s.io) SN.scudo(); }
+    else if (o.tipo === 'kit') { if (!NV.prendiKit(s, o.n)) return false; o.preso = true; }
+    else if (o.tipo === 'corazza') { if (s.scudo >= RG.ULTIMA.corazza) return false; s.scudo = Math.min(RG.ULTIMA.corazza, s.scudo + o.n); o.preso = true; }
     else if (o.tipo === 'fiala') { if (s.hp >= RG.VITA) return false; s.hp = Math.min(RG.VITA, s.hp + o.n); o.preso = true; }
     else { if (s.granate >= 3) return false; s.granate++; o.preso = true; }
     if (o.preso) { bot3.togli(o); if (s.io) { SN.raccogli(); if (gara) { mieiPresi.push(o.id); if (mieiPresi.length > 12) mieiPresi.shift(); } } }
     return o.preso;
   }
-  function raccogliVicino(s) { bottino.forEach(o => { if (!o.preso && o.tipo !== 'arma' && Math.hypot(s.x - o.x, s.z - o.z) < 1.2) raccogli(s, o); }); }
+  function raccogliVicino(s) { bottino.forEach(o => { if (!o.preso && o.tipo !== 'arma' && Math.hypot(s.x - o.x, s.z - o.z) < 1.2 && Math.abs((o.y || 0) - s.y) < 1.5) raccogli(s, o); }); }
   function aggUltima(dt) {
-    const z = RG.zona(cerchi, tGara);
-    zonaMesh.scale.set(Math.max(0.5, z.r), 1, Math.max(0.5, z.r)); zonaMesh.position.x = z.x; zonaMesh.position.z = z.z; zonaMesh.material.map.offset.x += dt * 0.004;
+    const z = zonaOra();
+    zonaMesh.scale.set(Math.max(0.5, z.r), 1, Math.max(0.5, z.r)); zonaMesh.position.x = z.x; zonaMesh.position.z = z.z; if (nova()) zonaMesh.material.opacity = 0.4 + Math.sin(tGara * 1.7) * 0.04; else zonaMesh.material.map.offset.x += dt * 0.004;
     const p = z.prossima; zonaProx.visible = !!p && p.r > 0; if (p) { zonaProx.scale.set(p.r, p.r, 1); zonaProx.position.x = p.x; zonaProx.position.z = p.z; }
     if (bot3) bot3.gira(tGara);
     tZonaDanno -= dt; const tick = tZonaDanno <= 0; if (tick) tZonaDanno = 1;
-    soldati.forEach(s => { if (!s.vivo || s.remoto) return; if (RG.fuoriZona(z, s.x, s.z) && tick) { s.hp -= z.danno; s.tDanno = 0; if (s.io) { SN.buio(); scossa = Math.min(1, scossa + 0.25); } if (s.hp <= 0) elimina(s, null, false, 'buio'); } });
+    soldati.forEach(s => { if (!s.vivo || s.remoto || s.nave) return; if (RG.fuoriZona(z, s.x, s.z) && tick) { s.hp -= z.danno; s.tDanno = 0; if (s.io) { SN.buio(); scossa = Math.min(1, scossa + 0.25); } if (s.hp <= 0) elimina(s, null, false, 'buio'); } });
     if (io && io.vivo) {
       raccogliVicino(io);
-      const arma = bottino.filter(o => !o.preso && o.tipo === 'arma' && Math.hypot(io.x - o.x, io.z - o.z) < 1.6).sort((a, b) => Math.hypot(io.x - a.x, io.z - a.z) - Math.hypot(io.x - b.x, io.z - b.z))[0];
+      const arma = bottino.filter(o => !o.preso && o.tipo === 'arma' && Math.hypot(io.x - o.x, io.z - o.z) < 1.6 && Math.abs((o.y || 0) - io.y) < 1.5).sort((a, b) => Math.hypot(io.x - a.x, io.z - a.z) - Math.hypot(io.x - b.x, io.z - b.z))[0];
       if (arma) { const ha = io.armi.find(a => a.id === arma.arma); if (!ha && io.armi.length < 2) raccogli(io, arma); }
-      const puo = arma && !arma.preso ? { tipo: 'prendi', o: arma, tot: 0, testo: (io.armi.length < 2 || io.armi.some(a => a.id === arma.arma) ? 'Prendi ' : 'Scambia con ') + RG.ARMI[arma.arma].nome + ' ' + RG.RARITA[arma.rar].nome } : null;
+      let puo = arma && !arma.preso ? { tipo: 'prendi', o: arma, tot: 0, testo: (io.armi.length < 2 || io.armi.some(a => a.id === arma.arma) ? 'Prendi ' : 'Scambia con ') + RG.ARMI[arma.arma].nome + ' ' + (nova() ? NV.LIVELLI_B[arma.rar].nome : RG.RARITA[arma.rar].nome) } : null;
+      if (!puo && nova() && !inAria(io)) { const fv = NV.funeVicina(mp, io); if (fv) puo = { tipo: 'fune', v: fv, tot: 0, testo: fv.da === 'a' ? 'Teleferica: sali' : 'Teleferica: scendi' }; }
       pulsanteAzione(puo, dt);
     } else pulsanteAzione(null, dt);
+  }
+
+  /* ---------- Zona Nova: nave, lancio, planata, pedane, teleferiche e squadra ---------- */
+  const inAria = s => !!(s.nave || s.cade || s.volo || s.fune);
+  // il capo della squadra: io se sono in quella squadra e in piedi, altrimenti il primo ancora vivo
+  function capoSquadra(b) { if (io && io.vivo && b.team === io.team) return io; return soldati.find(q => q.vivo && q.team === b.team) || null; }
+  const sopraMappa = p => Math.abs(p.x) < mp.AX - 4 && Math.abs(p.z) < mp.AZ - 4;
+  function preparaNova(o) {
+    cerchi = NV.cerchi(mp); bottino = NV.bottino(mp).map(q => Object.assign(q, { preso: false })); bot3 = null; bottino.forEach(modelloBottino);
+    anelloNova();
+    nave = NV.rotta(o.seme); tNave = 0; creaNave();
+    // ogni squadra di bot sceglie una zona dove atterrare e si lancia quando la nave ci passa vicino; la mia squadra segue me
+    const mete = {};
+    soldati.forEach(s => {
+      s.armi = [armaDi(NV.ID('scintilla'), 0)]; s.ai = 0; s.granate = 0; s.scudo = 0; s.scudoMax = 0; s.scudoLiv = 0;
+      nasci(s, { x: nave.da.x, z: nave.da.z, yaw: nave.yaw, y: nave.y - 2 });
+      s.nave = true; cambiaSagoma(s);
+      if (s.io) { s.tLancio = F._auto ? 3 : Infinity; return; }
+      if (io && s.team === io.team) { s.tLancio = Infinity; s.meta0 = null; return; }
+      if (!mete[s.team]) { const zz = mp.zone[Math.floor(Math.random() * mp.zone.length)]; mete[s.team] = { x: zz.x, z: zz.z, t: clamp(NV.tempoVicino(nave, zz.x, zz.z) + rnd(-1.5, 1.5), 1, nave.durata - 0.5) }; }
+      const m = mete[s.team], a = Math.random() * PI * 2, d = 3 + Math.random() * 9;
+      s.meta0 = { x: m.x + Math.cos(a) * d, z: m.z + Math.sin(a) * d }; s.tLancio = m.t + Math.random() * 0.6;
+    });
+    io.pitch = -0.3;
+  }
+  // l'anello di energia: un muro azzurro alto fino al cielo (si vede anche dalla nave), con righe che scorrono
+  function anelloNova() {
+    // muro di energia: pieno e luminoso alla base, sfuma salendo; righe orizzontali sottili che scorrono (niente righe verticali: da dentro sembrerebbero pioggia)
+    const [cv, x] = B.tela(16, 256), g = x.createLinearGradient(0, 256, 0, 0);
+    g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.035, 'rgba(255,255,255,.62)'); g.addColorStop(0.25, 'rgba(255,255,255,.3)'); g.addColorStop(0.7, 'rgba(255,255,255,.12)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+    x.fillStyle = g; x.fillRect(0, 0, 16, 256);
+    x.globalCompositeOperation = 'lighter'; for (let j = 8; j < 256; j += 8) { x.fillStyle = 'rgba(255,255,255,' + (0.03 + 0.05 * (j % 32 === 0)) + ')'; x.fillRect(0, j, 16, 1); }
+    const tx = B.tex(cv); tx.wrapS = T.RepeatWrapping;
+    zonaMesh = new T.Mesh(new T.CylinderGeometry(1, 1, 130, 160, 1, true), new T.MeshBasicMaterial({ color: 0x2bb8ff, map: tx, transparent: true, opacity: 0.42, side: T.DoubleSide, depthWrite: false, fog: false }));
+    zonaMesh.position.y = 64; zonaMesh.renderOrder = 5; scena.add(zonaMesh);
+    zonaProx = new T.Mesh(new T.RingGeometry(0.992, 1, 192), new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.7, side: T.DoubleSide, depthWrite: false })); zonaProx.rotation.x = -PI / 2; zonaProx.position.y = 0.12; scena.add(zonaProx);
+  }
+  // la nave da trasporto: scafo affusolato, ali, due motori accesi, luci di posizione (il muso guarda +z)
+  function creaNave() {
+    const g = new T.Group(), sc = B.M('#d9dde4'), sc2 = B.M('#3a3f4a'), ac = B.M('#23262e');
+    const luce = c => new T.MeshBasicMaterial({ color: new T.Color(c) });
+    const add = (geo, mat, x, y, z, rx, ry, rz) => { const m = new T.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx || 0, ry || 0, rz || 0); g.add(m); return m; };
+    const scafo = add(new T.CylinderGeometry(2.3, 2.7, 15, 14), sc, 0, 0, 0, PI / 2); scafo.scale.set(1, 1, 0.72);
+    add(new T.SphereGeometry(2.3, 16, 10, 0, PI * 2, 0, PI / 2), sc, 0, 0, 7.5, PI / 2).scale.set(1, 1.9, 0.72);
+    add(new T.CylinderGeometry(2.7, 2.2, 3, 14), sc2, 0, 0, -8.9, PI / 2).scale.set(1, 1, 0.72);
+    add(new T.BoxGeometry(2.6, 0.55, 3.2), luce('#7fe9ff'), 0, 1.25, 7.6, -0.25);   // vetri della cabina
+    add(new T.BoxGeometry(5.2, 0.14, 13), luce('#27d7ff'), 0, -1.94, -0.5);         // riga di luce sotto lo scafo
+    [-1, 1].forEach(k => {
+      const ala = add(new T.BoxGeometry(9.5, 0.35, 5.2), sc, k * 6.8, -0.4, -1.8, 0, k * 0.28, k * -0.06);
+      add(new T.BoxGeometry(9.6, 0.12, 0.6), ac, k * 6.8, -0.18, -4.2 + 0.2, 0, k * 0.28, k * -0.06);
+      add(new T.CylinderGeometry(1.15, 1.3, 5.4, 14), sc2, k * 5.2, -0.6, -6.2, PI / 2);
+      add(new T.CircleGeometry(1.0, 20), luce('#8ff0ff'), k * 5.2, -0.6, -8.92, 0, PI);
+      add(new T.SphereGeometry(0.22, 8, 6), luce(k < 0 ? '#ff3b4a' : '#3bff8a'), k * 11.3, -0.55, -3.2);
+      add(new T.BoxGeometry(0.3, 3.6, 3.2), sc, k * 1.6, 2.2, -7.2, -0.35, 0, k * -0.3);
+    });
+    // la scia dei motori: due coni morbidi, accesi
+    const sciaM = new T.MeshBasicMaterial({ color: 0x5fe6ff, transparent: true, opacity: 0.45, depthWrite: false, blending: T.AdditiveBlending });
+    g.userData.scie = [-1, 1].map(k => add(new T.ConeGeometry(1.0, 7, 16, 1, true), sciaM, k * 5.2, -0.6, -12.4, -PI / 2));
+    g.userData.lampi = g.children.filter(m => m.geometry.type === 'SphereGeometry' && m.material.color && m.material.color.r !== m.material.color.b);
+    g.traverse(m => { m.castShadow = false; m.receiveShadow = false; });
+    scena.add(g); naveMesh = g; aggNaveMesh(0);
+  }
+  function aggNaveMesh(t) {
+    if (!nave || !naveMesh) return;
+    const p = NV.naveA(nave, tNave); naveMesh.visible = tNave < nave.durata + 1;
+    naveMesh.position.set(p.x, p.y + 3 + Math.sin(t * 1.3) * 0.25, p.z); naveMesh.rotation.set(Math.sin(t * 0.9) * 0.02, nave.yaw, Math.sin(t * 0.7) * 0.03);
+    const k = 0.85 + Math.sin(t * 30) * 0.08; naveMesh.userData.scie.forEach(m => m.scale.set(k, 0.9 + Math.sin(t * 23) * 0.12, k));
+    const on = (t % 1.2) < 0.12; naveMesh.userData.lampi.forEach(m => { m.visible = on; });
+  }
+  function aggNave(dt) {
+    if (!nave) return;
+    tNave += dt; const p = NV.naveA(nave, tNave), sopra = sopraMappa(p), uscita = (!sopra && p.k > 0.5) || tNave >= nave.durata;
+    soldati.forEach(s => {
+      if (!s.vivo || !s.nave) return;
+      s.x = p.x; s.z = p.z; s.y = p.y - 2;
+      if (uscita) { lanciaDaNave(s); if (s.io) annuncio('Lanciato: la nave lascia la colonia', 'neutro'); }
+      else if (tNave >= s.tLancio && sopra) lanciaDaNave(s);
+    });
+  }
+  function lanciaDaNave(s) {
+    if (!s.nave) return;
+    s.nave = false; s.cade = true; s.vy = 0; s.tuffo = false; s.volo = null;
+    s.x = clamp(s.x, -mp.AX + 3, mp.AX - 3); s.z = clamp(s.z, -mp.AZ + 3, mp.AZ - 3);
+    if (s.io) {
+      SN.tuffo(); s.pitch = Math.min(s.pitch, -0.45); if (C) C.alzati();
+      // i compagni bot si lanciano subito dopo di me, uno alla volta
+      soldati.forEach(q => { if (q.bot && q.nave && q.team === s.team) q.tLancio = tNave + 0.35 + (q.idx % 4) * 0.3; });
+    }
+  }
+  // io in aria: sulla nave, in planata, lanciato da una pedana, appeso alla teleferica
+  function muoviAria(s, dt, vx, vz, L, salta) {
+    if (s.nave) { if (salta) { if (sopraMappa(NV.naveA(nave, tNave))) lanciaDaNave(s); else annuncio('Aspetta di essere sopra la colonia', 'neutro'); } return; }
+    if (s.fune) { const arrivo = passoFune(s, dt); if (arrivo || salta) staccaFune(s, salta && !arrivo); return; }
+    if (s.volo) { volo(s, dt, vx, vz, L); return; }
+    if (s.cade) planata(s, dt, L > 0.05 ? vx / L : 0, L > 0.05 ? vz / L : 0, s.pitch < -0.75, Math.min(1, L));
+  }
+  // planata: giu' piano andando avanti veloce; guardando in basso si scende in picchiata
+  function planata(s, dt, dx, dz, tuffo, forza) {
+    const K = NV.NOVA.caduta, vh = (tuffo ? K.tuffoVel : K.plana) * forza, vd = tuffo ? K.tuffo : K.lenta;
+    // velocita' che cambia morbida (niente scatti passando da planata a picchiata)
+    s.vCad = (s.vCad || vd) + (vd - (s.vCad || vd)) * Math.min(1, dt * 3);
+    s.vhx = (s.vhx || 0) + (dx * vh - (s.vhx || 0)) * Math.min(1, dt * 2.5); s.vhz = (s.vhz || 0) + (dz * vh - (s.vhz || 0)) * Math.min(1, dt * 2.5);
+    if (Math.abs(s.vhx) + Math.abs(s.vhz) > 0.01) RG.muovi3(fis, s, s.vhx * dt, s.vhz * dt, false);
+    const g = RG.suolo(lista, s.x, s.z, s.y), ny = s.y - s.vCad * dt;
+    s.vel = Math.hypot(s.vhx, s.vhz); s.tuffo = tuffo;
+    if (ny <= g) { s.y = g; s.cade = false; s.vy = 0; s.aTerra = true; s.vCad = 0; s.vhx = s.vhz = 0; s.via = null; if (s.io) { scossa = Math.min(1, scossa + 0.25); SN.calcio(); tCambio = 0.45; } }
+    else s.y = ny;
+  }
+  // il volo dopo la pedana: la fisica normale (gravita', soffitti, atterraggio) con la spinta della pedana
+  function volo(s, dt, vx, vz, L) {
+    const v = s.volo, sp = VEL * 0.55; v.t += dt;
+    corpoFisico(s, v.vx + (L > 0.05 ? vx * sp : 0), v.vz + (L > 0.05 ? vz * sp : 0), false, dt);
+    s.vel = Math.hypot(v.vx, v.vz);
+    if ((v.t > 0.15 && s.aTerra) || v.t > 8) { s.volo = null; s.via = null; }
+  }
+  function pedaneTutti() {
+    if (!mp.pads) return;
+    soldati.forEach(s => {
+      if (!s.vivo || s.remoto || inAria(s) || s.scala || (s.tPad || 0) > tGara) return;
+      const p = NV.pedanaSotto(mp, s); if (!p) return;
+      const P_ = NV.NOVA.pedana, mv = s.io ? (s.mvL > 0.05 ? [s.mvX, s.mvZ] : null) : s.vel > 1 ? [Math.sin(s.yaw), Math.cos(s.yaw)] : null;
+      const d = mv || [Math.sin(p.verso), Math.cos(p.verso)];
+      s.vy = P_.vy; s.aTerra = false; s.volo = { vx: d[0] * P_.avanti, vz: d[1] * P_.avanti, t: 0 }; s.tPad = tGara + 0.9;
+      if (s.io) { SN.pedana(); if (C) C.alzati(); scossa = Math.min(1, scossa + 0.15); }
+      else if (io && Math.hypot(s.x - io.x, s.z - io.z) < 20) SN.pedana();
+    });
+  }
+  // teleferica: ci si aggancia da un capo e si scorre fino all'altro; all'inizio si scivola morbidi sotto il cavo
+  function aggancia(s, fv) {
+    if (!fv || inAria(s)) return;
+    const p0 = fv.f[fv.da];
+    s.fune = { f: fv.f, da: fv.da, k: 0, t: 0, ox: s.x - p0.x, oy: s.y - p0.y, oz: s.z - p0.z }; s.vy = 0; s.scala = null; s.via = null;
+    if (s.io) { SN.teleferica(); if (C) C.alzati(); }
+  }
+  function passoFune(s, dt) {
+    const v = s.fune, arrivo = NV.passoFune(v, s, dt); v.t += dt;
+    const k = Math.max(0, 1 - v.t / 0.3), e = k * k * (3 - 2 * k);
+    s.x += v.ox * e; s.y += v.oy * e; s.z += v.oz * e;
+    const f = v.f, p1 = f[v.da === 'a' ? 'b' : 'a'], p0 = f[v.da];
+    if (!s.io && !(s.bers && s.bers.vivo)) s.yaw += clamp(angDiff(s.yaw, Math.atan2(p1.x - p0.x, p1.z - p0.z)), -dt * 5, dt * 5);
+    s.vel = 0; return arrivo;
+  }
+  function staccaFune(s, salto) {
+    const v = s.fune; s.fune = null; if (!v) return;
+    const f = v.f, p0 = f[v.da], p1 = f[v.da === 'a' ? 'b' : 'a'], L = NV.lunghezzaFune(f);
+    if (salto) { s.vy = 5; s.aTerra = false; s.volo = { vx: (p1.x - p0.x) / L * 6, vz: (p1.z - p0.z) / L * 6, t: 0 }; }
+    else { s.vy = 0; const g = RG.suolo(lista, s.x, s.z, s.y + 0.05); if (s.y - g < 0.35) s.y = g; s.aTerra = s.y <= g + 0.01; }
+  }
+  // i bot in aria: si lanciano (aggNave), planano verso la loro zona o dietro al capo, usano pedane e teleferiche
+  function ariaBot(b, dt) {
+    if (b.nave) { b.vel = 0; return; }
+    if (b.fune) { if (passoFune(b, dt)) staccaFune(b, false); return; }
+    if (b.volo) { volo(b, dt, 0, 0, 0); return; }
+    if (!b.cade) return;
+    let m = b.meta0; const capo = capoSquadra(b);
+    if (!m && capo && capo !== b) { const a = (b.idx * 2.1) % (PI * 2); m = { x: capo.x + Math.cos(a) * 3, z: capo.z + Math.sin(a) * 3 }; }
+    if (!m) { planata(b, dt, 0, 0, true, 0); return; }
+    const dx = m.x - b.x, dz = m.z - b.z, d = Math.hypot(dx, dz);
+    planata(b, dt, d > 0.5 ? dx / d : 0, d > 0.5 ? dz / d : 0, d < Math.max(4, b.y * 0.28), Math.min(1, d / 3));
+    if (d > 0.5) b.yaw += clamp(angDiff(b.yaw, Math.atan2(dx, dz)), -dt * 3, dt * 3);
+    b.pitch += (-0.4 - b.pitch) * Math.min(1, dt * 2);
+    if (!b.cade) b.meta0 = null;
+  }
+  // la camera sulla nave: sotto lo scafo, si guarda intorno col dito o col mouse
+  function camNave(dt) {
+    const p = NV.naveA(nave, tNave);
+    camFps.position.set(p.x, io.y + io.occhi, p.z); camFps.rotation.set(io.pitch, io.yaw + PI, 0);
+    vista.g.visible = false; ui.scope.style.display = 'none';
+  }
+  /* ---------- Zona Nova: squadra, consigli e mappa grande ---------- */
+  let tSq = 0;
+  function aggNovaHud(dt) {
+    let tip = '';
+    if (io.vivo && stato === 'gara') {
+      if (io.nave) tip = sopraMappa(NV.naveA(nave, tNave)) ? (B.touch ? 'Tocca Salta per lanciarti' : 'Premi Spazio per lanciarti') : 'La nave sta arrivando sopra la colonia';
+      else if (io.cade) tip = io.tuffo ? 'Picchiata' : 'Guarda in basso per scendere in picchiata';
+      else if (io.fune) tip = (B.touch ? 'Tocca Salta' : 'Spazio') + ' per staccarti';
+    }
+    if (ui.tip._t !== tip) { ui.tip._t = tip; ui.tip.textContent = tip; ui.tip.style.display = tip ? 'block' : 'none'; }
+    if ((tSq -= dt || 0) <= 0) {
+      tSq = 0.15; const mates = soldati.filter(s => s.team === io.team);
+      const h = mates.length < 2 ? '' : mates.map(s => { const hp = Math.round(clamp(s.hp / RG.VITA, 0, 1) * 100), sc = s.scudoMax ? Math.round(s.scudo / 100 * 100) : 0; return '<div class="' + (s.vivo ? '' : 'fuori') + (s.io ? ' io' : '') + '"><b>' + esc(s.io ? 'Tu' : s.nome) + '</b><span><em style="width:' + sc + '%;background:' + (s.scudoLiv ? NV.LIVELLI_B[s.scudoLiv].colore : 'transparent') + '"></em><u style="width:' + (s.vivo ? hp : 0) + '%"></u></span></div>'; }).join('');
+      if (ui.squadra._h !== h) { ui.squadra._h = h; ui.squadra.innerHTML = h; }
+    }
+    ui.mappa.style.display = mappaAperta ? 'block' : 'none';
+    if (mappaAperta) disegnaMappa();
+  }
+  function disegnaMappa() {
+    const cv = ui.mappa, S = cv.width, c = cv.getContext('2d'), k = S / (2 * mp.AX), P = (x, z) => [S / 2 + x * k, S / 2 + z * k];
+    c.clearRect(0, 0, S, S); c.drawImage(mini.cv, 0, 0, S, S);
+    c.fillStyle = 'rgba(6,10,22,.25)'; c.fillRect(0, 0, S, S);
+    // l'anello di adesso (azzurro) e il prossimo (bianco), fuori tutto scuro
+    const z = zonaOra();
+    if (z.r > 0) { const [x, y] = P(z.x, z.z); c.save(); c.fillStyle = 'rgba(20,90,160,.32)'; c.beginPath(); c.rect(0, 0, S, S); c.moveTo(x + z.r * k, y); c.arc(x, y, z.r * k, 0, PI * 2, true); c.fill('evenodd'); c.restore(); c.strokeStyle = '#41e6ff'; c.lineWidth = 3; c.beginPath(); c.arc(x, y, z.r * k, 0, 7); c.stroke(); }
+    if (z.prossima && z.prossima.r > 0) { const [x, y] = P(z.prossima.x, z.prossima.z); c.strokeStyle = 'rgba(255,255,255,.9)'; c.lineWidth = 1.5; c.setLineDash([6, 5]); c.beginPath(); c.arc(x, y, z.prossima.r * k, 0, 7); c.stroke(); c.setLineDash([]); }
+    // la rotta della nave
+    if (nave && tNave < nave.durata) { const [ax, ay] = P(nave.da.x, nave.da.z), [bx, by] = P(nave.a.x, nave.a.z), q = NV.naveA(nave, tNave), [nx, ny] = P(q.x, q.z); c.strokeStyle = 'rgba(255,214,90,.85)'; c.lineWidth = 2; c.setLineDash([10, 6]); c.beginPath(); c.moveTo(ax, ay); c.lineTo(bx, by); c.stroke(); c.setLineDash([]); c.fillStyle = '#ffd65a'; c.beginPath(); c.arc(nx, ny, 6, 0, 7); c.fill(); }
+    // i nomi delle zone
+    const fs = Math.round(clamp(13 * S / Math.max(200, cv.clientWidth || S), 13, 30)); c.font = '700 ' + fs + 'px system-ui,sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    mp.zone.forEach(q => { const [x, y] = P(q.x, q.z), t = q.nome.toUpperCase(), w = c.measureText(t).width + fs; c.fillStyle = 'rgba(8,10,20,.72)'; c.fillRect(x - w / 2, y - fs * 0.8, w, fs * 1.6); c.fillStyle = '#e9f6ff'; c.fillText(t, x, y + 0.5); });
+    // compagni e io
+    soldati.forEach(s => { if (!s.vivo || s.team !== io.team || s.io) return; const [x, y] = P(s.x, s.z); c.fillStyle = '#7fe9ff'; c.strokeStyle = '#08101c'; c.lineWidth = 2; c.beginPath(); c.arc(x, y, fs * 0.46, 0, 7); c.fill(); c.stroke(); });
+    if (io.vivo) { const [x, y] = P(io.x, io.z); c.save(); c.translate(x, y); c.scale(fs / 13, fs / 13); c.rotate(PI - io.yaw); c.fillStyle = '#ffe9a8'; c.strokeStyle = '#08101c'; c.lineWidth = 2; c.beginPath(); c.moveTo(0, -11); c.lineTo(8, 8); c.lineTo(0, 3); c.lineTo(-8, 8); c.closePath(); c.stroke(); c.fill(); c.restore(); }
+  }
+  function apriMappa(si) { if (!nova() || stato === 'menu') si = false; mappaAperta = si === undefined ? !mappaAperta : !!si; if (ui.mappa) ui.mappa.style.display = mappaAperta ? 'block' : 'none'; }
+  /* ---------- Zona Nova: menu e arsenale ---------- */
+  function disegnaMenuNova() {
+    const g = RG.grado(statN.xp), dim = clamp(selN.dim | 0, 1, 3), nSq = Math.ceil(NV.NOVA.giocatori / dim);
+    const scelta = (k, l) => l.map(([v, t]) => '<button class="' + (selN[k] === v ? 'on' : '') + '" data-k="' + k + '" data-v="' + v + '">' + t + '</button>').join('');
+    ui.menu.innerHTML = '<div class="testa"><h1>ZONA NOVA</h1><p>Battle royale sulla Colonia Nova · ' + NV.NOVA.giocatori + ' giocatori · ' + nSq + ' squadre · ne resta in piedi una</p>' +
+      '<div class="grado"><b>' + g.n + '</b><span>' + g.nome + '<small>' + statN.xp + (g.a ? ' / ' + g.a : '') + ' PE · ' + statN.vittorie + ' vittorie · ' + statN.elim + ' eliminazioni</small><u><i style="width:' + Math.round(g.k * 100) + '%"></i></u></span></div></div>' +
+      '<ol class="nv-passi">' + [['Lanciati', 'dalla nave, quando vuoi'], ['Plana', 'guarda giu\' per la picchiata'], ['Raccogli', 'armi, scudi, celle, kit'], ['Resta dentro', 'l\'anello si stringe'], ['Vinci', 'ultima squadra in piedi']].map(([a, b], i) => '<li><i>0' + (i + 1) + '</i><b>' + a + '</b><small>' + b + '</small></li>').join('') + '</ol>' +
+      '<div class="riga"><em>Squadra</em>' + scelta('dim', [[1, 'Da solo'], [2, 'In due'], [3, 'In tre']]) + '</div>' +
+      '<div class="riga"><em>Avversari</em>' + scelta('liv', RG.LIVELLI.map((l, i) => [i, l.nome])) + '</div>' +
+      '<div class="riga equip"><em>Armi</em><button class="armeria" data-a="arm">' + NV.TUTTE.length + ' armi a energia <i>Arsenale ▸</i></button><span class="nota">Si parte con la pistola Scintilla: il resto si trova nella colonia</span></div>' +
+      '<p class="nota aiuto">' + (B.touch ? 'Telefono in orizzontale. Sinistra: muoviti. Destra: guarda. Salta per lanciarti dalla nave e per staccarti dalla teleferica. Il tasto in basso prende armi e oggetti e ti aggancia alla teleferica. Tocca MAPPA per la mappa grande.' : '<b>WASD</b> muoviti · <b>mouse</b> guarda · <b>clic</b> spara · <b>tasto destro</b> mirino · <b>Spazio</b> salta e lanciati · <b>E</b> prendi e teleferica · <b>M</b> mappa · <b>R</b> ricarica · <b>G</b> granata · <b>Q</b> cambia arma · <b>Maiusc</b> corri · <b>Esc</b> menu') + '</p>' +
+      '<div class="piede"><button class="via" data-a="via">GIOCA</button><button class="s" data-a="cmd">Comandi</button><button class="s" data-a="esci">Esci</button></div>';
+    ui.menu.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { selN[b.dataset.k] = +b.dataset.v; salvaSelN(); disegnaMenuNova(); });
+    ui.menu.querySelector('[data-a=via]').onclick = () => via();
+    ui.menu.querySelector('[data-a=cmd]').onclick = () => apriComandi();
+    ui.menu.querySelector('[data-a=arm]').onclick = () => apriArmeria('menu');
+    ui.menu.querySelector('[data-a=esci]').onclick = () => F.esci();
+    ui.amici = null;
+  }
+  function disegnaArsenale() {
+    if (!armaVista || NV.TUTTE.indexOf(armaVista) < 0) armaVista = NV.TUTTE[0];
+    const a = RG.ARMI[armaVista], st = RG.statistiche(armaVista), sc = a.scheda || {}, colpi = n => (n === Infinity ? '—' : n);
+    const carta = id => { const w = RG.ARMI[id]; if (!fotoArma[id] && !fotoDaFare.includes(id)) fotoDaFare.push(id); return '<button class="carta' + (id === armaVista ? ' vista on' : '') + '" data-w="' + id + '"><img data-foto="' + id + '" alt=""' + (fotoArma[id] ? ' src="' + fotoArma[id] + '"' : '') + '><b>' + esc(w.nome) + '</b><small>' + esc(w.tipo) + '</small></button>'; };
+    ui.arm.innerHTML = '<h3>ARSENALE DELLA COLONIA</h3><p class="nota nv-liv">Non si scelgono prima: si trovano nella colonia, in quattro livelli · ' + NV.LIVELLI_B.map(l => '<b style="color:' + l.colore + '">' + l.nome + '</b>').join(' · ') + '</p>' +
+      '<div class="arm-corpo"><div class="arm-scelte"><em class="tit">Armi principali</em><div class="carte">' + NV.PRIMARIE.map(carta).join('') + '</div><em class="tit">Pistole</em><div class="carte">' + NV.SECONDARIE.map(carta).join('') + '</div></div>' +
+      '<div class="arm-dati"><h4>' + esc(a.nome) + ' <small>' + esc(a.tipo) + '</small></h4>' +
+      barra('Danno', st.danno) + barra('Gittata', st.gittata) + barra('Cadenza', st.cadenza) + barra('Precisione', st.precisione) + barra('Mobilità', st.mobilita) + barra('Controllo', st.controllo) +
+      '<p class="colpi">Spegne uno senza scudo con <b>' + colpi(st.vicino) + '</b> ' + (a.pallini ? 'colpo pieno' : 'colpi') + ' da vicino, <b>' + colpi(st.lontano) + '</b> da lontano</p>' +
+      (sc.nota ? '<p class="sch">' + esc(sc.nota) + '</p>' : '') + '<dl>' + [['Officina', (sc.paese || '') + ', ' + (sc.anno || '')], ['Energia', sc.calibro], ['Caricatore', sc.colpi + ' colpi'], ['Cadenza', sc.cadenza], ['Peso', sc.peso], ['Lunghezza', sc.lunghezza]].map(([k, v]) => '<dt>' + k + '</dt><dd>' + esc(v || '') + '</dd>').join('') + '</dl></div></div>' +
+      '<div class="piede"><button data-a="fatto">Fatto</button></div>';
+    ui.arm.querySelectorAll('[data-w]').forEach(b => b.onclick = () => { armaVista = b.dataset.w; disegnaArsenale(); });
+    ui.arm.querySelector('[data-a=fatto]').onclick = chiudiArmeria;
   }
 
   /* ---------- il tasto delle azioni (piazza, spegni, prendi) ---------- */
@@ -677,7 +944,7 @@
     el.style.display = 'flex';
     if (!azione || azione.tipo !== puo.tipo || azione.sito !== puo.sito) azione = Object.assign({}, puo, { k: 0 });
     if (el.dataset.t !== puo.testo) { el.dataset.t = puo.testo; el.querySelector('span').textContent = puo.testo + (B.touch ? '' : ' (E)'); }
-    if (puo.tot === 0) { if (tastoGiu) { tastoGiu = false; raccogli(io, puo.o, true); } azione.k = 0; el.style.setProperty('--k', '0%'); return; }
+    if (puo.tot === 0) { if (tastoGiu) { tastoGiu = false; if (puo.tipo === 'fune') aggancia(io, puo.v); else raccogli(io, puo.o, true); } azione.k = 0; el.style.setProperty('--k', '0%'); return; }
     if (tastoGiu) azione.k += dt; else azione.k = 0;
     el.style.setProperty('--k', Math.round(azione.k / puo.tot * 100) + '%');
     if (azione.k >= puo.tot) { completaAzione(io, azione); azione = null; tastoGiu = false; }
@@ -695,9 +962,9 @@
     while (ui.punti.children.length > 4) ui.punti.firstChild.remove(); setTimeout(() => d.remove(), 1800);
   }
   function feed(da, v, arma, testa) {
-    const col = s => modo.squadre ? RG.SQUADRE[s.team].colore : s.io ? '#7fd0ff' : '#ff8a7a';
+    const col = s => modo.squadre ? RG.SQUADRE[s.team].colore : nova() && io && s.team === io.team ? '#7fe9ff' : s.io ? '#7fd0ff' : '#ff8a7a';
     const nm = s => '<b style="color:' + col(s) + '">' + esc(s.io ? 'Tu' : s.nome) + '</b>';
-    const ico = arma === 'granata' ? '💥' : arma === 'calcio' ? '👊' : arma === 'buio' ? '🌑' : arma === 'pioggia' ? '🌠' : arma === 'cometa' ? '☄️' : arma === 'sigillo' ? '💠' : '<i>' + esc((RG.ARMI[arma] || {}).nome || '') + '</i>';
+    const ico = arma === 'granata' ? '💥' : arma === 'calcio' ? '👊' : arma === 'buio' ? (nova() ? '⚡' : '🌑') : arma === 'pioggia' ? '🌠' : arma === 'cometa' ? '☄️' : arma === 'sigillo' ? '💠' : '<i>' + esc((RG.ARMI[arma] || {}).nome || '') + '</i>';
     const d = document.createElement('div'); if ((da && da.io) || v.io) d.className = 'io'; d.innerHTML = (da ? nm(da) + ' ' : '') + ico + (testa ? ' 🎯' : '') + ' ' + nm(v); ui.feed.appendChild(d);
     while (ui.feed.children.length > 5) ui.feed.firstChild.remove(); setTimeout(() => d.remove(), 5000);
   }
@@ -708,7 +975,7 @@
   }
   function mortoIo(da, testa, arma) {
     io.tMorte = modo.rinascita || 0; spettaI = 0; io.uccisore = da && da !== io ? da : null;
-    ui.morte.innerHTML = '<div>' + (da && da !== io ? 'Eliminato da <b>' + esc(da.nome) + '</b>' + (testa ? ' · colpo alla testa' : '') : arma === 'buio' ? 'Il buio del Re ti ha spento' : 'Ti sei eliminato da solo') + '</div>' + (modo.id === 'ultima' ? '<small>Sei arrivato ' + io.posto + '°</small>' : '') + '<small id="fr-rinasci"></small>' + (modo.id === 'ultima' && !gara ? '<button data-a="ris">Vai ai risultati</button>' : '');
+    ui.morte.innerHTML = '<div>' + (da && da !== io ? 'Eliminato da <b>' + esc(da.nome) + '</b>' + (testa ? ' · colpo alla testa' : '') : arma === 'buio' ? (nova() ? 'L\'anello di energia ti ha spento' : 'Il buio del Re ti ha spento') : 'Ti sei eliminato da solo') + '</div>' + (modo.id === 'ultima' ? '<small>Sei arrivato ' + io.posto + '°</small>' : nova() ? '<small>' + (io.posto ? 'La tua squadra e\' arrivata ' + io.posto + '°' : 'La tua squadra e\' ancora in gioco') + '</small>' : '') + '<small id="fr-rinasci"></small>' + (br() && !gara ? '<button data-a="ris">Vai ai risultati</button>' : '');
     ui.morte.style.display = 'block'; aggSerieHud();
     const r = ui.morte.querySelector('[data-a=ris]'); if (r) r.addEventListener('pointerdown', e => { e.stopPropagation(); fine(null); });
     if (C) C.mostra(false);
@@ -728,6 +995,9 @@
       h = '<span class="sq" style="--c:' + RG.SQUADRE[a].colore + '"><i>' + RG.SQUADRE[a].corto + '</i><b>' + sc(a) + '</b></span><span class="tm">' + (modo.id === 'sigillo' && sig.piazzato ? '💠 ' + fmtT(sig.miccia) : fmtT(tGara)) + '<small>' + (modo.id === 'sigillo' ? 'Round ' + (round + 1) + ' · ' + (attaccanti() === mio ? 'Attacchi' : 'Difendi') : 'a ' + lim) + '</small></span><span class="sq" style="--c:' + RG.SQUADRE[b].colore + '"><b>' + sc(b) + '</b><i>' + RG.SQUADRE[b].corto + '</i></span>';
       if (modo.id === 'dominio') h += '<span class="lp">' + lampioni.map(l => '<em style="--c:' + colSq(l.own) + ';--k:' + Math.round(l.k * 100) + '%;--cc:' + colSq(l.cap) + '">' + l.nome + '</em>').join('') + '</span>';
       if (modo.id === 'sigillo') h += '<span class="vv">' + [mio, 1 - mio].map(t => soldati.filter(s => s.team === t).map(s => '<i style="background:' + (s.vivo ? RG.SQUADRE[t].colore : 'rgba(255,255,255,.18)') + '"></i>').join('')).join('<u></u>') + '</span>';
+    } else if (nova()) {
+      const z = zonaOra();
+      h = '<span class="tm">' + NV.squadreVive(soldati) + '<small>squadre</small></span><span class="tm">' + soldati.filter(s => s.vivo).length + '<small>in gioco</small></span><span class="tm an">' + (z.r > 0 ? fmtT(z.tra) : '—') + '<small>' + (z.chiude ? 'l\'anello si stringe' : 'l\'anello si chiude tra') + '</small></span><span class="tm">' + io.elim + '<small>eliminazioni</small></span>';
     } else {
       const z = RG.zona(cerchi, tGara);
       h = '<span class="tm">' + soldati.filter(s => s.vivo).length + '<small>in gioco</small></span><span class="tm">' + (z.r > 0 ? fmtT(z.tra) : '—') + '<small>' + (z.chiude ? 'il buio avanza' : 'il buio si muove tra') + '</small></span><span class="tm">' + io.elim + '<small>eliminazioni</small></span>';
@@ -735,7 +1005,8 @@
     if (h !== hudK) { ui.top.innerHTML = h; hudK = h; }
     // vita (e corazza in Ultima Luce)
     const hp = clamp(io.hp / RG.VITA, 0, 1);
-    ui.vita.style.setProperty('--v', (hp * 100) + '%'); ui.vita.style.setProperty('--s', (io.scudo / RG.ULTIMA.corazza * 100) + '%'); ui.vita.classList.toggle('scudo', modo.id === 'ultima');
+    ui.vita.style.setProperty('--v', (hp * 100) + '%'); ui.vita.style.setProperty('--s', (io.scudo / (nova() ? 100 : RG.ULTIMA.corazza) * 100) + '%'); ui.vita.classList.toggle('scudo', br());
+    if (nova()) { ui.vita.style.setProperty('--sc', io.scudoLiv ? NV.LIVELLI_B[io.scudoLiv].colore : '#4aa3ff'); aggNovaHud(dt); }
     const nv = Math.max(0, Math.ceil(io.hp)); if (ui.vitaN._n !== nv) { ui.vitaN._n = nv; ui.vitaN.textContent = nv; ui.vita.classList.toggle('media', hp <= 0.6 && hp > 0.3); ui.vita.classList.toggle('poca', hp <= 0.3); }
     ui.rosso.style.opacity = io.vivo ? clamp((0.7 - hp) * 1.4, 0, 0.85) : 0;
     // mirino che si allarga sparando e muovendosi
@@ -749,7 +1020,7 @@
     radar();
   }
   function radar() {
-    const c = ui.radar.getContext('2d'), S = ui.radar.width, R = S / 2, vista_ = mp.id === 'ultima' ? 55 : 32, k = R / vista_;
+    const c = ui.radar.getContext('2d'), S = ui.radar.width, R = S / 2, vista_ = mp.id === 'ultima' || mp.grande ? 55 : 32, k = R / vista_;
     c.save(); c.clearRect(0, 0, S, S);
     c.fillStyle = '#14161b'; c.fillRect(0, 0, S, S);
     c.translate(R, R); c.rotate(io.yaw - PI);
@@ -757,11 +1028,11 @@
     const P = (x, z) => [(x - io.x) * k, (z - io.z) * k];
     if (modo.id === 'dominio') lampioni.forEach(l => { const [x, y] = P(l.x, l.z); c.fillStyle = colSq(l.own); c.beginPath(); c.arc(x, y, 7, 0, 7); c.fill(); c.save(); c.translate(x, y); c.rotate(PI - io.yaw); c.fillStyle = '#1a1622'; c.font = 'bold 9px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(l.nome, 0, 0.5); c.restore(); });
     if (modo.id === 'sigillo') { mp.siti.forEach(st => { const [x, y] = P(st.x, st.z); c.strokeStyle = '#ffd36a'; c.lineWidth = 2; c.beginPath(); c.arc(x, y, RG.SIGILLO.raggio * k, 0, 7); c.stroke(); c.save(); c.translate(x, y); c.rotate(PI - io.yaw); c.fillStyle = '#ffd36a'; c.font = 'bold 10px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(st.id, 0, 0); c.restore(); }); if (sig.aTerra || sig.piazzato) { const [x, y] = P(sig.x, sig.z); c.fillStyle = sig.piazzato ? '#ff6a5a' : '#9fe9ff'; c.beginPath(); c.moveTo(x, y - 5); c.lineTo(x + 4, y); c.lineTo(x, y + 5); c.lineTo(x - 4, y); c.fill(); } }
-    if (modo.id === 'ultima') { const z = RG.zona(cerchi, tGara); [[z, '#c08aff', 2], [z.prossima, '#ffffff', 1]].forEach(([q, col, lw]) => { if (!q || q.r <= 0) return; const [x, y] = P(q.x, q.z); c.strokeStyle = col; c.lineWidth = lw; c.beginPath(); c.arc(x, y, q.r * k, 0, 7); c.stroke(); }); }
+    if (br()) { const z = zonaOra(); [[z, nova() ? '#41e6ff' : '#c08aff', 2], [z.prossima, '#ffffff', 1]].forEach(([q, col, lw]) => { if (!q || q.r <= 0) return; const [x, y] = P(q.x, q.z); c.strokeStyle = col; c.lineWidth = lw; c.beginPath(); c.arc(x, y, q.r * k, 0, 7); c.stroke(); }); }
     const vedeTutti = modo.squadre ? gufo[io.team] > tGara : (io.gufo || 0) > tGara;
     soldati.forEach(s => {
       if (!s.vivo || s === io) return; const amico = !nemici(io, s); if (!amico && !(s.tRadar > 0 || vedeTutti)) return;
-      const [x, y] = P(s.x, s.z); c.fillStyle = amico ? '#7fd0ff' : '#ff5a4a'; c.strokeStyle = 'rgba(12,14,18,.85)'; c.lineWidth = 1.5; c.beginPath(); c.arc(x, y, 4, 0, 7); c.fill(); c.stroke();
+      const [x, y] = P(s.x, s.z); c.fillStyle = amico ? (nova() ? '#7fe9ff' : '#7fd0ff') : '#ff5a4a'; c.strokeStyle = 'rgba(12,14,18,.85)'; c.lineWidth = 1.5; c.beginPath(); c.arc(x, y, 4, 0, 7); c.fill(); c.stroke();
     });
     c.restore();
     // cornice: anello di distanza, cono di vista, bordo scuro e la mia freccia
@@ -780,11 +1051,14 @@
         if (s.morto > 0) { s.morto += dt; r.rotation.x = -Math.min(1, s.morto * 3) * PI / 2 * 0.9; const k = clamp(1.4 - s.morto, 0, 1); r.scale.setScalar(sc0 * (0.3 + 0.7 * k)); if (s.morto > 1.4) r.visible = false; }
         return;
       }
-      r.visible = !(spetta && spetta === s); r.scale.setScalar(sc0);
-      r.position.set(s.x, yVista(s, dt), s.z); r.rotation.y = s.yaw; r.rotation.x = 0;
+      r.visible = !(spetta && spetta === s) && !s.nave; r.scale.setScalar(sc0);
+      r.position.set(s.x, yVista(s, dt), s.z); r.rotation.y = s.yaw;
+      // Zona Nova: in planata ci si stende in avanti (di piu' in picchiata), braccia aperte; sulla teleferica braccia in alto. Tutto sfumato, niente scatti
+      const inc = nova() ? (s.cade ? (s.tuffo ? 1.2 : 0.8) : s.volo ? 0.18 : 0) : 0; s.inc = (s.inc || 0) + (inc - (s.inc || 0)) * Math.min(1, dt * 5); r.rotation.x = s.inc;
+      s.kc = (s.kc || 0) + ((s.cade ? 1 : 0) - (s.kc || 0)) * Math.min(1, dt * 6); s.kf = (s.kf || 0) + ((s.fune ? 1 : 0) - (s.kf || 0)) * Math.min(1, dt * 8);
       if (r.visible) { const pav = mp.piani ? RG.suolo(lista, s.x, s.z, s.y + 0.05) : 0, su = s.y - pav; if (su < 3) ombre.metti(nOmbre++, s.x, s.z, 1.15 - Math.min(0.5, su * 0.2), pav); }
       if (s.av.vero) { s.av.aggiorna(dt, s, t); if (s.et) s.et.visible = true; return; }
-      s.av.aggiorna(dt, s.vel, t);
+      s.av.aggiorna(dt, nova() && inAria(s) ? 0 : s.vel, t);
       // posa con l'arma: braccia avanti, il busto segue lo sguardo
       const P_ = s.av.parti, p = s.pitch || 0;
       P_.bR.rotation.x = -1.35 - p * 0.9; P_.bR.rotation.z = -0.3; P_.bL.rotation.x = -1.3 - p * 0.9; P_.bL.rotation.z = 0.75;
@@ -797,6 +1071,10 @@
         P_.bR.rotation.x = -2.7 + a1 * 0.35; P_.bR.rotation.z = -0.12; P_.bL.rotation.x = -2.7 + a2 * 0.35; P_.bL.rotation.z = 0.12;
         P_.gR.rotation.x = -0.35 - Math.max(0, a2) * 0.7; P_.gL.rotation.x = -0.35 - Math.max(0, a1) * 0.7;
       }
+      if (s.kc > 0.01 || s.kf > 0.01) {
+        const mix = (o, k, x, z) => { o.rotation.x += (x - o.rotation.x) * k; o.rotation.z += (z - o.rotation.z) * k; };
+        mix(P_.bR, s.kc, -0.35, -1.25); mix(P_.bL, s.kc, -0.35, 1.25); mix(P_.bR, s.kf, -2.95, -0.12); mix(P_.bL, s.kf, -2.95, 0.12);
+      }
       if (s.et) s.et.visible = s.vivo;
     });
     ombre.fine(nOmbre);
@@ -807,22 +1085,24 @@
   function preparaPartita(o) {
     // o = { modo, mappa (id o seme per Ultima Luce), squadre: [[{id,nome,look,bot,io,remoto}], ...], seme }
     modo = RG.MODALITA[o.modo]; nPartita++;
-    const mappa = o.modo === 'ultima' ? RG.mappaUltima(o.seme) : RG.MAPPE[o.mappa];
+    const mappa = o.modo === 'ultima' ? RG.mappaUltima(o.seme) : o.modo === 'nova' ? NV.mappaNova(o.seme) : RG.MAPPE[o.mappa];
     preparaMappa(mappa);
+    nave = null; tNave = 0; naveMesh = null; mappaAperta = false;
     punti = [0, 0]; vinti = [0, 0]; round = 0; gufo = [0, 0]; xpPartita = 0; granate.length = 0; effetti.length = 0; serieIo.length = 0; lampioni = []; sig = null; bottino = []; bot3 = null; cerchi = null; zonaMesh = null; spetta = null; fineInfo = null; azione = null;
-    soldati = o.giocatori.map((g, i) => nuovoSoldato(Object.assign({ conAvatar: false, idx: i, lvl: RG.LIVELLI[sel.liv], tVede: Math.random() * 0.2, classe: g.io ? sel.classe : g.classe !== undefined ? g.classe : Math.floor(Math.random() * RG.CLASSI.length) }, g)));
+    soldati = o.giocatori.map((g, i) => nuovoSoldato(Object.assign({ conAvatar: false, idx: i, lvl: RG.LIVELLI[o.modo === 'nova' ? selN.liv : sel.liv], tVede: Math.random() * 0.2, classe: g.io ? sel.classe : g.classe !== undefined ? g.classe : Math.floor(Math.random() * RG.CLASSI.length) }, g)));
     io = soldati.find(s => s.io);
     soldati.forEach(s => { if (!s.io) creaAvatar(s); });
     limite = RG.limiteScontro(Math.max(...[0, 1].map(t => soldati.filter(s => s.team === t).length)));
     if (modo.id === 'dominio') preparaLampioni();
     if (modo.id === 'sigillo') preparaSiti();
     if (modo.id === 'ultima') { preparaUltima(); const part = RG.partenzeUltima(mp, soldati.length, o.seme); soldati.forEach((s, i) => { s.armi = [armaDi(s.io ? (sel.secondaria || 'm9') : RG.SECONDARIE[Math.floor(Math.random() * RG.SECONDARIE.length)], 0)]; s.ai = 0; s.granate = 0; s.scudo = 0; nasci(s, part[i % part.length]); s.y = 26 + Math.random() * 6; s.cade = true; cambiaSagoma(s); }); }
+    else if (modo.id === 'nova') preparaNova(o);
     else if (modo.id === 'sigillo') { nuovoRoundSigillo(); soldati.forEach(s => nasci(s)); }
     else soldati.forEach(s => nasci(s));
     aggVista(true); hud.classList.remove('menu'); ui.fine.style.display = 'none'; ui.morte.style.display = 'none'; ui.azione.style.display = 'none'; ui.pausa.hidden = true; ui.arm.hidden = true; ui.menu.style.visibility = ''; hudK = ''; ui.feed.innerHTML = ''; ui.ann.innerHTML = ''; aggSerieHud();
-    hud.classList.toggle('ultima', modo.id === 'ultima');
+    hud.classList.toggle('ultima', br()); hud.classList.toggle('nova', nova());
     stato = 'conto'; tStato = 3.4; semOld = -1;
-    tGara = modo.id === 'ultima' ? 0 : modo.tempo;
+    tGara = br() ? 0 : modo.tempo;
   }
   function nuovoRound() {
     round++; nuovoRoundSigillo(); granate.forEach(g => scena.remove(g.m)); granate.length = 0;
@@ -833,6 +1113,7 @@
   function giocatoriLocali() {
     const demo = window.CONFIG.utentiDemo.slice().sort(() => Math.random() - 0.5), mio = B.app.io.av.look, nick = (window.Gioco && window.Gioco.stato.giocatore && window.Gioco.stato.giocatore.nick) || 'Tu';
     const l = [{ id: mioId, nome: nick, look: mio, io: true, team: 0 }];
+    if (variante === 'nova') { const dim = clamp(selN.dim | 0, 1, 3), sq = NV.squadre(NV.NOVA.giocatori, dim); l[0].team = 0; for (let i = 1; i < NV.NOVA.giocatori; i++) l.push({ id: 'b' + i, nome: demo[i % demo.length].nick, look: demo[i % demo.length].look, bot: true, team: sq[i] }); return l; }
     if (sel.modo === 'ultima') { for (let i = 1; i < RG.MODALITA.ultima.giocatori; i++) l.push({ id: 'b' + i, nome: demo[i].nick, look: demo[i].look, bot: true, team: i }); return l; }
     for (let i = 1; i < sel.n; i++) l.push({ id: 'b' + i, nome: demo[i].nick, look: demo[i].look, bot: true, team: 0 });
     for (let i = 0; i < sel.n; i++) l.push({ id: 'b' + (sel.n + i), nome: demo[sel.n + i].nick, look: demo[sel.n + i].look, bot: true, team: 1 });
@@ -840,6 +1121,7 @@
   }
   function via() {
     SN.sblocca();
+    if (variante === 'nova') { gara = 0; preparaPartita({ modo: 'nova', seme: 1 + Math.floor(Math.random() * 1e9), giocatori: giocatoriLocali() }); return; }
     if (amiciQui().some(r => r.d.st === 'menu')) { avviaGara(); return; }
     gara = 0;
     const m = sel.mappa === 'caso' ? RG.ELENCO_MAPPE[Math.floor(Math.random() * RG.ELENCO_MAPPE.length)] : sel.mappa;
@@ -847,21 +1129,25 @@
   }
   function fine(vincitore) {
     // vincitore: squadra (0/1), -1 pareggio; in Ultima Luce: il soldato rimasto (o null)
-    stato = 'fine'; if (C) C.mostra(false); ui.morte.style.display = 'none'; pulsanteAzione(null, 0);
+    stato = 'fine'; apriMappa(false); if (C) C.mostra(false); ui.morte.style.display = 'none'; pulsanteAzione(null, 0);
     let vinto = false, par = false, posto = 0;
     if (modo.squadre) { vinto = vincitore === io.team; par = vincitore === -1; }
+    else if (nova()) { const vive = soldati.some(q => q.vivo && q.team === io.team); posto = vive ? (NV.squadreVive(soldati) <= 1 ? 1 : NV.squadreVive(soldati)) : io.posto || NV.squadreVive(soldati) + 1; vinto = posto === 1; }
     else { posto = io.vivo ? 1 : io.posto || soldati.length; vinto = posto === 1; }
-    const xpTot = xpPartita + RG.XP.partita + (vinto ? RG.XP.vittoria : 0) + (posto ? Math.max(0, soldati.length - posto) * RG.XP.posto : 0);
-    const gr0 = RG.grado(stat.xp); stat.xp += xpTot; stat.partite++; if (vinto) stat.vittorie++; stat.elim += io.elim; stat.morti += io.morti; if (posto === 1) stat.primi++; salvaStat();
-    const gr1 = RG.grado(stat.xp);
-    const premio = B.Eco && B.Eco.premioGioco ? B.Eco.premioGioco('fronte', RG.premio({ modo: modo.id, vinto, pareggio: par, posto, giocatori: soldati.length, online: !!gara })) : 0;
-    if (B.Miss && B.Miss.ev) { B.Miss.ev('fronte'); B.Miss.ev('gioco'); }
+    const nSq = nova() ? new Set(soldati.map(q => q.team)).size : 0;
+    const xpTot = xpPartita + RG.XP.partita + (vinto ? RG.XP.vittoria : 0) + (posto ? Math.max(0, (nova() ? nSq : soldati.length) - posto) * RG.XP.posto * (nova() ? 3 : 1) : 0);
+    const st_ = nova() ? statN : stat;
+    const gr0 = RG.grado(st_.xp); st_.xp += xpTot; st_.partite++; if (vinto) st_.vittorie++; st_.elim += io.elim; st_.morti += io.morti; if (posto === 1) st_.primi++; if (nova()) salvaStatN(); else salvaStat();
+    const gr1 = RG.grado(st_.xp);
+    const premio = B.Eco && B.Eco.premioGioco ? (nova() ? B.Eco.premioGioco('nova', NV.premio({ squadre: nSq, posto, elim: io.elim })) : B.Eco.premioGioco('fronte', RG.premio({ modo: modo.id, vinto, pareggio: par, posto, giocatori: soldati.length, online: !!gara }))) : 0;
+    if (B.Miss && B.Miss.ev) { B.Miss.ev(nova() ? 'nova' : 'fronte'); B.Miss.ev('gioco'); }
     B.Audio.sfx(vinto ? 'vittoria' : 'sconfitta', 1);
-    const titolo = modo.squadre ? (par ? 'Pareggio' : vinto ? 'Vittoria!' : 'Sconfitta') : (posto === 1 ? '🌠 Ultima Luce! Sei rimasto solo tu' : 'Sei arrivato ' + posto + '°');
+    const titolo = modo.squadre ? (par ? 'Pareggio' : vinto ? 'Vittoria!' : 'Sconfitta') : nova() ? (posto === 1 ? '🪐 Campioni della Zona Nova!' : (selN.dim > 1 ? 'La tua squadra e\' arrivata ' : 'Sei arrivato ') + posto + '° su ' + nSq) : (posto === 1 ? '🌠 Ultima Luce! Sei rimasto solo tu' : 'Sei arrivato ' + posto + '°');
     const righe = l => l.map(s => '<tr class="' + (s.io ? 'io' : '') + (s.vivo ? '' : ' fuori') + '"><td>' + esc(s.io ? s.nome + ' (tu)' : s.nome) + '</td><td>' + s.elim + '</td><td>' + s.morti + '</td><td>' + s.assist + '</td>' + (modo.id === 'dominio' || modo.id === 'sigillo' ? '<td>' + s.obb + '</td>' : '') + '</tr>').join('');
     const testa = '<tr><th></th><th>Elim.</th><th>Fuori</th><th>Aiuti</th>' + (modo.id === 'dominio' || modo.id === 'sigillo' ? '<th>Obiett.</th>' : '') + '</tr>';
     let tab = '';
     if (modo.squadre) [io.team, 1 - io.team].forEach(t => { tab += '<table style="--c:' + RG.SQUADRE[t].colore + '"><caption>' + RG.SQUADRE[t].nome + ' · ' + (modo.id === 'sigillo' ? vinti[t] : Math.floor(punti[t])) + '</caption>' + testa + righe(soldati.filter(s => s.team === t).sort((a, b) => b.elim - a.elim)) + '</table>'; });
+    else if (nova()) { const pS = q => q.vivo ? 0 : q.posto || 99; tab = '<table>' + testa + righe(soldati.slice().sort((a, b) => pS(a) - pS(b) || (a.team === io.team ? -1 : 0) - (b.team === io.team ? -1 : 0) || a.team - b.team || b.elim - a.elim).slice(0, 9)) + '</table>'; }
     else tab = '<table>' + testa + righe(soldati.slice().sort((a, b) => (a.vivo ? 0 : a.posto || 99) - (b.vivo ? 0 : b.posto || 99) || b.elim - a.elim).slice(0, 8)) + '</table>';
     const segui = gara && !capo();
     ui.fine.innerHTML = '<h2 class="' + (vinto ? 'ok' : par ? '' : 'ko') + '">' + titolo + '</h2><div class="tabs">' + tab + '</div>' +
@@ -886,8 +1172,9 @@
       if (tStato <= 0) { stato = 'gara'; ui.grande.style.opacity = 0; }
     } else if (stato === 'gara') {
       const host = !gara || capo();
-      if (modo.id === 'ultima') tGara += dt; else if (host) tGara -= dt;
-      soldati.forEach(s => { if (s.tRadar > 0) s.tRadar -= dt; if (s.vivo && !s.remoto) { s.tDanno += dt; if (s.tDanno > RG.RIGENERA.attesa && s.hp < RG.VITA && modo.id !== 'ultima') s.hp = Math.min(RG.VITA, s.hp + RG.RIGENERA.vel * dt); } });
+      if (br()) tGara += dt; else if (host) tGara -= dt;
+      if (nova()) aggNave(dt);
+      soldati.forEach(s => { if (s.tRadar > 0) s.tRadar -= dt; if (s.vivo && !s.remoto) { s.tDanno += dt; if (s.tDanno > RG.RIGENERA.attesa && s.hp < RG.VITA && !br()) s.hp = Math.min(RG.VITA, s.hp + RG.RIGENERA.vel * dt); } });
       if (io.vivo) { if (F._auto) { aggBot(io, dt); io.alt = 1.8; } else aggIo(dt); }
       else if (modo.rinascita) { io.tMorte -= dt; const el = document.getElementById('fr-rinasci'); if (el) el.textContent = 'Torni in campo tra ' + Math.max(0, Math.ceil(io.tMorte)); if (io.tMorte <= 0) { nasci(io); ui.morte.style.display = 'none'; } }
       soldati.forEach(s => {
@@ -895,11 +1182,12 @@
         else if (s.bot && !s.vivo && modo.rinascita && (s.tMorte -= dt) <= 0) nasci(s);
       });
       // non ci si attraversa
-      for (let i = 0; i < soldati.length; i++) for (let j = i + 1; j < soldati.length; j++) { const a = soldati[i], b = soldati[j]; if (!a.vivo || !b.vivo) continue; const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz); if (d < 0.75 && d > 0.001 && Math.abs(a.y - b.y) < 1.5) { const p = (0.75 - d) / 2; if (!a.remoto && !a.scala) RG.muovi3(fis, a, -dx / d * p, -dz / d * p, false); if (!b.remoto && !b.scala) RG.muovi3(fis, b, dx / d * p, dz / d * p, false); } }
+      for (let i = 0; i < soldati.length; i++) for (let j = i + 1; j < soldati.length; j++) { const a = soldati[i], b = soldati[j]; if (!a.vivo || !b.vivo || a.nave || b.nave || a.fune || b.fune) continue; const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz); if (d < 0.75 && d > 0.001 && Math.abs(a.y - b.y) < 1.5) { const p = (0.75 - d) / 2; if (!a.remoto && !a.scala) RG.muovi3(fis, a, -dx / d * p, -dz / d * p, false); if (!b.remoto && !b.scala) RG.muovi3(fis, b, dx / d * p, dz / d * p, false); } }
       aggGranate(dt);
       if (modo.id === 'dominio') aggDominio(dt);
       if (modo.id === 'sigillo') aggSigillo(dt);
-      if (modo.id === 'ultima') aggUltima(dt);
+      if (br()) aggUltima(dt);
+      if (nova()) pedaneTutti();
       if (host) controllaFine();
     } else if (stato === 'fineRound') {
       tStato -= dt; aggGranate(dt);
@@ -910,16 +1198,18 @@
     let chi = io;
     if (!io.vivo && stato !== 'fine') {
       if (modo.rinascita) chi = null;
-      else { const l = soldati.filter(s => s.vivo && (modo.squadre ? s.team === io.team : true)); spetta = l.length ? l[spettaI % l.length] : null; chi = spetta; if (spetta && ui.morte.style.display === 'block') { const el = document.getElementById('fr-rinasci'); if (el) el.textContent = 'Stai guardando ' + spetta.nome + ' · tocca per cambiare'; } }
+      else { let l = soldati.filter(s => s.vivo && (modo.squadre || nova() ? s.team === io.team : true)); if (!l.length && nova()) l = soldati.filter(s => s.vivo); spetta = l.length ? l[spettaI % l.length] : null; chi = spetta; if (spetta && ui.morte.style.display === 'block') { const el = document.getElementById('fr-rinasci'); if (el) el.textContent = 'Stai guardando ' + spetta.nome + ' · tocca per cambiare'; } }
     } else spetta = null;
-    if (chi === io) camPrimaPersona(dt, t);
+    if (chi === io && nova() && io.nave) camNave(dt);
+    else if (chi === io) camPrimaPersona(dt, t);
     else if (chi) { camFps.position.set(chi.x, (chi.yv === undefined ? chi.y : chi.yv) + chi.occhi, chi.z); camFps.rotation.set(chi.pitch, chi.yaw + PI, 0); vista.g.visible = false; ui.scope.style.display = 'none'; }
     else {
       vista.g.visible = false; ui.scope.style.display = 'none'; const u = io.uccisore;
       if (u && u.vivo) { const ty = Math.atan2(u.x - camFps.position.x, u.z - camFps.position.z) + PI; camFps.rotation.y += angDiff(camFps.rotation.y, ty) * Math.min(1, dt * 3); camFps.rotation.x += (-0.05 - camFps.rotation.x) * dt * 3; }
       else camFps.rotation.x += (-0.5 - camFps.rotation.x) * dt;
     }
-    if (chi === io) vista.g.visible = vista.g.visible && io.vivo;
+    if (chi === io) vista.g.visible = vista.g.visible && io.vivo && !(nova() && (io.nave || io.cade));
+    if (nova() && naveMesh) aggNaveMesh(t);
     if (C) { const vis = stato === 'gara' && io.vivo; if (vis !== C.attivo) C.mostra(vis); }
     if (Math.abs(camFps.aspect - asp) > 0.001) { camFps.aspect = asp; camFps.updateProjectionMatrix(); }
     if (stato !== 'menu') aggHud(dt);
@@ -937,6 +1227,9 @@
     } else if (modo.id === 'ultima') {
       const vivi = soldati.filter(s => s.vivo);
       if (vivi.length <= 1 || (!io.vivo && !gara && false)) fine(vivi[0] || null);
+    } else if (nova()) {
+      // finisce quando resta una squadra sola, o quando la mia squadra e' tutta fuori
+      if (NV.squadreVive(soldati) <= 1 || !soldati.some(s => s.vivo && s.team === io.team)) fine(null);
     }
   }
 
@@ -948,19 +1241,23 @@
 
   /* ---------- menu (lobby) ---------- */
   let menuScena = null, menuScen = null, menuCam = null;
+  let menuDi = '';
   function menuFrame(dt, t, renderer, asp) {
-    if (!menuScena) { menuScena = new T.Scene(); menuScen = B.FronteScenario.costruisci(menuScena, RG.MAPPE.borgo); menuCam = new T.PerspectiveCamera(50, asp, 0.5, 900); }
-    const a = t * 0.06; menuCam.position.set(Math.cos(a) * 34, 15, Math.sin(a) * 26); menuCam.lookAt(0, 2, 0);
+    if (menuScena && menuDi !== variante) { butta(menuScena); if (menuScen.libera) menuScen.libera(); menuScena = null; }
+    if (!menuScena) { menuScena = new T.Scene(); menuDi = variante; menuScen = B.FronteScenario.costruisci(menuScena, variante === 'nova' ? NV.mappaNova(7) : RG.MAPPE.borgo); menuCam = new T.PerspectiveCamera(50, asp, 0.5, 900); }
+    const a = t * 0.06; if (variante === 'nova') { menuCam.position.set(Math.cos(a) * 70, 30, Math.sin(a) * 60); menuCam.lookAt(0, 6, 0); } else { menuCam.position.set(Math.cos(a) * 34, 15, Math.sin(a) * 26); menuCam.lookAt(0, 2, 0); }
     if (Math.abs(menuCam.aspect - asp) > 0.001) { menuCam.aspect = asp; menuCam.updateProjectionMatrix(); }
     tAmici -= dt; if (tAmici <= 0) { tAmici = 0.5; scriviAmici(); }
     menuCam.updateMatrixWorld(); if (menuScen.anim) menuScen.anim(t, dt, menuCam);
     fotoArmi(renderer); renderer.render(menuScena, menuCam);
   }
   function menu() {
+    apriMappa(false);
     stato = 'menu'; gara = 0; if (C) C.mostra(false); hud.classList.add('menu'); ui.fine.style.display = 'none'; ui.morte.style.display = 'none'; ui.grande.style.opacity = 0; pulsanteAzione && ui.azione && (ui.azione.style.display = 'none'); ui.scope.style.display = 'none';
     disegnaMenu();
   }
   function disegnaMenu() {
+    if (variante === 'nova') return disegnaMenuNova();
     const g = RG.grado(stat.xp), m = RG.MODALITA[sel.modo];
     const carte = RG.ORDINE.map(id => { const q = RG.MODALITA[id]; return '<button class="modo' + (sel.modo === id ? ' on' : '') + '" data-m="' + id + '"><span>' + q.icona + '</span><b>' + q.nome + '</b><small>' + q.desc + '</small></button>'; }).join('');
     const scelta = (k, l) => l.map(([v, t]) => '<button class="' + (sel[k] === v ? 'on' : '') + '" data-k="' + k + '" data-v="' + v + '">' + t + '</button>').join('');
@@ -988,6 +1285,7 @@
   function chiudiArmeria() { ui.arm.hidden = true; ui.menu.style.visibility = ''; const da = armeriaDa; armeriaDa = null; if (da === 'pausa') apriPausa(); else disegnaMenu(); }
   const barra = (nome, v) => '<div class="bar"><em>' + nome + '</em><u><i style="width:' + v + '%"></i></u><b>' + v + '</b></div>';
   function disegnaArmeria() {
+    if (variante === 'nova') return disegnaArsenale();
     const ci = clamp(sel.classe | 0, 0, RG.CLASSI.length - 1), c = RG.CLASSI[ci], [p, s2] = scelteDi(ci);
     if (!armaVista || !RG.ARMI[armaVista]) armaVista = p;
     const a = RG.ARMI[armaVista], st = RG.statistiche(armaVista), sc = a.scheda, colpi = n => (n === Infinity ? '—' : n);
@@ -1041,7 +1339,7 @@
   function apriPausa() {
     if (stato === 'menu' || stato === 'fine') return;
     ui.pausa.hidden = false; if (C) C.libera();
-    ui.pausa.innerHTML = '<h3>' + modo.nome + '</h3><p>' + modo.desc + '</p><div class="riga"><em>Classe alla prossima rinascita</em>' + (modo.id === 'ultima' ? '<span class="nota">In Ultima Luce le armi si trovano</span>' : RG.CLASSI.map((c, i) => '<button class="' + ((io.classeNuova !== undefined ? io.classeNuova : io.classe) === i ? 'on' : '') + '" data-c="' + i + '">' + c.nome + '</button>').join('')) + '</div>' +
+    ui.pausa.innerHTML = '<h3>' + modo.nome + '</h3><p>' + modo.desc + '</p><div class="riga"><em>Classe alla prossima rinascita</em>' + (br() ? '<span class="nota">' + (nova() ? 'In Zona Nova' : 'In Ultima Luce') + ' le armi si trovano</span>' : RG.CLASSI.map((c, i) => '<button class="' + ((io.classeNuova !== undefined ? io.classeNuova : io.classe) === i ? 'on' : '') + '" data-c="' + i + '">' + c.nome + '</button>').join('')) + '</div>' +
       '<div class="piede"><button data-a="torna">Torna a giocare</button><button class="s" data-a="arm">Armeria</button><button class="s" data-a="cmd">Comandi</button><button class="s" data-a="lascia">Abbandona</button></div><p class="nota">Il gioco non si ferma mentre il menu e\' aperto.</p>';
     ui.pausa.querySelectorAll('[data-c]').forEach(b => b.onclick = () => { io.classeNuova = +b.dataset.c; sel.classe = +b.dataset.c; salvaSel(); apriPausa(); });
     const chiudi = () => { ui.pausa.hidden = true; if (!B.touch) C.cattura(); };
@@ -1067,7 +1365,7 @@
   const capo = () => !capoR();
   const nomeCapo = () => { const r = capoR(); return r ? r.nick : 'tu'; };
   F.rete = function () {
-    if (!F.attivo) return null;
+    if (!F.attivo || variante === 'nova') return null;   // Zona Nova per ora si gioca solo contro i bot
     const d = { id: mioId, st: stato, g: gara, m: (info && info.modo) || sel.modo };
     if (!gara || !io) return d;
     Object.assign(d, { mp: info.mappa, sd: info.seme, n: round, ts: +tStato.toFixed(2), tg: +tGara.toFixed(1), pt: punti.map(v => +v.toFixed(1)), vn: vinti.slice(), t: io.team, x: +io.x.toFixed(2), z: +io.z.toFixed(2), y: +io.y.toFixed(2), r: +io.yaw.toFixed(3), p: +io.pitch.toFixed(3), v: +(io.vel || 0).toFixed(1), a: +io.alt.toFixed(2), vi: io.vivo ? 1 : 0, hp: Math.round(io.hp), w: (io.armi[io.ai] || {}).id, sp: mieiSpari.slice(), mo: mieMorti.slice(), gr: mieGranate.slice(), az: mieAzioni.slice(), pk: mieiPresi.slice(), cl: io.classe, pr: (io.armi[0] || {}).id, se: (io.armi[1] || {}).id });
@@ -1265,42 +1563,73 @@ body.fr-attivo #fr-hud{display:block}
 #fr-hud .arm-dati dl{display:grid;grid-template-columns:auto 1fr;gap:1px 8px;margin:0;font-size:10.5px}#fr-hud .arm-dati dt{opacity:.6}#fr-hud .arm-dati dd{margin:0;font-weight:700}
 #fr-hud .riga.equip .armeria{display:flex;align-items:center;gap:6px;background:rgba(226,178,79,.14);border:1px solid var(--oro);padding:7px 10px;font-size:13px}#fr-hud .riga.equip .armeria i{font-style:normal;color:#ffe08a;font-weight:900;margin-left:6px}
 @media (max-width:560px){#fr-hud .arm-corpo{flex-direction:column}#fr-hud .arm-dati{width:100%;box-sizing:border-box}}
+#fr-hud.var-nova{--oro:#41e6ff}
+#fr-hud.var-nova .fr-menu h1,#fr-hud.var-nova .fr-arm h3,#fr-hud.var-nova .fr-fine h2,#fr-hud.var-nova .fr-pausa h3,#fr-hud.var-nova .arm-dati h4{font-family:system-ui,sans-serif;font-weight:900;letter-spacing:.32em;color:#e9fbff;text-shadow:0 0 18px rgba(65,230,255,.55)}
+#fr-hud.var-nova .fr-fine h2,#fr-hud.var-nova .arm-dati h4,#fr-hud.var-nova .fr-pausa h3{letter-spacing:.04em;text-shadow:0 0 14px rgba(65,230,255,.4)}
+#fr-hud.var-nova .piede button,#fr-hud.var-nova .fr-fine button,#fr-hud.var-nova .riga button.on,#fr-hud.var-nova .fr-morte button{background:linear-gradient(135deg,#41e6ff,#7a6bff);color:#06101c}
+#fr-hud.var-nova .piede button.s,#fr-hud.var-nova .fr-fine button.s{background:transparent;color:inherit}
+#fr-hud.var-nova .fr-fine h2.ok,#fr-hud.var-nova .arm-dati h4,#fr-hud.var-nova .fr-fine .premi .su{color:#bff6ff}
+#fr-hud.var-nova .bar u i{background:linear-gradient(90deg,#2a8cff,#41e6ff)}#fr-hud.var-nova .arm-dati .colpi b{color:#7fe9ff}
+#fr-hud.var-nova .fr-top .tm.an{box-shadow:inset 0 2px 0 #41e6ff;min-width:96px}#fr-hud.var-nova .fr-top .tm small{color:#7fe9ff}
+#fr-hud .fr-vita span em{background:var(--sc,#4aa3ff)}
+#fr-hud .nv-passi{list-style:none;display:grid;grid-template-columns:repeat(5,1fr);gap:5px;margin:10px 0;padding:0}
+#fr-hud .nv-passi li{display:flex;flex-direction:column;gap:1px;padding:7px 8px;background:linear-gradient(180deg,rgba(65,230,255,.09),rgba(65,230,255,.02));border:1px solid rgba(65,230,255,.22);border-radius:4px}
+#fr-hud .nv-passi i{font-style:normal;font:600 9.5px ui-monospace,Menlo,monospace;color:#41e6ff;letter-spacing:.12em}#fr-hud .nv-passi b{font-size:13px}#fr-hud .nv-passi small{font-size:10px;opacity:.7;line-height:1.25}
+#fr-hud .nv-liv{margin:0 0 4px!important;flex-basis:auto}
+#fr-hud .fr-squadra{position:absolute;left:calc(env(safe-area-inset-left,0px) + 8px);top:calc(env(safe-area-inset-top,0px) + 150px);display:flex;flex-direction:column;gap:3px}
+#fr-hud .fr-squadra div{display:flex;align-items:center;gap:7px;font-size:11px;font-weight:700;padding:3px 10px 3px 7px;background:linear-gradient(90deg,rgba(8,12,22,.78),rgba(8,12,22,0));border-left:2px solid #7fe9ff}
+#fr-hud .fr-squadra div.io{border-left-color:#ffe9a8}#fr-hud .fr-squadra div.fuori{opacity:.38}
+#fr-hud .fr-squadra b{width:70px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#fr-hud .fr-squadra span{width:78px;display:flex;flex-direction:column;gap:1px}#fr-hud .fr-squadra span em{display:block;height:3px}#fr-hud .fr-squadra span u{display:block;height:5px;background:#f4f8ff;text-decoration:none}
+#fr-hud .fr-squadra span{overflow:hidden;background:rgba(255,255,255,.1)}#fr-hud.nova .fr-feed{top:calc(env(safe-area-inset-top,0px) + 82px)}
+#fr-hud .fr-tip{position:absolute;left:50%;top:64%;transform:translateX(-50%);display:none;padding:7px 16px;font-weight:800;font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:#d8faff;background:rgba(6,12,24,.62);border:1px solid rgba(65,230,255,.45);border-radius:3px;text-shadow:0 1px 2px #000}
+#fr-hud .fr-mappa{z-index:6;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(84vh,84vw);height:min(84vh,84vw);display:none;pointer-events:auto;border:1px solid rgba(65,230,255,.55);border-radius:4px;box-shadow:0 0 0 1px rgba(0,0,0,.6),0 24px 70px rgba(0,0,0,.65);background:#0b0f1a}
+#fr-hud .fr-mapbtn{top:calc(env(safe-area-inset-top,0px) + 44px)}#fr-hud:not(.nova) .fr-mapbtn,#fr-hud:not(.nova) .fr-squadra,#fr-hud:not(.nova) .fr-tip{display:none!important}
+@media (max-height:430px){#fr-hud .fr-squadra{left:calc(env(safe-area-inset-left,0px) + 116px);top:calc(env(safe-area-inset-top,0px) + 6px);gap:2px}#fr-hud .fr-squadra div{font-size:9.5px;padding:2px 6px 2px 5px;gap:5px}#fr-hud .fr-squadra b{width:42px}#fr-hud .fr-squadra span{width:40px}#fr-hud .nv-passi small{display:none}#fr-hud .fr-tip{top:58%;font-size:10.5px}#fr-hud .fr-mappa{width:min(76vh,84vw);height:min(76vh,84vw);top:calc(50% + 20px)}}
 @media (max-height:430px){#fr-hud .modi .modo small{display:none}#fr-hud .fr-radar{width:100px;height:100px}#fr-hud .fr-rtac{width:113px;height:113px}#fr-hud .fr-serie{left:calc(env(safe-area-inset-left,0px) + 126px)}#fr-hud .fr-vita span{width:96px}#fr-hud .fr-grande{font-size:48px}}`;
     document.head.appendChild(st);
     hud = document.createElement('div'); hud.id = 'fr-hud'; hud.className = 'menu';
     hud.innerHTML = '<div class="fr-vig"></div><div class="fr-rosso"></div><div class="fr-scope"></div><div class="fr-top"></div><i class="fr-rtac"></i><canvas class="fr-radar" width="256" height="256"></canvas><div class="fr-serie"></div><div class="fr-feed"></div><button class="fr-btn">Menu</button>' +
       '<div class="fr-mir"><i></i><i></i><i></i><i></i><b></b></div><div class="fr-hit"></div><div class="fr-nome"></div><div class="fr-dirs"></div><div class="fr-anns"></div><div class="fr-punti"></div><div class="fr-grande"></div><div class="fr-morte"></div>' +
-      '<div class="fr-vita"><b></b><span><u></u><em></em></span></div><div class="fr-azione"><span></span></div><div class="pann fr-menu"></div><div class="pann fr-fine"></div><div class="pann fr-pausa" hidden></div><div class="pann fr-imp" hidden></div><div class="pann fr-arm" hidden></div>';
+      '<div class="fr-vita"><b></b><span><u></u><em></em></span></div><div class="fr-azione"><span></span></div><div class="pann fr-menu"></div><div class="pann fr-fine"></div><div class="pann fr-pausa" hidden></div><div class="pann fr-imp" hidden></div><div class="pann fr-arm" hidden></div><div class="fr-squadra"></div><div class="fr-tip"></div><button class="fr-btn fr-mapbtn">Mappa</button><canvas class="fr-mappa" width="720" height="720"></canvas>';
     document.getElementById('hud').appendChild(hud);
     const q = s => hud.querySelector(s);
-    ui = { top: q('.fr-top'), radar: q('.fr-radar'), serie: q('.fr-serie'), feed: q('.fr-feed'), mir: q('.fr-mir'), hit: q('.fr-hit'), nome: q('.fr-nome'), dir: q('.fr-dirs'), ann: q('.fr-anns'), punti: q('.fr-punti'), grande: q('.fr-grande'), morte: q('.fr-morte'), vita: q('.fr-vita'), vitaN: q('.fr-vita b'), rosso: q('.fr-rosso'), azione: q('.fr-azione'), scope: q('.fr-scope'), menu: q('.fr-menu'), fine: q('.fr-fine'), pausa: q('.fr-pausa'), imp: q('.fr-imp'), arm: q('.fr-arm') };
+    ui = { top: q('.fr-top'), radar: q('.fr-radar'), serie: q('.fr-serie'), feed: q('.fr-feed'), mir: q('.fr-mir'), hit: q('.fr-hit'), nome: q('.fr-nome'), dir: q('.fr-dirs'), ann: q('.fr-anns'), punti: q('.fr-punti'), grande: q('.fr-grande'), morte: q('.fr-morte'), vita: q('.fr-vita'), vitaN: q('.fr-vita b'), rosso: q('.fr-rosso'), azione: q('.fr-azione'), scope: q('.fr-scope'), menu: q('.fr-menu'), fine: q('.fr-fine'), pausa: q('.fr-pausa'), imp: q('.fr-imp'), arm: q('.fr-arm'), squadra: q('.fr-squadra'), tip: q('.fr-tip'), mappa: q('.fr-mappa') };
+    q('.fr-mapbtn').addEventListener('click', e => { e.stopPropagation(); apriMappa(); }); ui.mappa.addEventListener('pointerdown', e => { e.stopPropagation(); apriMappa(false); });
     q('.fr-btn').addEventListener('click', () => apriPausa());
     ui.morte.addEventListener('pointerdown', () => { spettaI++; });
     const giu = e => { tastoGiu = true; e.preventDefault(); e.stopPropagation(); }, su = () => { tastoGiu = false; };
     ui.azione.addEventListener('pointerdown', giu); ui.azione.addEventListener('pointerup', su); ui.azione.addEventListener('pointercancel', su); ui.azione.addEventListener('pointerleave', su);
-    window.addEventListener('keydown', e => { if (F.attivo && e.key.toLowerCase() === 'e' && !e.repeat) tastoGiu = true; });
+    // i tasti del gioco non partono mai mentre si scrive (chat, nomi)
+    const scrive = e => { const t = e.target; return !!(t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))); };
+    window.addEventListener('keydown', e => { if (!F.attivo || scrive(e) || e.repeat) return; const k = e.key.toLowerCase(); if (k === 'e') tastoGiu = true; if (k === 'm' && nova() && stato !== 'menu') apriMappa(); });
     window.addEventListener('keyup', e => { if (e.key.toLowerCase() === 'e') tastoGiu = false; });
     C = CF.crea({ dove: hud, tasti: ['fuoco', 'mira', 'salto', 'giu', 'ricarica', 'granata', 'cambia', 'corpo'], guarda: (dx, dy) => { if (io && io.vivo) { io.yaw -= dx; io.pitch = clamp(io.pitch - dy, -1.35, 1.35); } }, liberato: () => apriPausa(), puoCatturare: () => ui.pausa.hidden && ui.imp.hidden && stato === 'gara' });
     hud.insertBefore(C.el, ui.top); corpo = CF.corpo();
   }
 
   const orienta = () => B.orienta(F.attivo);
-  F.avvia = function () {
+  F.avvia = function (v) {
     if (!window.B3.app) return;
     if (!pronto) { creaHud(); pronto = true; }
+    variante = v === 'nova' && NV ? 'nova' : 'fronte'; hud.classList.toggle('var-nova', variante === 'nova'); document.body.classList.toggle('fr-nova', variante === 'nova');
     F.attivo = true; document.body.classList.add('fr-attivo');
     try { screen.orientation.lock('landscape').catch(() => { }); } catch (e) { }
     orienta(); if (C) C.riposo(); SN.sblocca(); menu();
   };
   F.esci = function () {
-    F.attivo = false; gara = 0; stato = 'menu'; if (C) C.mostra(false); document.body.classList.remove('fr-attivo');
+    F.attivo = false; gara = 0; stato = 'menu'; if (C) C.mostra(false); document.body.classList.remove('fr-attivo'); document.body.classList.remove('fr-nova');
     liberaScena(); if (menuScena) { butta(menuScena); if (menuScen.libera) menuScen.libera(); menuScena = null; menuScen = null; }   // anche la scena del menu: si rifa' al prossimo ingresso
     AR.libera(); FX.liberaTexture(); FS.libera(); liberaFoto();
     io = null; ui.pausa.hidden = true; ui.imp.hidden = true; ui.azione.style.display = 'none';
     try { screen.orientation.unlock(); } catch (e) { } orienta();
   };
+  // Zona Nova si apre dalla Sala Giochi come un gioco a se'
+  B.Nova = { avvia: () => F.avvia('nova'), get attivo() { return F.attivo && variante === 'nova'; } };
   // per le prove automatiche
-  F._s = () => ({ mirK, tCambio, azione, C, stato, modo: modo.id, soldati, io, punti, vinti, round, lampioni, sig, tGara, mp, bottino, sel, gara, cerchi });
+  F._s = () => ({ mirK, tCambio, azione, C, stato, modo: modo.id, soldati, io, punti, vinti, round, lampioni, sig, tGara, mp, bottino, sel, gara, cerchi, variante, selN, nave, tNave, mappaAperta });
+  F._nv = { lancia: s => lanciaDaNave(s || io), aggancia: (s, fv) => aggancia(s || io, fv), mappa: si => apriMappa(si), inAria, nave: () => nave, naveMesh: () => naveMesh };
+  F._viaNova = o => { Object.assign(selN, o || {}); variante = 'nova'; via(); };
   F._via = o => { Object.assign(sel, o || {}); via(); };
   F._scen = () => scen; F._vista = () => vista; F._fx = () => fx; F._bot3 = () => bot3; F._grid = () => grid;
   F._salta = () => { if (stato === 'conto') tStato = 0.01; };

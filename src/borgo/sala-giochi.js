@@ -236,6 +236,42 @@
       porte.push({ id: 'gioco-fronte', nome: 'Fronte della Cometa', testo: 'Gioca al Fronte', gioco: 'fronte', x: px, z: pz + 1.6, r: 2.0 });
     })();
 
+    /* ---------- SALA CENTRALE: ZONA NOVA (portale futuristico sulla parete est: cornice scura, luci azzurre, varco di energia) ---------- */
+    (function () {
+      const px = HX - 0.32, pz = (GAP1 + HZ1) / 2;
+      const g = new T.Group(); g.position.set(px, 0, pz); g.rotation.y = -PI / 2; scena.add(g);
+      const metallo = M('#1b1e2b'), luce = c => new T.MeshBasicMaterial({ color: new T.Color(c) });
+      // pedana esagonale con l'anello di luce
+      g.add(mesh(new T.CylinderGeometry(1.95, 2.05, 0.12, 6), M('#151827'), { y: 0.06, z: 0.9, cast: false }));
+      const an = new T.Mesh(new T.RingGeometry(1.62, 1.72, 6), luce('#41e6ff')); an.rotation.x = -PI / 2; an.position.set(0, 0.125, 0.9); g.add(an);
+      // la cornice: due colonne inclinate e la trave, con le strisce di luce davanti
+      [-1, 1].forEach(sd => {
+        const col = mesh(new T.BoxGeometry(0.42, 3.5, 0.5), metallo, { x: sd * 1.55, y: 1.75, z: 0.1, lb: 0.012 }); g.add(col);
+        g.add(mesh(new T.BoxGeometry(0.06, 3.1, 0.02), luce('#41e6ff'), { x: sd * 1.42, y: 1.7, z: 0.36, cast: false }));
+        g.add(mesh(new T.BoxGeometry(0.06, 1.2, 0.02), luce('#b45cff'), { x: sd * 1.68, y: 2.4, z: 0.36, cast: false }));
+      });
+      g.add(mesh(new T.BoxGeometry(3.6, 0.42, 0.56), metallo, { y: 3.62, z: 0.1, lb: 0.012 }));
+      g.add(mesh(new T.BoxGeometry(2.8, 0.05, 0.02), luce('#41e6ff'), { y: 3.45, z: 0.39, cast: false }));
+      // il varco: energia che scorre (una texture sola che si muove)
+      const [cv, x] = B.tela(128, 256), gr = x.createLinearGradient(0, 0, 0, 256);
+      gr.addColorStop(0, '#0a0620'); gr.addColorStop(0.3, '#1b2a6a'); gr.addColorStop(0.5, '#1aa6dc'); gr.addColorStop(0.7, '#1b2a6a'); gr.addColorStop(1, '#0a0620'); x.fillStyle = gr; x.fillRect(0, 0, 128, 256);
+      for (let i = 0; i < 40; i++) { x.fillStyle = 'rgba(160,240,255,' + (0.05 + (i % 5) * 0.03) + ')'; x.fillRect((i * 37) % 128, (i * 61) % 256, 1 + (i % 3), 18 + (i % 7) * 9); }
+      const tx = B.tex(cv); tx.wrapT = T.RepeatWrapping;
+      const varco = new T.Mesh(new T.PlaneGeometry(2.7, 3.2), new T.MeshBasicMaterial({ map: tx })); varco.position.set(0, 1.68, 0.05); g.add(varco);
+      // un anello che ruota davanti al varco
+      const ring = new T.Mesh(new T.TorusGeometry(1.05, 0.035, 8, 64), luce('#9ff6ff')); ring.position.set(0, 1.75, 0.42); g.add(ring);
+      // insegna
+      const [cs, c2] = B.tela(512, 128); c2.fillStyle = 'rgba(8,10,22,.94)'; B.rr(c2, 4, 4, 504, 120, 10); c2.fill(); c2.lineWidth = 3; c2.strokeStyle = '#41e6ff'; c2.stroke();
+      c2.textAlign = 'center'; c2.textBaseline = 'middle'; c2.font = '900 58px system-ui, Arial, sans-serif'; c2.shadowColor = '#41e6ff'; c2.shadowBlur = 18; c2.fillStyle = '#e9fbff'; c2.fillText('ZONA  NOVA', 256, 54);
+      c2.shadowBlur = 0; c2.font = '600 20px ui-monospace, Menlo, monospace'; c2.fillStyle = '#7fe9ff'; c2.fillText('BATTLE ROYALE · 18 GIOCATORI · SQUADRE', 256, 102);
+      const ins = new T.Mesh(new T.PlaneGeometry(3.6, 0.9), new T.MeshBasicMaterial({ map: B.tex(cs) })); ins.position.set(0, 4.35, 0.12); g.add(ins);
+      anim.push(t => { tx.offset.y = -t * 0.18; ring.rotation.z = t * 0.6; ring.scale.setScalar(1 + Math.sin(t * 2.2) * 0.03); an.material.color.setHSL(0.52, 1, 0.55 + Math.sin(t * 3) * 0.08); });
+      ostBox(px - 0.1, pz - 1.55, 0.6, 0.6); ostBox(px - 0.1, pz + 1.55, 0.6, 0.6);
+      const pr = new T.Mesh(new T.BoxGeometry(1.2, 3.2, 3.0), new T.MeshBasicMaterial()); pr.position.set(px - 0.3, 1.6, pz); pr.visible = false; scena.add(pr);
+      toccabili.push({ obj: pr, tipo: 'azione', testo: 'Zona Nova: battle royale futuristico a squadre, ti lanci dalla nave sulla Colonia Nova' });
+      porte.push({ id: 'gioco-nova', nome: 'Zona Nova', testo: 'Gioca a Zona Nova', gioco: 'nova', x: px - 1.6, z: pz, r: 2.0 });
+    })();
+
     /* ---------- SALA CENTRALE: CORSA IN BARCA (una vasca d'acqua vera con la barchetta, il pontile e le boe) ---------- */
     (function () {
       const px = 0, pz = HZ0 + 3.2, VX = 2.6, VZ = 1.5;
