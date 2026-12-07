@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="utf-8">
-  <meta name="versione" content="d3c1a7f6a4cf">
+  <meta name="versione" content="f69bc341fce9">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
@@ -20790,11 +20790,12 @@ body.nc-attivo #nc-hud{display:block}
   }
   /* tutte le strutture di una mappa (meta' + ribaltata). Memorizzate. */
   const cacheS = new WeakMap();
+  const SPECCHIO = { E: 'O', O: 'E', S: 'N', N: 'S' };
   function strutture(mp) {
     if (mp.lista) return mp.lista;
     if (cacheS.has(mp)) return cacheS.get(mp);
     const out = [];
-    mp.meta.forEach(s => { if (s.t === 'l') return; out.push(Object.assign({}, s)); if (s.sim !== false) out.push(Object.assign({}, s, { x: -s.x, z: -s.z })); });
+    mp.meta.forEach(s => { if (s.t === 'l') return; out.push(Object.assign({}, s)); if (s.sim !== false) out.push(Object.assign({}, s, { x: -s.x, z: -s.z }, s.dir ? { dir: SPECCHIO[s.dir] } : {})); });
     out.forEach((s, i) => { s.i = i; limiti(s); });
     cacheS.set(mp, out); return out;
   }
@@ -20931,16 +20932,28 @@ body.nc-attivo #nc-hud{display:block}
 
   /* ---------- spazio libero e movimento ---------- */
   /* senza y: conta tutto (come una pianta). Con y (i piedi) e alt: conta solo quello che sta tra un passo sopra i piedi e la testa */
-  function liberoIn(lista, AX, AZ, x, z, r, y, alt) {
-    if (Math.abs(x) > AX - r || Math.abs(z) > AZ - r) return false;
+  function liberoIn(lista, AX, AZ, x, z, r, y, alt) { return !chiBlocca(lista, AX, AZ, x, z, r, y, alt); }
+  // il primo pezzo che non lascia stare il cerchio in (x, z): null = libero, BORDO = fuori dal campo
+  const BORDO = { bordo: true };
+  function chiBlocca(lista, AX, AZ, x, z, r, y, alt) {
+    if (Math.abs(x) > AX - r || Math.abs(z) > AZ - r) return BORDO;
     const su = y === undefined ? -Infinity : y + FIS.passo, testa = y === undefined ? Infinity : y + (alt || FIS.alt);
     for (let i = 0; i < lista.length; i++) {
       const s = lista[i]; if (x < s.x0 - r || x > s.x1 + r || z < s.z0 - r || z > s.z1 + r) continue;
-      if (s.y1 <= su || s.y0 >= testa) continue;
-      if (s.t === 'b') { if (distBox(s, x, z) < r) return false; }
-      else if ((x - s.x) * (x - s.x) + (z - s.z) * (z - s.z) < (r + s.r) * (r + s.r)) return false;
+      // i gradini contano mezzo gradino piu' bassi: e' la rampa (vedi rampa) che li fa salire, non ci si sbatte
+      if ((s.dir ? s.y1 - (s.y1 - s.y0) / (2 * s.k) : s.y1) <= su || s.y0 >= testa) continue;
+      if (s.t === 'b') { if (distBox(s, x, z) < r) return s; }
+      else if ((x - s.x) * (x - s.x) + (z - s.z) * (z - s.z) < (r + s.r) * (r + s.r)) return s;
     }
-    return true;
+    return null;
+  }
+  // verso dove spinge fuori il pezzo s chi sta in (x, z): per scivolarci lungo (attorno a pilastri e serbatoi senza tremare)
+  function normale(s, x, z, AX, AZ) {
+    let nx, nz;
+    if (s.bordo) { nx = Math.abs(x) / AX > Math.abs(z) / AZ ? -Math.sign(x) : 0; nz = nx ? 0 : -Math.sign(z); }
+    else if (s.t === 'b') { nx = x - Math.max(s.x0, Math.min(x, s.x1)); nz = z - Math.max(s.z0, Math.min(z, s.z1)); if (!nx && !nz) { const dx = Math.min(x - s.x0, s.x1 - x), dz = Math.min(z - s.z0, s.z1 - z); if (dx < dz) nx = x - s.x0 < s.x1 - x ? -1 : 1; else nz = z - s.z0 < s.z1 - z ? -1 : 1; } }
+    else { nx = x - s.x; nz = z - s.z; }
+    const l = Math.hypot(nx, nz) || 1; return [nx / l, nz / l];
   }
 
   // tocca il cerchio (x, z, r)?
@@ -20948,8 +20961,15 @@ body.nc-attivo #nc-hud{display:block}
   /* dove si appoggiano i piedi: il piano piu' alto sotto (x, z) che non supera y di piu' di un passo (0 = terra) */
   function suolo(lista, x, z, y, r) {
     r = r === undefined ? FIS.rApp : r; let g = 0;
-    for (let i = 0; i < lista.length; i++) { const s = lista[i]; if (s.y1 > g && s.y1 <= y + FIS.passo + 1e-6 && tocca(s, x, z, r)) g = s.y1; }
+    for (let i = 0; i < lista.length; i++) { const s = lista[i]; if (s.y1 > g && s.y1 <= y + FIS.passo + 1e-6 && tocca(s, x, z, r)) { const q = s.dir ? rampa(s, x, z) : s.y1; if (q > g) g = q; } }
     return g;
+  }
+  /* sui gradini il pavimento e' una rampa: si sale (e si scende) liscio invece che a scatti di 30 cm.
+     L'altezza segue la linea dei gradini (mezzo gradino sopra), mai oltre la cima del gradino toccato. */
+  function rampa(s, x, z) {
+    const dx = s.dir === 'E' ? 1 : s.dir === 'O' ? -1 : 0, dz = s.dir === 'S' ? 1 : s.dir === 'N' ? -1 : 0, run = dx ? s.w : s.d, al = (s.y1 - s.y0) / s.k;
+    const a = (x - s.x) * dx + (z - s.z) * dz + (s.k - 0.5) * run;
+    return Math.min(s.y1, s.y0 + (a / run + 0.5) * al);
   }
   /* il soffitto: il fondo piu' basso di quello che sta sopra la testa (Infinity = cielo aperto) */
   function soffitto(lista, x, z, y, r) {
@@ -20977,12 +20997,18 @@ body.nc-attivo #nc-hud{display:block}
     const R = m.r || FIS.r, n = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dz)) / 0.15)), sx = dx / n, sz = dz / n, alt = s.alt || FIS.alt; let mosso = false;
     for (let i = 0; i < n; i++) {
       let ok = false;
-      if (liberoIn(m.lista, m.AX, m.AZ, s.x + sx, s.z + sz, R, s.y, alt)) { s.x += sx; s.z += sz; ok = true; }
+      const blocco = chiBlocca(m.lista, m.AX, m.AZ, s.x + sx, s.z + sz, R, s.y, alt);
+      if (!blocco) { s.x += sx; s.z += sz; ok = true; }
       else {
+        // prima si scivola lungo il pezzo che blocca (tangente), poi lungo gli assi, poi girando un poco
+        const n = normale(blocco, s.x, s.z, m.AX, m.AZ), dn = sx * n[0] + sz * n[1];
+        if (dn < 0) { const tx = sx - n[0] * dn, tz = sz - n[1] * dn; if (tx * tx + tz * tz > 1e-8 && liberoIn(m.lista, m.AX, m.AZ, s.x + tx, s.z + tz, R, s.y, alt)) { s.x += tx; s.z += tz; ok = true; } }
+      }
+      if (!ok) {
         if (Math.abs(sx) > 1e-5 && liberoIn(m.lista, m.AX, m.AZ, s.x + sx, s.z, R, s.y, alt)) { s.x += sx; ok = true; }
         if (Math.abs(sz) > 1e-5 && liberoIn(m.lista, m.AX, m.AZ, s.x, s.z + sz, R, s.y, alt)) { s.z += sz; ok = true; }
         // contro uno spigolo: si scivola di lato girando un poco
-        if (!ok) for (const a of [0.7, -0.7, 1.3, -1.3]) { const c = Math.cos(a) * 0.8, n = Math.sin(a) * 0.8, qx = sx * c - sz * n, qz = sx * n + sz * c; if (liberoIn(m.lista, m.AX, m.AZ, s.x + qx, s.z + qz, R, s.y, alt)) { s.x += qx; s.z += qz; ok = true; break; } }
+        if (!ok) for (const a of [0.35, -0.35, 0.7, -0.7]) { const c = Math.cos(a) * 0.8, n = Math.sin(a) * 0.8, qx = sx * c - sz * n, qz = sx * n + sz * c; if (liberoIn(m.lista, m.AX, m.AZ, s.x + qx, s.z + qz, R, s.y, alt)) { s.x += qx; s.z += qz; ok = true; break; } }
       }
       if (!ok) break; mosso = true;
       if (aTerra) { const g = suolo(m.lista, s.x, s.z, s.y); if (g > s.y) s.y = g; }   // il gradino si sale camminando
@@ -20992,19 +21018,21 @@ body.nc-attivo #nc-hud{display:block}
   /* un passo di fisica. m = { lista, scal, AX, AZ }, s = soldato { x, y, z, vy, alt, scala }, c = { vx, vz (m/s), salta }.
      Restituisce { mosso, aTerra, scala } */
   function passoFisico(m, s, c, dt) {
+    // stacco dalla scaletta col salto: una spinta all'indietro che si spegne piano (niente teletrasporto) e per un attimo non ci si riaggrappa
+    if (s.stacco > 0) { const k = s.stacco / 0.4; c = Object.assign({}, c, { vx: (c.vx || 0) + s.spx * k, vz: (c.vz || 0) + s.spz * k }); s.stacco = Math.max(0, s.stacco - dt); }
     const sp = Math.hypot(c.vx || 0, c.vz || 0);
     let terra = suolo(m.lista, s.x, s.z, s.y);
     const aTerra = s.y <= terra + 0.02 && (s.vy || 0) <= 0;
     // --- la scaletta ---
     let L = s.scala && scalaVicina([s.scala], s.x, s.z, s.y) ? s.scala : null;
-    if (!L) {
+    if (!L && !(s.stacco > 0)) {
       const q = scalaVicina(m.scal, s.x, s.z, s.y);
       if (q) {
         const verso = sp > 0.1 ? -((c.vx || 0) * q.nx + (c.vz || 0) * q.nz) / sp : 0;
         if ((verso > 0.35 && s.y < q.y1 - 0.05) || (!aTerra && (s.vy || 0) <= 0 && s.y > q.y0 + 0.3 && s.y < q.y1 - 0.02)) L = q;
       }
     }
-    if (L && c.salta && s.y > L.y0 + 0.2) { s.scala = null; s.vy = FIS.salto * 0.5; s.x += L.nx * 0.25; s.z += L.nz * 0.25; L = null; c = Object.assign({}, c, { salta: false }); }
+    if (L && c.salta && s.y > L.y0 + 0.2) { s.scala = null; s.vy = FIS.salto * 0.5; s.stacco = 0.4; s.spx = L.nx * 3.5; s.spz = L.nz * 3.5; L = null; c = Object.assign({}, c, { salta: false }); }
     if (L) {
       s.scala = L; s.vy = 0;
       const verso = sp > 0.1 ? -((c.vx || 0) * L.nx + (c.vz || 0) * L.nz) / sp : 0;
@@ -21104,7 +21132,7 @@ body.nc-attivo #nc-hud{display:block}
   function griglia(mp, passo, r) {
     passo = passo || 1; r = r === undefined ? 0.5 : r;
     const lista = strutture(mp), scal = scalette(mp), W = Math.floor(2 * mp.AX / passo), H = Math.floor(2 * mp.AZ / passo), piani = !!mp.piani;
-    const nx = [], nz = [], ny = [], inizio = new Int32Array(W * H + 1);
+    const nx = [], nz = [], ny = [], rp = [], inizio = new Int32Array(W * H + 1);
     // i pezzi vicini a ogni quadrato di 2 m (per non guardare tutta la mappa a ogni prova)
     const QB = 2, BW = Math.ceil(2 * mp.AX / QB) + 1, BH = Math.ceil(2 * mp.AZ / QB) + 1, secchi = [];
     for (let j = 0; j < BH; j++) for (let i = 0; i < BW; i++) { const x0 = -mp.AX + i * QB - 1.2, z0 = -mp.AZ + j * QB - 1.2, x1 = x0 + QB + 2.4, z1 = z0 + QB + 2.4; secchi.push(lista.filter(s => s.x1 >= x0 && s.x0 <= x1 && s.z1 >= z0 && s.z0 <= z1)); }
@@ -21112,12 +21140,13 @@ body.nc-attivo #nc-hud{display:block}
     for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
       const k = j * W + i, x = -mp.AX + (i + 0.5) * passo, z = -mp.AZ + (j + 0.5) * passo; inizio[k] = nx.length;
       const alt = [0], lv = vic(x, z);
-      if (piani) for (let q = 0; q < lv.length; q++) { const s = lv[q]; if (s.t === 'b' && Math.min(s.w, s.d) >= 0.5 && x >= s.x0 && x <= s.x1 && z >= s.z0 && z <= s.z1 && alt.indexOf(s.y1) < 0) alt.push(s.y1); }   // sopra ringhiere e parapetti non ci si ferma
+      const rampe = [];   // sui gradini: l'altezza della rampa in questo punto (vedi rampa)
+      if (piani) for (let q = 0; q < lv.length; q++) { const s = lv[q]; if (s.t !== 'b' || x < s.x0 || x > s.x1 || z < s.z0 || z > s.z1) continue; if (s.dir) { const y = suolo(lv, x, z, s.y1, 0); if (alt.indexOf(y) < 0) { alt.push(y); rampe.push(y); } } else if (Math.min(s.w, s.d) >= 0.5 && alt.indexOf(s.y1) < 0) alt.push(s.y1); }   // sopra ringhiere e parapetti non ci si ferma
       alt.sort((a, b) => a - b);
       for (const y of alt) {
-        if (piani ? !liberoIn(lv, mp.AX, mp.AZ, x, z, r, y, FIS.alt) : !liberoIn(lv, mp.AX, mp.AZ, x, z, r)) continue;
+        if (piani ? !liberoIn(lv, mp.AX, mp.AZ, x, z, rampe.indexOf(y) < 0 ? r : Math.min(r, 0.3), y, FIS.alt) : !liberoIn(lv, mp.AX, mp.AZ, x, z, r)) continue;
         if (piani && suolo(lv, x, z, y, 0) !== y) continue;   // davvero appoggiati li'
-        nx.push(x); nz.push(z); ny.push(y);
+        nx.push(x); nz.push(z); ny.push(y); rp.push(rampe.indexOf(y) >= 0 ? 1 : 0);
       }
     }
     inizio[W * H] = nx.length;
@@ -21142,7 +21171,7 @@ body.nc-attivo #nc-hud{display:block}
         const diag = di && dj, base = diag ? 1.414 : 1;
         for (const b of posti(i + di, j + dj)) {
           const dy = ny[b] - ya;
-          if (Math.abs(dy) <= FIS.passo + 1e-6) {
+          if (Math.abs(dy) <= FIS.passo + 1e-6 || ((rp[a] || rp[b]) && Math.abs(dy) <= 0.65)) {   // sulla rampa dei gradini si cammina anche se sale di piu'
             // niente angoli tagliati: anche le due celle di lato devono avere un posto a quell'altezza
             if (diag && (posto(i + di, j, ya, FIS.passo) < 0 || posto(i, j + dj, ya, FIS.passo) < 0)) continue;
             arco(a, b, base + Math.abs(dy), 0);
@@ -24146,6 +24175,14 @@ body.nc-attivo #nc-hud{display:block}
   function scendiDalCielo(s, dt) { const g = RG.suolo(lista, s.x, s.z, s.y); s.y = Math.max(g, s.y - dt * 8); if (s.y <= g) { s.cade = false; s.vy = 0; } }
   const occhio = s => ({ x: s.x, y: s.y + s.occhi, z: s.z });
   const petto = s => ({ x: s.x, y: s.y + s.alt * 0.62, z: s.z });
+  /* altezza da far vedere: per le regole i gradini salgono a scatti di 30 cm, la camera e i pupazzetti
+     li seguono morbidi (come una rampa). Le regole (colpi, collisioni) restano su s.y. */
+  function yVista(s, dt) {
+    const d = s.yv === undefined ? 0 : s.y - s.yv;
+    if (s.yv === undefined || Math.abs(d) > 1.5 || !(dt > 0)) s.yv = s.y;
+    else s.yv += d * (1 - Math.exp(-dt * (s.aTerra === false ? 30 : 16)));
+    return s.yv;
+  }
 
   /* ---------- nascere ---------- */
   function lato(s) { return modo.id === 'sigillo' ? (s.team === attaccanti() ? 0 : 1) : s.team; }
@@ -24157,7 +24194,7 @@ body.nc-attivo #nc-hud{display:block}
   }
   function nasci(s, p) {
     p = p || puntoRinascita(s);
-    s.x = p.x; s.z = p.z; s.yaw = p.yaw; s.pitch = 0; s.y = p.y || 0; s.vy = 0; s.scala = null; s.aTerra = true; s.vivo = true; s.hp = RG.VITA; s.tDanno = 9; s.serie = 0; s.danniDa = {}; s.via = null; s.cade = false; s.alt = 1.8; s.occhi = 1.55;
+    s.x = p.x; s.z = p.z; s.yaw = p.yaw; s.pitch = 0; s.y = p.y || 0; s.yv = undefined; s.vy = 0; s.scala = null; s.aTerra = true; s.vivo = true; s.hp = RG.VITA; s.tDanno = 9; s.serie = 0; s.danniDa = {}; s.via = null; s.cade = false; s.alt = 1.8; s.occhi = 1.55;
     if (s.classeNuova !== undefined) { s.classe = s.classeNuova; s.classeNuova = undefined; }
     if (modo.id !== 'ultima') equipaggia(s, s.classe);
     s.armi.forEach(a => { a.arma.cur = a.arma.def.cap; a.arma.ris = a.arma.def.ris; a.arma.annulla(); });
@@ -24365,10 +24402,10 @@ body.nc-attivo #nc-hud{display:block}
   }
   function camPrimaPersona(dt, t) {
     const w = io.armi[io.ai] || io.armi[0], ps = vista.m.posa, corsa = C.corsa ? 1 : 0;
-    const passo = io.vel > 0.5 && io.y <= 0 ? Math.sin(t * 10.5) : 0, bob = passo * 0.028 * (1 - mirK);
+    const passo = io.vel > 0.5 && io.aTerra !== false && !io.scala ? Math.sin(t * 10.5) : 0, bob = passo * 0.028 * (1 - mirK);
     scossa = Math.max(0, scossa - dt * 2.2);
     const sx = (Math.random() - 0.5) * scossa * 0.04, sy = (Math.random() - 0.5) * scossa * 0.04;
-    camFps.position.set(io.x, io.y + io.occhi + bob, io.z); camFps.rotation.set(io.pitch + sy, io.yaw + PI + sx, corpo.scivola > 0 ? 0.06 : 0);
+    camFps.position.set(io.x, yVista(io, dt) + io.occhi + bob, io.z); camFps.rotation.set(io.pitch + sy, io.yaw + PI + sx, corpo.scivola > 0 ? 0.06 : 0);
     vista.rinc = Math.max(0, (vista.rinc || 0) - dt * 9); vista.calcio = Math.max(0, (vista.calcio || 0) - dt);
     const ric = w.arma.progresso(), cambio = tCambio > 0 ? Math.sin(Math.min(1, tCambio / 0.45) * PI) : 0, cal = vista.calcio > 0 ? Math.sin(vista.calcio / 0.3 * PI) : 0;
     const k = ps.s, r = vista.m.root;
@@ -24801,7 +24838,7 @@ body.nc-attivo #nc-hud{display:block}
         return;
       }
       r.visible = !(spetta && spetta === s); r.scale.setScalar(sc0);
-      r.position.set(s.x, s.y, s.z); r.rotation.y = s.yaw; r.rotation.x = 0;
+      r.position.set(s.x, yVista(s, dt), s.z); r.rotation.y = s.yaw; r.rotation.x = 0;
       if (r.visible) { const pav = mp.piani ? RG.suolo(lista, s.x, s.z, s.y + 0.05) : 0, su = s.y - pav; if (su < 3) ombre.metti(nOmbre++, s.x, s.z, 1.15 - Math.min(0.5, su * 0.2), pav); }
       if (s.av.vero) { s.av.aggiorna(dt, s, t); if (s.et) s.et.visible = true; return; }
       s.av.aggiorna(dt, s.vel, t);
@@ -24809,6 +24846,14 @@ body.nc-attivo #nc-hud{display:block}
       const P_ = s.av.parti, p = s.pitch || 0;
       P_.bR.rotation.x = -1.35 - p * 0.9; P_.bR.rotation.z = -0.3; P_.bL.rotation.x = -1.3 - p * 0.9; P_.bL.rotation.z = 0.75;
       s.gun.rotation.x = -p; s.av.corpo.position.y -= (1.8 - s.alt) * 0.42;
+      // sulla scaletta: arma a tracolla, mani sui pioli e gambe che salgono un piolo alla volta (fase dall'altezza: si ferma se si ferma)
+      const suScala = !!s.scala; s.gun.visible = !suScala;
+      if (suScala) {
+        const f = (s.yv === undefined ? s.y : s.yv) / 0.6 * PI * 2, a1 = Math.sin(f), a2 = Math.sin(f + PI);
+        r.rotation.y = Math.atan2(-s.scala.nx, -s.scala.nz);
+        P_.bR.rotation.x = -2.7 + a1 * 0.35; P_.bR.rotation.z = -0.12; P_.bL.rotation.x = -2.7 + a2 * 0.35; P_.bL.rotation.z = 0.12;
+        P_.gR.rotation.x = -0.35 - Math.max(0, a2) * 0.7; P_.gL.rotation.x = -0.35 - Math.max(0, a1) * 0.7;
+      }
       if (s.et) s.et.visible = s.vivo;
     });
     ombre.fine(nOmbre);
@@ -24925,7 +24970,7 @@ body.nc-attivo #nc-hud{display:block}
       else { const l = soldati.filter(s => s.vivo && (modo.squadre ? s.team === io.team : true)); spetta = l.length ? l[spettaI % l.length] : null; chi = spetta; if (spetta && ui.morte.style.display === 'block') { const el = document.getElementById('fr-rinasci'); if (el) el.textContent = 'Stai guardando ' + spetta.nome + ' · tocca per cambiare'; } }
     } else spetta = null;
     if (chi === io) camPrimaPersona(dt, t);
-    else if (chi) { camFps.position.set(chi.x, chi.y + chi.occhi, chi.z); camFps.rotation.set(chi.pitch, chi.yaw + PI, 0); vista.g.visible = false; ui.scope.style.display = 'none'; }
+    else if (chi) { camFps.position.set(chi.x, (chi.yv === undefined ? chi.y : chi.yv) + chi.occhi, chi.z); camFps.rotation.set(chi.pitch, chi.yaw + PI, 0); vista.g.visible = false; ui.scope.style.display = 'none'; }
     else {
       vista.g.visible = false; ui.scope.style.display = 'none'; const u = io.uccisore;
       if (u && u.vivo) { const ty = Math.atan2(u.x - camFps.position.x, u.z - camFps.position.z) + PI; camFps.rotation.y += angDiff(camFps.rotation.y, ty) * Math.min(1, dt * 3); camFps.rotation.x += (-0.05 - camFps.rotation.x) * dt * 3; }
@@ -25314,7 +25359,7 @@ body.fr-attivo #fr-hud{display:block}
   // per le prove automatiche
   F._s = () => ({ mirK, tCambio, azione, C, stato, modo: modo.id, soldati, io, punti, vinti, round, lampioni, sig, tGara, mp, bottino, sel, gara, cerchi });
   F._via = o => { Object.assign(sel, o || {}); via(); };
-  F._scen = () => scen; F._vista = () => vista; F._fx = () => fx; F._bot3 = () => bot3;
+  F._scen = () => scen; F._vista = () => vista; F._fx = () => fx; F._bot3 = () => bot3; F._grid = () => grid;
   F._salta = () => { if (stato === 'conto') tStato = 0.01; };
   // simula 'sec' secondi senza disegnare (prove nel browser)
   F._simula = (sec, dt) => { dt = dt || 0.05; const r = { domElement: { width: 1280, height: 720 }, render() { } }; let t = 0; for (let i = 0; i < sec / dt && F.attivo; i++) { t += dt; F.frame(dt, t, r); if (stato === 'fine') break; } return stato; };
