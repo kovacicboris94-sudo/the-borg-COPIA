@@ -160,7 +160,7 @@
     co.appendChild(el('div', 'tetto', 'Guadagnato oggi dalle missioni: ' + S.guad + ' / ' + CFG.tettoGiornaliero + ' ' + B3.Eco.nome));
     co.appendChild(el('h3', '', 'Della settimana'));
     const W = CFG.settimanale, pn = B.ARREDI.find(a => a.id === W.premio).nome;
-    co.appendChild(riga(W.t, S.settN + ' / ' + W.n + ' · premio: ' + B3.Eco.ico + ' ' + W.coins + ' + ' + pn + ' (esclusivo)', S.settN, W.n, '🎁', S.settN >= W.n, S.settRit, riscuotiS));
+    co.appendChild(riga(W.t, S.settN + ' / ' + W.n + ' · premio: ' + W.coins + ' ' + B3.Eco.nome + ' + ' + pn + ' (esclusivo)', S.settN, W.n, '🎁', S.settN >= W.n, S.settRit, riscuotiS));
     co.appendChild(el('h3', '', 'Obiettivi della casa (una volta sola)'));
     const c = ctx(), ord = CFG.costruzione.slice().sort((a, b) => (S.build[a.id] ? 1 : 0) - (S.build[b.id] ? 1 : 0));
     ord.forEach(m => { const cur = Math.min(m.n, m.cur(c)); co.appendChild(riga(m.t, cur + ' / ' + m.n, cur, m.n, B3.Eco.ico + ' ' + m.r, cur >= m.n, !!S.build[m.id], () => riscuotiC(m))); });
