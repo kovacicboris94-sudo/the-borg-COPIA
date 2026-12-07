@@ -826,6 +826,7 @@
 
   /* libera la memoria grafica di un avatar non piu' usato (materiali e texture condivisi restano) */
   function liberaAvatar(av) {
+    if (av.libera) { av.libera(); return; }          // avatar da modello 3D (avatar-chibi.js): mesh e texture sono in comune
     av.root.traverse(o => {
       if (o.geometry) o.geometry.dispose();
       const m = o.material; if (m && m !== MAT_OUT && !B.eCache(m)) m.dispose();
@@ -837,6 +838,7 @@
      Le parti che si muovono sono i gruppi (braccia, gambe, testa...), quindi l'animazione resta uguale. */
   const MAT_OUT = new T.MeshBasicMaterial({ color: 0x2a1a2e, side: T.BackSide, visible: !!B.CFG.contorni });   // stile moderno: contorni spenti
   function unisciAvatar(av) {
+    if (av.chibi) return av;                         // avatar da modello 3D: e' gia' una mesh sola
     const v1 = new T.Vector3();
     function raccogli(m, mat, out, ok) {            // la mesh e le sue mesh figlie (i contorni)
       if (!m.isMesh || !m.geometry || m.isInstancedMesh || m.isSkinnedMesh) { ok.v = false; return; }

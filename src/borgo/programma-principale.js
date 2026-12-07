@@ -194,9 +194,15 @@
   function costruisciIo(look, nick) {
     if (io.av) { scene.remove(io.av.root); B.liberaAvatar(io.av); }
     io.nick = nick || io.nick; io.bolla = null;
-    const grezzo = B.creaAvatar(look), eq = B.CriptaDati && B.CriptaDati.vestePiazza ? B.CriptaDati.vestePiazza() : null;   // pezzi della Cripta, se li vuoi in piazza
-    if (eq && B.ArmatureCripta) try { B.ArmatureCripta.veste(grezzo, eq); } catch (e) { }
-    io.av = B.unisciAvatar(grezzo); scene.add(io.av.root);     // pezzi uniti come per gli abitanti: da ~110 a ~25 disegni
+    // avatar da modello 3D (avatar-chibi.js): se e' acceso e il file e' gia' arrivato si usa quello, altrimenti l'avatar di sempre
+    const chibi = B.AvatarChibi && B.AvatarChibi.per('io', look);
+    if (chibi) io.av = chibi;
+    else {
+      const grezzo = B.creaAvatar(look), eq = B.CriptaDati && B.CriptaDati.vestePiazza ? B.CriptaDati.vestePiazza() : null;   // pezzi della Cripta, se li vuoi in piazza
+      if (eq && B.ArmatureCripta) try { B.ArmatureCripta.veste(grezzo, eq); } catch (e) { }
+      io.av = B.unisciAvatar(grezzo);     // pezzi uniti come per gli abitanti: da ~110 a ~25 disegni
+    }
+    scene.add(io.av.root);
     // il proprio nome non si mostra sopra la testa: lo vedono solo gli altri
     io.av.root.userData.io = true;
     io.bk = null; if (io.bici) { montaBici(); io.av.bicT = io.av.bic = 1; }
@@ -240,13 +246,29 @@
 
   /* ---------- abitanti DEMO (solo in piazza) ---------- */
   const npc = [];
+  function avatarNpc(u) {
+    const av = (B.AvatarChibi && B.AvatarChibi.per(u.id, u.look)) || B.unisciAvatar(B.creaAvatar(u.look));
+    // gli abitanti non fanno ombra: molto lavoro in meno per il telefono, la sagoma resta uguale
+    av.root.traverse(q => { if (q.isMesh) { q.castShadow = false; q.receiveShadow = false; } });
+    return av;
+  }
+  // il modello 3D dell'avatar arriva dopo l'avvio: quando c'e', chi lo indossa (io e gli abitanti di prova) cambia avatar sul posto
+  if (B.AvatarChibi) B.AvatarChibi.quandoPronto(() => {
+    if (io.av && !io.av.chibi) { const sed = io.av.sedT, sdr = io.av.sdrT; costruisciIo(io.av.look); io.av.sedT = io.av.sed = sed; io.av.sdrT = io.av.sdr = sdr; }
+    npc.forEach(o => {
+      if (o.av.chibi || !B.AvatarChibi.perChi(o.id)) return;
+      const u = { id: o.id, look: o.av.look }, vecchio = o.av, nuovo = avatarNpc(u); if (!nuovo.chibi) return;
+      B.Bolle.pulisci(o); o.bolla = null;
+      vecchio.root.children.filter(c => c.isSprite || c.userData.etichetta).forEach(c => nuovo.root.add(c));     // il nome sopra la testa
+      nuovo.root.position.copy(vecchio.root.position); nuovo.root.rotation.y = vecchio.root.rotation.y; nuovo.root.userData.npcId = o.id;
+      const gen = vecchio.root.parent; if (gen) { gen.remove(vecchio.root); gen.add(nuovo.root); } B.liberaAvatar(vecchio); o.av = nuovo;
+    });
+  });
   function creaNpc() {
     npc.forEach(o => { gP.remove(o.av.root); B.liberaAvatar(o.av); });
     npc.length = 0;
     G.botPiazza().forEach(u => {
-      const av = B.unisciAvatar(B.creaAvatar(u.look));
-      // gli abitanti non fanno ombra: molto lavoro in meno per il telefono, la sagoma resta uguale
-      av.root.traverse(q => { if (q.isMesh) { q.castShadow = false; q.receiveShadow = false; } });
+      const av = avatarNpc(u);
       const o = { id: u.id, nick: u.nick, av, x: 0, z: 0, vx: 0, vz: 0, yaw: rnd(0, 6), tx: 0, tz: 0, att: rnd(0.5, 3), velocita: rnd(1.65, 2.75), pausaMin: rnd(1.2, 2.8), bolla: null, durBolla: 0, st: stanze.piazza };
       let k = 0; do { o.x = rnd(-25, 25); o.z = rnd(-5 + 26.8, 28 + 26.8); k++; } while (!libero(stanze.piazza, o.x, o.z, CFG.raggio + 0.2) && k < 60);
       o.tx = o.x; o.tz = o.z;
