@@ -49,6 +49,23 @@ const passi = (m, s, c, sec) => { let r; for (let t = 0; t < sec; t += 1 / 30) r
   ok(F.soffitto(m.lista, arrivo.x, 0, 0, 0.38) <= 3.41, 'da sotto il solaio e\' un soffitto');
 }
 {
+  // le scale si salgono e si scendono lisce (dicembre 2026, Boris: "fa tutto a scatti"): niente salti di 30 cm,
+  // velocita' costante, in tutte e quattro le direzioni e anche sulle scale specchiate
+  for (const dir of ['E', 'O', 'S', 'N']) {
+    const dx = dir === 'E' ? 1 : dir === 'O' ? -1 : 0, dz = dir === 'S' ? 1 : dir === 'N' ? -1 : 0;
+    const ox = dx ? 0 : 8, oz = dx ? 8 : 0, sc = F.gradini(ox, oz, dir, 1.6, 0, 3.6), lungo = sc.length * 0.4;   // la copia specchiata sta dall'altra parte
+    const arrivo = { t: 'b', tipo: 'solaio', x: ox + dx * (lungo + 3), z: oz + dz * (lungo + 3), w: dx ? 6 : 4, d: dx ? 4 : 6, y: 3.4, h: 0.2 };
+    const mp = { id: 'scale' + dir, AX: 20, AZ: 20, piani: true, meta: [...sc, arrivo] }, m = { lista: F.strutture(mp), scal: [], AX: 20, AZ: 20 };
+    for (const lato of [1, -1]) for (const [verso, da, y0] of [['su', -1, 0], ['giu', lungo + 1.5, 3.6]]) {
+      const v = verso === 'su' ? 5 : -5, s = corpo((ox + da * dx) * lato, (oz + da * dz) * lato, y0), dt = 1 / 60; let px = s.x, pz = s.z, py = s.y, maxDy = 0, minV = 9;
+      for (let i = 0; i < 82; i++) { F.passoFisico(m, s, { vx: v * dx * lato, vz: v * dz * lato }, dt); maxDy = Math.max(maxDy, Math.abs(s.y - py)); minV = Math.min(minV, Math.hypot(s.x - px, s.z - pz) / dt); px = s.x; pz = s.z; py = s.y; }
+      ok(maxDy < 0.09, 'scala ' + dir + (lato < 0 ? ' specchiata' : '') + ' in ' + verso + ': niente scatti (' + maxDy.toFixed(3) + ' m per fotogramma)');
+      ok(minV > 4.9, 'scala ' + dir + (lato < 0 ? ' specchiata' : '') + ' in ' + verso + ': non si rallenta (' + minV.toFixed(2) + ' m/s)');
+      ok(Math.abs(s.y - (verso === 'su' ? 3.6 : 0)) < 0.02, 'scala ' + dir + (lato < 0 ? ' specchiata' : '') + ' in ' + verso + ': si arriva (y ' + s.y.toFixed(2) + ')');
+    }
+  }
+}
+{
   // scaletta a pioli su un muro alto 6 m: si sale, si esce sul tetto, si riscende
   const muro = { t: 'b', tipo: 'palazzo', x: 5, z: 0, w: 6, d: 6, h: 6, sim: false };
   const { m } = mondo([muro, { t: 'l', x: 2, z: 0, nx: -1, nz: 0, y0: 0, y1: 6, sim: false }]);

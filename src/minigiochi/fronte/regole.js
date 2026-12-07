@@ -264,11 +264,12 @@
   }
   /* tutte le strutture di una mappa (meta' + ribaltata). Memorizzate. */
   const cacheS = new WeakMap();
+  const SPECCHIO = { E: 'O', O: 'E', S: 'N', N: 'S' };
   function strutture(mp) {
     if (mp.lista) return mp.lista;
     if (cacheS.has(mp)) return cacheS.get(mp);
     const out = [];
-    mp.meta.forEach(s => { if (s.t === 'l') return; out.push(Object.assign({}, s)); if (s.sim !== false) out.push(Object.assign({}, s, { x: -s.x, z: -s.z })); });
+    mp.meta.forEach(s => { if (s.t === 'l') return; out.push(Object.assign({}, s)); if (s.sim !== false) out.push(Object.assign({}, s, { x: -s.x, z: -s.z }, s.dir ? { dir: SPECCHIO[s.dir] } : {})); });
     out.forEach((s, i) => { s.i = i; limiti(s); });
     cacheS.set(mp, out); return out;
   }
@@ -410,7 +411,8 @@
     const su = y === undefined ? -Infinity : y + FIS.passo, testa = y === undefined ? Infinity : y + (alt || FIS.alt);
     for (let i = 0; i < lista.length; i++) {
       const s = lista[i]; if (x < s.x0 - r || x > s.x1 + r || z < s.z0 - r || z > s.z1 + r) continue;
-      if (s.y1 <= su || s.y0 >= testa) continue;
+      // i gradini contano mezzo gradino piu' bassi: e' la rampa (vedi rampa) che li fa salire, non ci si sbatte
+      if ((s.dir ? s.y1 - (s.y1 - s.y0) / (2 * s.k) : s.y1) <= su || s.y0 >= testa) continue;
       if (s.t === 'b') { if (distBox(s, x, z) < r) return false; }
       else if ((x - s.x) * (x - s.x) + (z - s.z) * (z - s.z) < (r + s.r) * (r + s.r)) return false;
     }
@@ -422,8 +424,15 @@
   /* dove si appoggiano i piedi: il piano piu' alto sotto (x, z) che non supera y di piu' di un passo (0 = terra) */
   function suolo(lista, x, z, y, r) {
     r = r === undefined ? FIS.rApp : r; let g = 0;
-    for (let i = 0; i < lista.length; i++) { const s = lista[i]; if (s.y1 > g && s.y1 <= y + FIS.passo + 1e-6 && tocca(s, x, z, r)) g = s.y1; }
+    for (let i = 0; i < lista.length; i++) { const s = lista[i]; if (s.y1 > g && s.y1 <= y + FIS.passo + 1e-6 && tocca(s, x, z, r)) { const q = s.dir ? rampa(s, x, z) : s.y1; if (q > g) g = q; } }
     return g;
+  }
+  /* sui gradini il pavimento e' una rampa: si sale (e si scende) liscio invece che a scatti di 30 cm.
+     L'altezza segue la linea dei gradini (mezzo gradino sopra), mai oltre la cima del gradino toccato. */
+  function rampa(s, x, z) {
+    const dx = s.dir === 'E' ? 1 : s.dir === 'O' ? -1 : 0, dz = s.dir === 'S' ? 1 : s.dir === 'N' ? -1 : 0, run = dx ? s.w : s.d, al = (s.y1 - s.y0) / s.k;
+    const a = (x - s.x) * dx + (z - s.z) * dz + (s.k - 0.5) * run;
+    return Math.min(s.y1, s.y0 + (a / run + 0.5) * al);
   }
   /* il soffitto: il fondo piu' basso di quello che sta sopra la testa (Infinity = cielo aperto) */
   function soffitto(lista, x, z, y, r) {
