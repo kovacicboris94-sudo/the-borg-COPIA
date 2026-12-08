@@ -57,7 +57,7 @@
     postiBot = [];
     if (mp.piani) { const vis = RG.raggiungibili(grid, [0, 1].flatMap(t => RG.rinascite(mp, t).map(p => RG.postoVicino(grid, p)))); for (let k = 0; k < grid.N; k++) if (vis[k]) postiBot.push(k); }
     mini = scen.minimappa(512);
-    camFps = new T.PerspectiveCamera(75, 2, 0.05, mp.grande ? 520 : 420); camFps.rotation.order = 'YXZ'; scena.add(camFps);
+    camFps = new T.PerspectiveCamera(75, 2, 0.05, mp.id === 'nova' ? 900 : mp.grande ? 520 : 420); camFps.rotation.order = 'YXZ'; scena.add(camFps);
     vista = { g: new T.Group(), m: null, id: '', fatte: {}, oy: 0, op: 0, yaw: 0, pitch: 0 }; camFps.add(vista.g);
     vista.luce = new T.PointLight(0xffd59a, 0, 6); camFps.add(vista.luce); vista.luce.position.set(0.2, -0.1, -0.8);
     ombre = FS.ombre(scena, 24);
@@ -66,7 +66,7 @@
   // libera la memoria grafica della mappa di prima (geometrie e materiali condivisi si ricaricano da soli se servono ancora)
   const butta = sc => sc.traverse(o => { if (o.geometry) o.geometry.dispose(); const m = o.material; if (m) (Array.isArray(m) ? m : [m]).forEach(x => { if (B.eCache && B.eCache(x)) return; if (x.map) x.map.dispose(); x.dispose(); }); });
   function liberaScena() {
-    soldati.forEach(s => togliAvatar(s)); soldati = []; granate.length = 0; effetti.length = 0;
+    soldati.forEach(s => togliAvatar(s)); soldati = []; granate.length = 0; effetti.length = 0; liberaFolla();
     if (fx) { fx.libera(); fx = null; }
     if (scena) butta(scena);
     if (scen && scen.libera) scen.libera();   // texture del terreno e del cielo
@@ -410,7 +410,7 @@
       const z = zonaOra(), dz = Math.hypot(b.x - z.x, b.z - z.z), dentro = z.prossima ? Math.hypot(b.x - z.prossima.x, b.z - z.prossima.z) < z.prossima.r * 0.85 : true;
       if (dz > z.r * 0.8 || (!dentro && z.tra < 25)) { const zz = z.prossima || z, a = Math.random() * PI * 2, d = Math.random() * zz.r * 0.6; return { x: zz.x + Math.cos(a) * d, z: zz.z + Math.sin(a) * d }; }
       const debole = b.armi.length < 2 || (nova() ? (b.scudoMax || 0) < 75 || b.scudo < (b.scudoMax || 0) * 0.5 || b.hp < 60 : b.scudo < 50) || RG.secondaria(b.armi[0].id);
-      if (debole) { const it = bottino.filter(o => !o.preso && !o.y).map(o => ({ o, d: Math.hypot(o.x - b.x, o.z - b.z) })).filter(q => q.d < 40).sort((a, c) => a.d - c.d)[0]; if (it) return { x: it.o.x, z: it.o.z, preso: it.o }; }
+      if (debole) { const it = bottinoVicino(b.x, b.z, 40).filter(o => !o.preso && !o.y).map(o => ({ o, d: Math.hypot(o.x - b.x, o.z - b.z) })).filter(q => q.d < 40).sort((a, c) => a.d - c.d)[0]; if (it) return { x: it.o.x, z: it.o.z, preso: it.o }; }
       const p = casuale(); return Math.hypot(p.x - z.x, p.z - z.z) < z.r * 0.8 ? p : { x: z.x, z: z.z };
     }
     // scontro: verso dove si combatte (l'ultimo avversario sentito) o un punto a caso nella meta' avversaria
@@ -434,7 +434,7 @@
     if (b.cade) scendiDalCielo(b, dt);
     // percezione: ogni tanto cerca avversari visibili
     if ((b.tVede -= dt) <= 0) {
-      b.tVede = 0.14 + Math.random() * 0.08; const o = occhio(b); let best = null, bd = L.vista;
+      b.tVede = (0.14 + Math.random() * 0.08) * (soldati.length > 30 && io && Math.hypot(b.x - io.x, b.z - io.z) > 120 ? 2 : 1); const o = occhio(b); let best = null, bd = L.vista;
       soldati.forEach(e => {
         if (!e.vivo || !nemici(b, e)) return; const dx = e.x - b.x, dz = e.z - b.z, d = Math.hypot(dx, dz); if (d > bd) return;
         const ang = Math.abs(angDiff(b.yaw, Math.atan2(dx, dz))), sente = e.tRadar > 0 && d < 30, minacciato = b.minaccia === e && b.tMinaccia > 0;
@@ -650,7 +650,9 @@
         [[gr[p.k], p.i], [gr.anello, p.a], [gr.fascio, p.f]].forEach(([g, i]) => { if (i < 0) return; g.im.setMatrixAt(i, NIENTE); g.im.instanceMatrix.needsUpdate = true; g.liberi.push(i); });
       },
       gira(t) {   // gli oggetti girano e dondolano piano
-        bottino.forEach(o => { const p = o.p3; if (!p || p.i < 0) return; Q.setFromAxisAngle(SU, t * 1.5 + o.id); V.set(o.x, (o.y || 0) + 0.6 + Math.sin(t * 2 + o.id) * 0.08, o.z); M4.compose(V, Q, UNO); gr[p.k].im.setMatrixAt(p.i, M4); });
+        // mappa grande: girano solo quelli a meno di 70 m dalla vista (piu' in la' sono puntini, nessuno vede la differenza)
+        const cp = camFps && camFps.position, l = bottino.length > 300 && cp ? bottinoVicino(cp.x, cp.z, 70) : bottino;
+        l.forEach(o => { const p = o.p3; if (!p || p.i < 0) return; Q.setFromAxisAngle(SU, t * 1.5 + o.id); V.set(o.x, (o.y || 0) + 0.6 + Math.sin(t * 2 + o.id) * 0.08, o.z); M4.compose(V, Q, UNO); gr[p.k].im.setMatrixAt(p.i, M4); });
         Object.keys(gr).forEach(k => { if (k !== 'anello' && k !== 'fascio') gr[k].im.instanceMatrix.needsUpdate = true; });
       },
       gruppi: gr
@@ -681,17 +683,30 @@
     if (o.preso) { bot3.togli(o); if (s.io) { SN.raccogli(); if (gara) { mieiPresi.push(o.id); if (mieiPresi.length > 12) mieiPresi.shift(); } } }
     return o.preso;
   }
-  function raccogliVicino(s) { bottino.forEach(o => { if (!o.preso && o.tipo !== 'arma' && Math.hypot(s.x - o.x, s.z - o.z) < 1.2 && Math.abs((o.y || 0) - s.y) < 1.5) raccogli(s, o); }); }
+  // il bottino diviso in quadrati di 8 m: con 100 soldati e ~1500 oggetti guardare tutto a ogni passo pesava troppo.
+  // Gli oggetti si aggiungono soltanto (mai tolti dalla lista): si indicizzano i nuovi quando la lista cresce.
+  const QB_ = 8; let bIdx = { ref: null, n: 0, celle: new Map() };
+  const chiaveB = (i, j) => i * 4096 + j;
+  function bottinoVicino(x, z, r) {
+    if (bIdx.ref !== bottino) bIdx = { ref: bottino, n: 0, celle: new Map() };
+    for (; bIdx.n < bottino.length; bIdx.n++) { const o = bottino[bIdx.n], k = chiaveB(Math.floor(o.x / QB_), Math.floor(o.z / QB_)); let c = bIdx.celle.get(k); if (!c) bIdx.celle.set(k, c = []); c.push(o); }
+    const out = [], i0 = Math.floor((x - r) / QB_), i1 = Math.floor((x + r) / QB_), j0 = Math.floor((z - r) / QB_), j1 = Math.floor((z + r) / QB_);
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const c = bIdx.celle.get(chiaveB(i, j)); if (c) for (const o of c) if (!o.preso) out.push(o); }
+    return out;
+  }
+  function raccogliVicino(s) { const l = bottinoVicino(s.x, s.z, 1.2); for (const o of l) if (!o.preso && o.tipo !== 'arma' && Math.hypot(s.x - o.x, s.z - o.z) < 1.2 && Math.abs((o.y || 0) - s.y) < 1.5) raccogli(s, o); }
   function aggUltima(dt) {
     const z = zonaOra();
     zonaMesh.scale.set(Math.max(0.5, z.r), 1, Math.max(0.5, z.r)); zonaMesh.position.x = z.x; zonaMesh.position.z = z.z; if (nova()) zonaMesh.material.opacity = 0.4 + Math.sin(tGara * 1.7) * 0.04; else zonaMesh.material.map.offset.x += dt * 0.004;
-    const p = z.prossima; zonaProx.visible = !!p && p.r > 0; if (p) { zonaProx.scale.set(p.r, p.r, 1); zonaProx.position.x = p.x; zonaProx.position.z = p.z; }
+    const p = z.prossima; zonaProx.visible = !!p && p.r > 0;
+    // Zona Nova: il prossimo anello si vede dall'alto (nave, planata); a terra sfuma (sul suolo sembrava una riga dipinta: c'e' la mappa)
+    if (nova() && camFps) { const k = clamp((camFps.position.y - 10) / 30, 0, 1); zonaProx.material.opacity = 0.7 * k; if (k <= 0) zonaProx.visible = false; } if (p) { zonaProx.scale.set(p.r, p.r, 1); zonaProx.position.x = p.x; zonaProx.position.z = p.z; }
     if (bot3) bot3.gira(tGara);
     tZonaDanno -= dt; const tick = tZonaDanno <= 0; if (tick) tZonaDanno = 1;
     soldati.forEach(s => { if (!s.vivo || s.remoto || s.nave) return; if (RG.fuoriZona(z, s.x, s.z) && tick) { s.hp -= z.danno; s.tDanno = 0; if (s.io) { SN.buio(); scossa = Math.min(1, scossa + 0.25); } if (s.hp <= 0) elimina(s, null, false, 'buio'); } });
     if (io && io.vivo) {
       raccogliVicino(io);
-      const arma = bottino.filter(o => !o.preso && o.tipo === 'arma' && Math.hypot(io.x - o.x, io.z - o.z) < 1.6 && Math.abs((o.y || 0) - io.y) < 1.5).sort((a, b) => Math.hypot(io.x - a.x, io.z - a.z) - Math.hypot(io.x - b.x, io.z - b.z))[0];
+      const arma = bottinoVicino(io.x, io.z, 1.6).filter(o => !o.preso && o.tipo === 'arma' && Math.hypot(io.x - o.x, io.z - o.z) < 1.6 && Math.abs((o.y || 0) - io.y) < 1.5).sort((a, b) => Math.hypot(io.x - a.x, io.z - a.z) - Math.hypot(io.x - b.x, io.z - b.z))[0];
       if (arma) { const ha = io.armi.find(a => a.id === arma.arma); if (!ha && io.armi.length < 2) raccogli(io, arma); }
       let puo = arma && !arma.preso ? { tipo: 'prendi', o: arma, tot: 0, testo: (io.armi.length < 2 || io.armi.some(a => a.id === arma.arma) ? 'Prendi ' : 'Scambia con ') + RG.ARMI[arma.arma].nome + ' ' + (nova() ? NV.LIVELLI_B[arma.rar].nome : RG.RARITA[arma.rar].nome) } : null;
       if (!puo && nova() && !inAria(io)) { const fv = NV.funeVicina(mp, io); if (fv) puo = { tipo: 'fune', v: fv, tot: 0, testo: fv.da === 'a' ? 'Teleferica: sali' : 'Teleferica: scendi' }; }
@@ -709,18 +724,37 @@
     anelloNova();
     nave = NV.rotta(o.seme); tNave = 0; creaNave();
     // ogni squadra di bot sceglie una zona dove atterrare e si lancia quando la nave ci passa vicino; la mia squadra segue me
-    const mete = {};
+    const mete = {}, occupate = new Map(), lati = new Map();
+    const rx = nave.a.x - nave.da.x, rz = nave.a.z - nave.da.z, rL = Math.hypot(rx, rz) || 1, dRotta = q => Math.abs((q.x - nave.da.x) * rz - (q.z - nave.da.z) * rx) / rL;
     soldati.forEach(s => {
       s.armi = [armaDi(NV.ID('scintilla'), 0)]; s.ai = 0; s.granate = 0; s.scudo = 0; s.scudoMax = 0; s.scudoLiv = 0;
       nasci(s, { x: nave.da.x, z: nave.da.z, yaw: nave.yaw, y: nave.y - 2 });
       s.nave = true; cambiaSagoma(s);
       if (s.io) { s.tLancio = F._auto ? 3 : Infinity; return; }
       if (io && s.team === io.team) { s.tLancio = Infinity; s.meta0 = null; return; }
-      if (!mete[s.team]) { const zz = mp.zone[Math.floor(Math.random() * mp.zone.length)]; mete[s.team] = { x: zz.x, z: zz.z, t: clamp(NV.tempoVicino(nave, zz.x, zz.z) + rnd(-1.5, 1.5), 1, nave.durata - 0.5) }; }
-      const m = mete[s.team], a = Math.random() * PI * 2, d = 3 + Math.random() * 9;
+      if (!mete[s.team]) {
+        // come nei veri battle royale: le squadre si spargono. Circa 3 su 10 scendono in campo aperto, le altre
+        // nella zona meno affollata (a pari numero quella piu' vicina alla rotta); due squadre nella stessa zona
+        // scendono ai due lati opposti. Prima tutte sceglievano a caso e in 40 secondi restava meno di meta' dei giocatori.
+        let m = null;
+        if (Math.random() < 0.3) for (let k = 0; k < 40 && !m; k++) {
+          const x = rnd(-mp.AX + 18, mp.AX - 18), z = rnd(-mp.AZ + 18, mp.AZ - 18);
+          if (mp.zone.every(q => Math.hypot(q.x - x, q.z - z) > q.r + 14) && Object.values(mete).every(q => Math.hypot(q.x - x, q.z - z) > 30)) m = { x, z, d: 6 };
+        }
+        if (!m) {
+          const zz = mp.zone.map(q => ({ q, n: occupate.get(q) || 0, v: dRotta(q) * 0.004 + Math.random() * 0.5 })).sort((a, b) => a.n - b.n || a.v - b.v)[0].q;
+          const n = occupate.get(zz) || 0; occupate.set(zz, n + 1);
+          if (!lati.has(zz)) lati.set(zz, Math.random() * PI * 2); const a0 = lati.get(zz) + n * PI, off = n ? zz.r * 0.75 : 0;
+          m = { x: zz.x + Math.cos(a0) * off, z: zz.z + Math.sin(a0) * off, d: n ? 6 : 9 };
+        }
+        m.t = clamp(NV.tempoVicino(nave, m.x, m.z) + rnd(-1.5, 1.5), 1, nave.durata - 0.5); mete[s.team] = m;
+      }
+      const m = mete[s.team], a = Math.random() * PI * 2, d = 3 + Math.random() * m.d;
       s.meta0 = { x: m.x + Math.cos(a) * d, z: m.z + Math.sin(a) * d }; s.tLancio = m.t + Math.random() * 0.6;
     });
     io.pitch = -0.3;
+    // la figura dei lontani si prepara adesso (ci vogliono decine di millisecondi): mai durante il gioco
+    liberaFolla(); if (soldati.length > 30) folla = creaFolla();
   }
   // l'anello di energia: un muro azzurro alto fino al cielo (si vede anche dalla nave), con righe che scorrono
   function anelloNova() {
@@ -779,7 +813,7 @@
   function lanciaDaNave(s) {
     if (!s.nave) return;
     s.nave = false; s.cade = true; s.vy = 0; s.tuffo = false; s.volo = null;
-    s.x = clamp(s.x, -mp.AX + 3, mp.AX - 3); s.z = clamp(s.z, -mp.AZ + 3, mp.AZ - 3);
+    // niente teletrasporto se la nave e' gia' oltre il bordo: si rientra planando (vedi planata), la camera non scatta
     if (s.io) {
       SN.tuffo(); s.pitch = Math.min(s.pitch, -0.45); if (C) C.alzati();
       // i compagni bot si lanciano subito dopo di me, uno alla volta
@@ -799,7 +833,9 @@
     // velocita' che cambia morbida (niente scatti passando da planata a picchiata)
     s.vCad = (s.vCad || vd) + (vd - (s.vCad || vd)) * Math.min(1, dt * 3);
     s.vhx = (s.vhx || 0) + (dx * vh - (s.vhx || 0)) * Math.min(1, dt * 2.5); s.vhz = (s.vhz || 0) + (dz * vh - (s.vhz || 0)) * Math.min(1, dt * 2.5);
-    if (Math.abs(s.vhx) + Math.abs(s.vhz) > 0.01) RG.muovi3(fis, s, s.vhx * dt, s.vhz * dt, false);
+    const tx = clamp(s.x, -mp.AX + 3, mp.AX - 3), tz = clamp(s.z, -mp.AZ + 3, mp.AZ - 3), dd = Math.hypot(tx - s.x, tz - s.z);
+    if (dd > 1e-6) { const st = Math.min(dd, 9 * dt); s.x += (tx - s.x) / dd * st; s.z += (tz - s.z) / dd * st; }   // fuori dalla colonia: si rientra dolcemente
+    else if (Math.abs(s.vhx) + Math.abs(s.vhz) > 0.01) RG.muovi3(fis, s, s.vhx * dt, s.vhz * dt, false);
     const g = RG.suolo(lista, s.x, s.z, s.y), ny = s.y - s.vCad * dt;
     s.vel = Math.hypot(s.vhx, s.vhz); s.tuffo = tuffo;
     if (ny <= g) { s.y = g; s.cade = false; s.vy = 0; s.aTerra = true; s.vCad = 0; s.vhx = s.vhz = 0; s.via = null; if (s.io) { scossa = Math.min(1, scossa + 0.25); SN.calcio(); tCambio = 0.45; } }
@@ -869,6 +905,7 @@
   /* ---------- Zona Nova: squadra, consigli e mappa grande ---------- */
   let tSq = 0;
   function aggNovaHud(dt) {
+    if (ui.ann) { const su = !!ui.morte && ui.morte.style.display === 'block'; if (su !== ui.ann.classList.contains('su')) { ui.ann.classList.toggle('su', su); while (su && ui.ann.children.length > 2) ui.ann.firstChild.remove(); } }
     let tip = '';
     if (io.vivo && stato === 'gara') {
       if (io.nave) tip = sopraMappa(NV.naveA(nave, tNave)) ? (B.touch ? 'Tocca Salta per lanciarti' : 'Premi Spazio per lanciarti') : 'La nave sta arrivando sopra la colonia';
@@ -895,8 +932,21 @@
     // la rotta della nave
     if (nave && tNave < nave.durata) { const [ax, ay] = P(nave.da.x, nave.da.z), [bx, by] = P(nave.a.x, nave.a.z), q = NV.naveA(nave, tNave), [nx, ny] = P(q.x, q.z); c.strokeStyle = 'rgba(255,214,90,.85)'; c.lineWidth = 2; c.setLineDash([10, 6]); c.beginPath(); c.moveTo(ax, ay); c.lineTo(bx, by); c.stroke(); c.setLineDash([]); c.fillStyle = '#ffd65a'; c.beginPath(); c.arc(nx, ny, 6, 0, 7); c.fill(); }
     // i nomi delle zone
-    const fs = Math.round(clamp(13 * S / Math.max(200, cv.clientWidth || S), 13, 30)); c.font = '700 ' + fs + 'px system-ui,sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
-    mp.zone.forEach(q => { const [x, y] = P(q.x, q.z), t = q.nome.toUpperCase(), w = c.measureText(t).width + fs; c.fillStyle = 'rgba(8,10,20,.72)'; c.fillRect(x - w / 2, y - fs * 0.8, w, fs * 1.6); c.fillStyle = '#e9f6ff'; c.fillText(t, x, y + 0.5); });
+    const fs = Math.round(clamp((mp.zone.length > 10 ? 9.5 : 13) * S / Math.max(200, cv.clientWidth || S), 11, 26)); c.font = '700 ' + fs + 'px system-ui,sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    // ogni zona: il suo cerchio (quanto e' grande davvero) e un puntino; il nome accanto, dove non copre gli altri
+    // (Zona Nova da 100 ha 19 zone: prima i nomi si sovrapponevano sul telefono). Se un nome proprio non ci sta resta il cerchio.
+    const occupati = [], copre = b => b.x0 < 2 || b.y0 < 2 || b.x1 > S - 2 || b.y1 > S - 2 || occupati.some(o => b.x0 < o.x1 && b.x1 > o.x0 && b.y0 < o.y1 && b.y1 > o.y0);
+    mp.zone.forEach(q => { const [x, y] = P(q.x, q.z), r = Math.max(4, q.r * k); c.fillStyle = 'rgba(127,233,255,.12)'; c.strokeStyle = 'rgba(127,233,255,.6)'; c.lineWidth = 1.5; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); c.stroke(); c.fillStyle = '#e9f6ff'; c.beginPath(); c.arc(x, y, fs * 0.2, 0, 7); c.fill(); const e = fs * 0.3; occupati.push({ x0: x - e, y0: y - e, x1: x + e, y1: y + e }); });
+    mp.zone.forEach(q => {
+      const [x, y] = P(q.x, q.z), r = Math.max(4, q.r * k) * 0.55, t = (q.titolo || q.nome).toUpperCase(), l = (q.lato || '').toUpperCase(), f2 = Math.round(fs * 0.72);
+      c.font = '700 ' + fs + 'px system-ui,sans-serif'; const w = Math.max(c.measureText(t).width, l ? c.measureText(l).width * 0.8 : 0) + fs * 0.8, hh = l ? fs * 2.3 : fs * 1.5;
+      const prove = [[x, y - r - hh / 2 - 3], [x, y + r + hh / 2 + 3], [x + r + w / 2 + 3, y], [x - r - w / 2 - 3, y], [x + r * 0.7 + w / 2, y - r * 0.7 - hh / 2], [x - r * 0.7 - w / 2, y + r * 0.7 + hh / 2], [x + r * 0.7 + w / 2, y + r * 0.7 + hh / 2], [x - r * 0.7 - w / 2, y - r * 0.7 - hh / 2]];
+      let b = null; for (const [cx, cy] of prove) { const q2 = { x0: cx - w / 2, y0: cy - hh / 2, x1: cx + w / 2, y1: cy + hh / 2, cx, cy }; if (!copre(q2)) { b = q2; break; } }
+      if (!b) return; occupati.push(b);
+      c.fillStyle = 'rgba(8,10,20,.78)'; c.fillRect(b.x0, b.y0, w, hh); c.fillStyle = '#41e6ff'; c.fillRect(b.x0, b.y0, Math.max(2, fs * 0.14), hh);
+      c.font = '700 ' + fs + 'px system-ui,sans-serif'; c.fillStyle = '#e9f6ff'; c.fillText(t, b.cx, b.cy + 0.5 - (l ? fs * 0.4 : 0));
+      if (l) { c.font = '600 ' + f2 + 'px system-ui,sans-serif'; c.fillStyle = '#7fe9ff'; c.fillText(l, b.cx, b.cy + fs * 0.6); }
+    });
     // compagni e io
     soldati.forEach(s => { if (!s.vivo || s.team !== io.team || s.io) return; const [x, y] = P(s.x, s.z); c.fillStyle = '#7fe9ff'; c.strokeStyle = '#08101c'; c.lineWidth = 2; c.beginPath(); c.arc(x, y, fs * 0.46, 0, 7); c.fill(); c.stroke(); });
     if (io.vivo) { const [x, y] = P(io.x, io.z); c.save(); c.translate(x, y); c.scale(fs / 13, fs / 13); c.rotate(PI - io.yaw); c.fillStyle = '#ffe9a8'; c.strokeStyle = '#08101c'; c.lineWidth = 2; c.beginPath(); c.moveTo(0, -11); c.lineTo(8, 8); c.lineTo(0, 3); c.lineTo(-8, 8); c.closePath(); c.stroke(); c.fill(); c.restore(); }
@@ -904,12 +954,12 @@
   function apriMappa(si) { if (!nova() || stato === 'menu') si = false; mappaAperta = si === undefined ? !mappaAperta : !!si; if (ui.mappa) ui.mappa.style.display = mappaAperta ? 'block' : 'none'; }
   /* ---------- Zona Nova: menu e arsenale ---------- */
   function disegnaMenuNova() {
-    const g = RG.grado(statN.xp), dim = clamp(selN.dim | 0, 1, 3), nSq = Math.ceil(NV.NOVA.giocatori / dim);
+    const g = RG.grado(statN.xp), dim = clamp(selN.dim | 0, 1, 4), nG = NV.giocatoriPer(dim), nSq = nG / dim;
     const scelta = (k, l) => l.map(([v, t]) => '<button class="' + (selN[k] === v ? 'on' : '') + '" data-k="' + k + '" data-v="' + v + '">' + t + '</button>').join('');
-    ui.menu.innerHTML = '<div class="testa"><h1>ZONA NOVA</h1><p>Battle royale sulla Colonia Nova · ' + NV.NOVA.giocatori + ' giocatori · ' + nSq + ' squadre · ne resta in piedi una</p>' +
+    ui.menu.innerHTML = '<div class="testa"><h1>ZONA NOVA</h1><p>Battle royale sulla Colonia Nova · ' + nG + ' giocatori · ' + nSq + ' squadre · ne resta in piedi una</p>' +
       '<div class="grado"><b>' + g.n + '</b><span>' + g.nome + '<small>' + statN.xp + (g.a ? ' / ' + g.a : '') + ' PE · ' + statN.vittorie + ' vittorie · ' + statN.elim + ' eliminazioni</small><u><i style="width:' + Math.round(g.k * 100) + '%"></i></u></span></div></div>' +
       '<ol class="nv-passi">' + [['Lanciati', 'dalla nave, quando vuoi'], ['Plana', 'guarda giu\' per la picchiata'], ['Raccogli', 'armi, scudi, celle, kit'], ['Resta dentro', 'l\'anello si stringe'], ['Vinci', 'ultima squadra in piedi']].map(([a, b], i) => '<li><i>0' + (i + 1) + '</i><b>' + a + '</b><small>' + b + '</small></li>').join('') + '</ol>' +
-      '<div class="riga"><em>Squadra</em>' + scelta('dim', [[1, 'Da solo'], [2, 'In due'], [3, 'In tre']]) + '</div>' +
+      '<div class="riga"><em>Squadra</em>' + scelta('dim', [[1, 'Da solo'], [2, 'In due'], [3, 'In tre'], [4, 'In quattro']]) + '</div>' +
       '<div class="riga"><em>Avversari</em>' + scelta('liv', RG.LIVELLI.map((l, i) => [i, l.nome])) + '</div>' +
       '<div class="riga equip"><em>Armi</em><button class="armeria" data-a="arm">' + NV.TUTTE.length + ' armi a energia <i>Arsenale ▸</i></button><span class="nota">Si parte con la pistola Scintilla: il resto si trova nella colonia</span></div>' +
       '<p class="nota aiuto">' + (B.touch ? 'Telefono in orizzontale. Sinistra: muoviti. Destra: guarda. Salta per lanciarti dalla nave e per staccarti dalla teleferica. Il tasto in basso prende armi e oggetti e ti aggancia alla teleferica. Tocca MAPPA per la mappa grande.' : '<b>WASD</b> muoviti · <b>mouse</b> guarda · <b>clic</b> spara · <b>tasto destro</b> mirino · <b>Spazio</b> salta e lanciati · <b>E</b> prendi e teleferica · <b>M</b> mappa · <b>R</b> ricarica · <b>G</b> granata · <b>Q</b> cambia arma · <b>Maiusc</b> corri · <b>Esc</b> menu') + '</p>' +
@@ -952,9 +1002,13 @@
 
   /* ---------- HUD ---------- */
   function annuncio(t, tipo) {
-    const d = document.createElement('div'); d.className = 'fr-ann ' + (tipo || ''); d.textContent = t; ui.ann.appendChild(d);
-    while (ui.ann.children.length > 3) ui.ann.firstChild.remove();
-    setTimeout(() => d.classList.add('via'), 2600); setTimeout(() => d.remove(), 3200);
+    // stesso tipo di messaggio ancora a schermo (es. "Squadra eliminata · ne restano N" con 33 squadre): si aggiorna quello, non se ne impila un altro
+    const k = String(t).split('·')[0].trim(), gia = [...ui.ann.children].find(x => x.dataset.k === k && !x.classList.contains('via'));
+    const d = gia || document.createElement('div'); d.className = 'fr-ann ' + (tipo || ''); d.textContent = t; d.dataset.k = k; if (!gia) ui.ann.appendChild(d);
+    // col pannello di eliminazione aperto ne restano al massimo due (sotto c'e' il pannello)
+    const morto = !!ui.morte && ui.morte.style.display === 'block'; ui.ann.classList.toggle('su', morto);
+    while (ui.ann.children.length > (morto ? 2 : 3)) ui.ann.firstChild.remove();
+    clearTimeout(d._t1); clearTimeout(d._t2); d._t1 = setTimeout(() => d.classList.add('via'), 2600); d._t2 = setTimeout(() => d.remove(), 3200);
   }
   let xpPartita = 0;
   function xp(n, motivo) {
@@ -1043,10 +1097,65 @@
   }
 
   /* ---------- avatar degli altri ---------- */
-  function aggAvatar(dt, t) {
-    let nOmbre = 0;
+  /* Zona Nova da 100: i giocatori lontani (oltre 40 m, a parte i compagni) non sono i pupazzetti veri (43 pezzi l'uno,
+     cioe' 43 disegni ciascuno) ma una figura sola, uguale per tutti, disegnata in un colpo per tutti (InstancedMesh).
+     A 40 m un giocatore e' alto una ventina di pixel: forma, colori e posa sono gli stessi, il telefono fa un decimo del lavoro. */
+  const LOD_AV = 40;
+  let folla = null;
+  function creaFolla() {
+    const b = soldati.find(q => q.bot && q.av && !q.av.vero); if (!b) return null;
+    const r = b.av.root, p0 = r.position.clone(), ry = r.rotation.clone(), vis = r.visible; r.position.set(0, 0, 0); r.rotation.set(0, 0, 0); r.visible = true;
+    // la posa con l'arma (come in aggAvatar)
+    const P_ = b.av.parti; P_.bR.rotation.x = -1.35; P_.bR.rotation.z = -0.3; P_.bL.rotation.x = -1.3; P_.bL.rotation.z = 0.75;
+    r.updateMatrixWorld(true);
+    const pos = [], nor = [], col = [], c = new T.Color();
+    r.traverse(m => {
+      if (!m.isMesh || m.isSprite || m === b.et || (b.et && b.et.children.includes(m))) return;
+      let o = m, vivo = true; while (o && o !== r) { if (!o.visible) vivo = false; o = o.parent; } if (!vivo) return;
+      const mt = Array.isArray(m.material) ? m.material[0] : m.material; if (!mt || mt.visible === false || mt.side === T.BackSide || (mt.transparent && mt.opacity < 0.5)) return;
+      const g = (m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone()); g.applyMatrix4(m.matrixWorld); if (!g.attributes.normal) g.computeVertexNormals();
+      const pp = g.attributes.position, nn = g.attributes.normal, cc = g.attributes.color, base = mt.color || c.set(1, 1, 1);
+      for (let i = 0; i < pp.count; i++) { pos.push(pp.getX(i), pp.getY(i), pp.getZ(i)); nor.push(nn.getX(i), nn.getY(i), nn.getZ(i)); const k = mt.vertexColors && cc ? [cc.getX(i), cc.getY(i), cc.getZ(i)] : [1, 1, 1]; col.push(base.r * k[0], base.g * k[1], base.b * k[2]); }
+      g.dispose();
+    });
+    r.position.copy(p0); r.rotation.copy(ry); r.visible = vis; r.updateMatrixWorld(true);
+    if (!pos.length) return null;
+    // semplificata: ogni punto finisce nel centro del suo cubetto, i triangoli diventati piatti si buttano
+    // (da 13 mila a 5 mila triangoli entro 90 m, ~2 mila oltre; a quella distanza non si vede nessuna differenza)
+    const semplifica = Q => {
+      const celle = new Map(), cid = i => { const k = Math.round(pos[i] / Q) + ',' + Math.round(pos[i + 1] / Q) + ',' + Math.round(pos[i + 2] / Q); let c = celle.get(k); if (!c) celle.set(k, c = { x: 0, y: 0, z: 0, n: 0 }); c.x += pos[i]; c.y += pos[i + 1]; c.z += pos[i + 2]; c.n++; return c; };
+      const tri = []; for (let i = 0; i < pos.length; i += 9) { const a = cid(i), b = cid(i + 3), d = cid(i + 6); if (a !== b && b !== d && a !== d) tri.push([a, b, d, i]); }
+      const P = [], Cc = []; tri.forEach(([a, b, d, i]) => { [a, b, d].forEach(q => P.push(q.x / q.n, q.y / q.n, q.z / q.n)); const rgb = [0, 1, 2].map(k => (col[i + k] + col[i + 3 + k] + col[i + 6 + k]) / 3); Cc.push(...rgb, ...rgb, ...rgb); });
+      const ge = new T.BufferGeometry(); ge.setAttribute('position', new T.Float32BufferAttribute(P, 3)); ge.setAttribute('color', new T.Float32BufferAttribute(Cc, 3)); ge.computeVertexNormals();
+      const im = new T.InstancedMesh(ge, mat, Math.max(128, soldati.length)); im.count = 0; im.frustumCulled = false; im.name = 'fronte:folla'; scena.add(im);
+      return { im, n: 0, tri: P.length / 9 };
+    };
+    const mat = new T.MeshLambertMaterial({ vertexColors: true }), vicini = semplifica(0.075), lontani = semplifica(0.14);
+    return { livelli: [vicini, lontani], mat, M: new T.Matrix4(), Q: new T.Quaternion(), E: new T.Euler(), V: new T.Vector3(), S: new T.Vector3(1, 1, 1), fr: new T.Frustum(), PM: new T.Matrix4(), sf: new T.Sphere(new T.Vector3(), 3) };   // un po' largo: la camera del passo prima
+  }
+  function liberaFolla() { if (!folla) return; folla.livelli.forEach(l => { if (scena) scena.remove(l.im); l.im.geometry.dispose(); }); folla.mat.dispose(); folla = null; }
+  function inFolla(s, y, inc, d) {
+    const f = folla; f.sf.center.set(s.x, y + 0.8, s.z); if (!f.fr.intersectsSphere(f.sf)) return;   // fuori dallo schermo: niente
+    const l = f.livelli[d > 90 ? 1 : 0]; if (l.n >= l.im.instanceMatrix.count) return;
+    f.E.set(inc, s.yaw, 0); f.Q.setFromEuler(f.E); f.V.set(s.x, y, s.z); f.M.compose(f.V, f.Q, f.S); l.im.setMatrixAt(l.n++, f.M);
+  }
+
+  function aggAvatar(dt0, t) {
+    let nOmbre = 0; const cp = camFps && camFps.position, molti = soldati.length > 30;
+    if (molti && nova() && !folla) folla = creaFolla();
+    if (folla) { folla.livelli.forEach(l => { l.n = 0; }); camFps.updateMatrixWorld(); folla.PM.multiplyMatrices(camFps.projectionMatrix, camFps.matrixWorldInverse); folla.fr.setFromProjectionMatrix(folla.PM); }
     soldati.forEach(s => {
+      let dt = dt0;
       if (!s.av) return; const r = s.av.root, sc0 = s.av.vero ? 1 : 0.9;
+      // con tanti giocatori (Zona Nova da 100): lontanissimi non si disegnano, lontani si animano 8 volte al secondo
+      if (s.nave && s.vivo) { r.visible = false; return; }   // ancora dentro la nave: non si vede, niente posa da calcolare
+      if (molti && cp && s.vivo && !s.io) {
+        const d = Math.hypot(s.x - cp.x, s.z - cp.z, (s.y || 0) - cp.y), mio = io && s.team === io.team;
+        if (d > 190 && !mio) { r.visible = false; return; }
+        if (folla && d > LOD_AV && !mio && !(spetta && spetta === s)) { r.visible = false; inFolla(s, yVista(s, dt), nova() ? (s.cade ? (s.tuffo ? 1.2 : 0.8) : s.volo ? 0.18 : 0) : 0, d); return; }
+        if (d > 30) { s.tAv = (s.tAv || 0) + dt; if (s.tAv < (d > 65 ? 0.12 : 0.05)) { r.position.set(s.x, yVista(s, dt), s.z); r.rotation.y = s.yaw; r.visible = !s.nave; return; } dt = s.tAv; }
+        s.tAv = 0;
+      }
       if (!s.vivo) {
         if (s.morto > 0) { s.morto += dt; r.rotation.x = -Math.min(1, s.morto * 3) * PI / 2 * 0.9; const k = clamp(1.4 - s.morto, 0, 1); r.scale.setScalar(sc0 * (0.3 + 0.7 * k)); if (s.morto > 1.4) r.visible = false; }
         return;
@@ -1077,6 +1186,7 @@
       }
       if (s.et) s.et.visible = s.vivo;
     });
+    if (folla) folla.livelli.forEach(l => { l.im.count = l.n; l.im.instanceMatrix.needsUpdate = true; });
     ombre.fine(nOmbre);
   }
 
@@ -1113,7 +1223,7 @@
   function giocatoriLocali() {
     const demo = window.CONFIG.utentiDemo.slice().sort(() => Math.random() - 0.5), mio = B.app.io.av.look, nick = (window.Gioco && window.Gioco.stato.giocatore && window.Gioco.stato.giocatore.nick) || 'Tu';
     const l = [{ id: mioId, nome: nick, look: mio, io: true, team: 0 }];
-    if (variante === 'nova') { const dim = clamp(selN.dim | 0, 1, 3), sq = NV.squadre(NV.NOVA.giocatori, dim); l[0].team = 0; for (let i = 1; i < NV.NOVA.giocatori; i++) l.push({ id: 'b' + i, nome: demo[i % demo.length].nick, look: demo[i % demo.length].look, bot: true, team: sq[i] }); return l; }
+    if (variante === 'nova') { const dim = clamp(selN.dim | 0, 1, 4), nG = NV.giocatoriPer(dim), sq = NV.squadre(nG, dim); l[0].team = 0; for (let i = 1; i < nG; i++) { const giro = Math.floor(i / demo.length); l.push({ id: 'b' + i, nome: demo[i % demo.length].nick + (giro ? String(giro + 1) : ''), look: demo[i % demo.length].look, bot: true, team: sq[i] }); } return l; }
     if (sel.modo === 'ultima') { for (let i = 1; i < RG.MODALITA.ultima.giocatori; i++) l.push({ id: 'b' + i, nome: demo[i].nick, look: demo[i].look, bot: true, team: i }); return l; }
     for (let i = 1; i < sel.n; i++) l.push({ id: 'b' + i, nome: demo[i].nick, look: demo[i].look, bot: true, team: 0 });
     for (let i = 0; i < sel.n; i++) l.push({ id: 'b' + (sel.n + i), nome: demo[sel.n + i].nick, look: demo[sel.n + i].look, bot: true, team: 1 });
@@ -1182,7 +1292,7 @@
         else if (s.bot && !s.vivo && modo.rinascita && (s.tMorte -= dt) <= 0) nasci(s);
       });
       // non ci si attraversa
-      for (let i = 0; i < soldati.length; i++) for (let j = i + 1; j < soldati.length; j++) { const a = soldati[i], b = soldati[j]; if (!a.vivo || !b.vivo || a.nave || b.nave || a.fune || b.fune) continue; const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz); if (d < 0.75 && d > 0.001 && Math.abs(a.y - b.y) < 1.5) { const p = (0.75 - d) / 2; if (!a.remoto && !a.scala) RG.muovi3(fis, a, -dx / d * p, -dz / d * p, false); if (!b.remoto && !b.scala) RG.muovi3(fis, b, dx / d * p, dz / d * p, false); } }
+      for (let i = 0; i < soldati.length; i++) for (let j = i + 1; j < soldati.length; j++) { const a = soldati[i], b = soldati[j]; if (!a.vivo || !b.vivo || a.nave || b.nave || a.fune || b.fune) continue; const dx = b.x - a.x, dz = b.z - a.z; if (dx > 0.75 || dx < -0.75 || dz > 0.75 || dz < -0.75) continue; const d = Math.hypot(dx, dz); if (d < 0.75 && d > 0.001 && Math.abs(a.y - b.y) < 1.5) { const p = (0.75 - d) / 2; if (!a.remoto && !a.scala) RG.muovi3(fis, a, -dx / d * p, -dz / d * p, false); if (!b.remoto && !b.scala) RG.muovi3(fis, b, dx / d * p, dz / d * p, false); } }
       aggGranate(dt);
       if (modo.id === 'dominio') aggDominio(dt);
       if (modo.id === 'sigillo') aggSigillo(dt);
@@ -1514,6 +1624,7 @@ body.fr-attivo #fr-hud{display:block}
 #fr-hud .fr-serie button{pointer-events:auto;display:flex;align-items:center;gap:6px;background:rgba(226,178,79,.92);color:#1b1407;border:0;padding:5px 9px;font:inherit;font-weight:900;font-size:16px;cursor:pointer;animation:frpulsa 1s infinite alternate}
 #fr-hud .fr-serie span{font-size:11px}@keyframes frpulsa{to{box-shadow:0 0 14px rgba(255,210,110,.9)}}
 #fr-hud .fr-anns{position:absolute;left:50%;top:22%;transform:translateX(-50%);width:max-content;max-width:80%;display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center}
+#fr-hud .fr-anns.su{top:13%}
 #fr-hud .fr-anns div{background:var(--fondo);padding:5px 14px;font-weight:800;font-size:14px;border-left:3px solid #aaa;transition:opacity .5s}
 #fr-hud .fr-anns div.buono{border-color:#4aa3ff}#fr-hud .fr-anns div.cattivo{border-color:#ff5a4a}#fr-hud .fr-anns div.via{opacity:0}
 #fr-hud .fr-punti{position:absolute;left:50%;top:calc(50% + 46px);transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;font-size:13px;text-shadow:0 1px 2px #000}#fr-hud .fr-xp b{color:#ffd36a}
@@ -1585,7 +1696,7 @@ body.fr-attivo #fr-hud{display:block}
 #fr-hud .fr-tip{position:absolute;left:50%;top:64%;transform:translateX(-50%);display:none;padding:7px 16px;font-weight:800;font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:#d8faff;background:rgba(6,12,24,.62);border:1px solid rgba(65,230,255,.45);border-radius:3px;text-shadow:0 1px 2px #000}
 #fr-hud .fr-mappa{z-index:6;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(84vh,84vw);height:min(84vh,84vw);display:none;pointer-events:auto;border:1px solid rgba(65,230,255,.55);border-radius:4px;box-shadow:0 0 0 1px rgba(0,0,0,.6),0 24px 70px rgba(0,0,0,.65);background:#0b0f1a}
 #fr-hud .fr-mapbtn{top:calc(env(safe-area-inset-top,0px) + 44px)}#fr-hud:not(.nova) .fr-mapbtn,#fr-hud:not(.nova) .fr-squadra,#fr-hud:not(.nova) .fr-tip{display:none!important}
-@media (max-height:430px){#fr-hud .fr-squadra{left:calc(env(safe-area-inset-left,0px) + 116px);top:calc(env(safe-area-inset-top,0px) + 6px);gap:2px}#fr-hud .fr-squadra div{font-size:9.5px;padding:2px 6px 2px 5px;gap:5px}#fr-hud .fr-squadra b{width:42px}#fr-hud .fr-squadra span{width:40px}#fr-hud .nv-passi small{display:none}#fr-hud .fr-tip{top:58%;font-size:10.5px}#fr-hud .fr-mappa{width:min(76vh,84vw);height:min(76vh,84vw);top:calc(50% + 20px)}}
+@media (max-height:430px){#fr-hud .fr-squadra{left:calc(env(safe-area-inset-left,0px) + 116px);top:calc(env(safe-area-inset-top,0px) + 6px);gap:2px}#fr-hud .fr-squadra div{font-size:9.5px;padding:2px 6px 2px 5px;gap:5px}#fr-hud .fr-squadra b{width:42px}#fr-hud .fr-squadra span{width:40px}#fr-hud .nv-passi small{display:none}#fr-hud .fr-tip{top:58%;font-size:10.5px}#fr-hud .fr-mappa{width:min(90vh,84vw);height:min(90vh,84vw);top:50%;z-index:12}}
 @media (max-height:430px){#fr-hud .modi .modo small{display:none}#fr-hud .fr-radar{width:100px;height:100px}#fr-hud .fr-rtac{width:113px;height:113px}#fr-hud .fr-serie{left:calc(env(safe-area-inset-left,0px) + 126px)}#fr-hud .fr-vita span{width:96px}#fr-hud .fr-grande{font-size:48px}}`;
     document.head.appendChild(st);
     hud = document.createElement('div'); hud.id = 'fr-hud'; hud.className = 'menu';
@@ -1634,7 +1745,7 @@ body.fr-attivo #fr-hud{display:block}
     let via = false; const vai = () => { if (via) return; via = true; msg.remove(); F.avvia('nova'); }; pz.carica().then(vai, vai); setTimeout(vai, 6000);
   }, get attivo() { return F.attivo && variante === 'nova'; } };
   // per le prove automatiche
-  F._s = () => ({ mirK, tCambio, azione, C, stato, modo: modo.id, soldati, io, punti, vinti, round, lampioni, sig, tGara, mp, bottino, sel, gara, cerchi, variante, selN, nave, tNave, mappaAperta });
+  F._s = () => ({ mirK, tCambio, azione, C, stato, modo: modo.id, soldati, io, punti, vinti, round, lampioni, sig, tGara, mp, bottino, sel, gara, cerchi, variante, selN, nave, tNave, mappaAperta, folla });
   F._nv = { lancia: s => lanciaDaNave(s || io), aggancia: (s, fv) => aggancia(s || io, fv), mappa: si => apriMappa(si), inAria, nave: () => nave, naveMesh: () => naveMesh };
   F._viaNova = o => { Object.assign(selN, o || {}); variante = 'nova'; via(); };
   F._via = o => { Object.assign(sel, o || {}); via(); };

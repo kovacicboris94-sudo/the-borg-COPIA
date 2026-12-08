@@ -38,13 +38,18 @@ for (const seme of [7, 20261207, 99991]) {
   const mp = NV.mappaNova(seme), L = RG.strutture(mp), A = mp.AX, tag = 'seme ' + seme + ': ';
   ok(mp.piani && mp.grande && L.length > 120, tag + 'colonia piena (' + L.length + ' pezzi)');
   ok(L.every(s => s.x0 >= -A && s.x1 <= A && s.z0 >= -A && s.z1 <= A), tag + 'tutto dentro i confini');
-  eq(mp.zone.length, 8, tag + 'reattore e 7 zone'); eq(new Set(mp.zone.map(z => z.nome)).size, 8, tag + 'nomi delle zone diversi');
+  const nZ = 1 + NV.NOVA.anelli.reduce((a, an) => a + an.n, 0); eq(mp.zone.length, nZ, tag + 'reattore e ' + (nZ - 1) + ' zone'); eq(new Set(mp.zone.map(z => z.nome)).size, nZ, tag + 'nomi delle zone diversi');
+  ok(NV.POI.every(p => mp.zone.some(z => z.tipo === p.tipo)), tag + 'ogni tipo di zona c\'e\' almeno una volta');
+  mp.zone.forEach((a, i) => mp.zone.forEach((b, j) => { if (i < j) ok(Math.hypot(a.x - b.x, a.z - b.z) > a.r + b.r + 4, tag + a.nome + ' e ' + b.nome + ' non si toccano'); }));
+  ok(mp.zone.every(z => Math.abs(z.x) + z.r < A - 2 && Math.abs(z.z) + z.r < A - 2), tag + 'zone dentro la colonia');
   // strade di servizio, navetta, rover e lampioni (grafica di dicembre 2026)
-  eq(mp.strade.length, 7, tag + 'una strada dal Reattore a ogni zona');
+  eq(mp.strade.length, nZ - 1, tag + 'una strada verso ogni zona');
   const dStr = (x, z) => Math.min(...mp.strade.map(st => { const ex = st.b.x - st.a.x, ez = st.b.z - st.a.z, t = Math.max(0, Math.min(1, ((x - st.a.x) * ex + (z - st.a.z) * ez) / (ex * ex + ez * ez))); return Math.hypot(st.a.x + ex * t - x, st.a.z + ez * t - z) - st.w / 2; }));
   ok(L.filter(s => ['roccia', 'barriera', 'cassa_n', 'lampione', 'rover'].includes(s.tipo) && mp.zone.every(c => Math.hypot(c.x - s.x, c.z - s.z) > c.r)).every(s => dStr(s.x, s.z) > 0.3), tag + 'le strade restano libere fuori dalle zone');
+  const guglie = L.filter(s => s.tipo === 'roccia' && s.r > 3.3 && s.h >= 7);
+  ok(guglie.length >= 8 && guglie.every(s => mp.zone.every(c => Math.hypot(c.x - s.x, c.z - s.z) > c.r + 15) && dStr(s.x, s.z) > 5), tag + 'formazioni di roccia in campo aperto, lontane da zone e strade (' + guglie.length + ')');
   ok(L.filter(s => s.tipo === 'lampione').length >= 10, tag + 'lampioni lungo le strade');
-  const nv = L.filter(s => s.tipo === 'navetta'); ok(nv.length <= 1 && nv.every(s => s.h >= 4 && Math.max(s.w, s.d) === 12 && (s.verso % 2 === 0) === (s.d > s.w)), tag + 'navetta parcheggiata col muso lungo il suo ingombro');
+  const nv = L.filter(s => s.tipo === 'navetta'); ok(nv.length <= mp.zone.filter(z => z.tipo === 'spazioporto').length && nv.every(s => s.h >= 4 && Math.max(s.w, s.d) === 12 && (s.verso % 2 === 0) === (s.d > s.w)), tag + 'navetta parcheggiata col muso lungo il suo ingombro');
   ok(mp.pads.length >= 8, tag + 'pedane (' + mp.pads.length + ')'); ok(mp.zip.length >= 6, tag + 'teleferiche (' + mp.zip.length + ')');
   mp.pads.forEach((p, i) => ok(RG.liberoIn(L, A, A, p.x, p.z, NV.NOVA.pedana.r, 0) && RG.suolo(L, p.x, p.z, 0.05) === 0, tag + 'pedana ' + i + ' libera a terra'));
   mp.zip.forEach((f, i) => {
@@ -79,11 +84,12 @@ for (const seme of [7, 20261207, 99991]) {
   // la nave passa sopra la colonia abbastanza a lungo
   const rt = NV.rotta(seme); let sopra = 0; for (let t = 0; t <= rt.durata; t += 0.1) { const p = NV.naveA(rt, t); if (Math.abs(p.x) < A - 4 && Math.abs(p.z) < A - 4) sopra += 0.1; }
   ok(sopra > 5, tag + 'la nave resta sopra la colonia ' + sopra.toFixed(1) + ' s');
-  mp.zone.forEach(z => { const p = NV.naveA(rt, NV.tempoVicino(rt, z.x, z.z)); ok(Math.hypot(p.x - z.x, p.z - z.z) < 140, tag + 'si puo\' planare fino a ' + z.nome); });
+  mp.zone.forEach(z => { const p = NV.naveA(rt, NV.tempoVicino(rt, z.x, z.z)); ok(Math.hypot(p.x - z.x, p.z - z.z) < (NV.NOVA.nave.y / NV.NOVA.caduta.lenta) * NV.NOVA.caduta.plana, tag + 'si puo\' planare fino a ' + z.nome); });
 }
 eq(JSON.stringify(NV.mappaNova(5)), JSON.stringify(NV.mappaNova(5)), 'stesso seme, stessa colonia');
 
 // --- squadre, scudi, celle, kit ---
+eq([1, 2, 3, 4].map(NV.giocatoriPer), [100, 100, 99, 100], '100 giocatori (99 con le squadre da tre)');
 eq(NV.squadre(18, 3), [0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4, 5, 5, 5]); eq(new Set(NV.squadre(18, 2)).size, 9); eq(new Set(NV.squadre(18, 1)).size, 18);
 { const l = NV.squadre(9, 3).map((t, i) => ({ team: t, vivo: i !== 0 && i !== 1 && i !== 2 })); eq(NV.squadreVive(l), 2); eq(NV.postoSquadra(l), 3); }
 {

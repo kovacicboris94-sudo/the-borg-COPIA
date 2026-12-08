@@ -407,11 +407,37 @@
   /* ---------- spazio libero e movimento ---------- */
   /* senza y: conta tutto (come una pianta). Con y (i piedi) e alt: conta solo quello che sta tra un passo sopra i piedi e la testa */
   function liberoIn(lista, AX, AZ, x, z, r, y, alt) { return !chiBlocca(lista, AX, AZ, x, z, r, y, alt); }
+  /* ---------- indice dei pezzi per quadrati di 8 m: con mappe grandi (Zona Nova da 100, ~1500 pezzi)
+     le domande "cosa c'e' qui?" guardano solo i pezzi vicini invece di tutta la lista.
+     Ogni pezzo sta nei quadrati che tocca allargato di MARGINE: vale per domande con raggio fino a MARGINE. ---------- */
+  const QI = 8, MARGINE = 2, INDICI = new WeakMap();
+  function indice(lista) {
+    if (lista.length < 80) return null;
+    let ix = INDICI.get(lista); if (ix && ix.n === lista.length) return ix;
+    let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+    for (const s of lista) { if (s.x0 < x0) x0 = s.x0; if (s.z0 < z0) z0 = s.z0; if (s.x1 > x1) x1 = s.x1; if (s.z1 > z1) z1 = s.z1; }
+    x0 -= MARGINE + QI; z0 -= MARGINE + QI;
+    const W = Math.ceil((x1 - x0 + MARGINE + QI) / QI) + 1, H = Math.ceil((z1 - z0 + MARGINE + QI) / QI) + 1, celle = Array.from({ length: W * H }, () => []);
+    for (const s of lista) {
+      const i0 = Math.floor((s.x0 - MARGINE - x0) / QI), i1 = Math.floor((s.x1 + MARGINE - x0) / QI), j0 = Math.floor((s.z0 - MARGINE - z0) / QI), j1 = Math.floor((s.z1 + MARGINE - z0) / QI);
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) celle[j * W + i].push(s);
+    }
+    ix = { n: lista.length, x0, z0, W, H, celle, timbro: 0, visto: new Uint32Array(lista.length + 1) };
+    lista.forEach((s, k) => { s._k = k; });
+    INDICI.set(lista, ix); return ix;
+  }
+  // i pezzi vicini al punto (x, z) per una domanda di raggio r (se r e' troppo grande: tutta la lista)
+  function vicini(lista, x, z, r) {
+    const ix = indice(lista); if (!ix || r > MARGINE) return lista;
+    const i = Math.floor((x - ix.x0) / QI), j = Math.floor((z - ix.z0) / QI);
+    return i < 0 || j < 0 || i >= ix.W || j >= ix.H ? [] : ix.celle[j * ix.W + i];
+  }
   // il primo pezzo che non lascia stare il cerchio in (x, z): null = libero, BORDO = fuori dal campo
   const BORDO = { bordo: true };
   function chiBlocca(lista, AX, AZ, x, z, r, y, alt) {
     if (Math.abs(x) > AX - r || Math.abs(z) > AZ - r) return BORDO;
     const su = y === undefined ? -Infinity : y + FIS.passo, testa = y === undefined ? Infinity : y + (alt || FIS.alt);
+    lista = vicini(lista, x, z, r);
     for (let i = 0; i < lista.length; i++) {
       const s = lista[i]; if (x < s.x0 - r || x > s.x1 + r || z < s.z0 - r || z > s.z1 + r) continue;
       // i gradini contano mezzo gradino piu' bassi: e' la rampa (vedi rampa) che li fa salire, non ci si sbatte
@@ -434,7 +460,7 @@
   const tocca = (s, x, z, r) => x >= s.x0 - r && x <= s.x1 + r && z >= s.z0 - r && z <= s.z1 + r && (s.t === 'b' ? distBox(s, x, z) <= r : Math.hypot(x - s.x, z - s.z) <= s.r + r);
   /* dove si appoggiano i piedi: il piano piu' alto sotto (x, z) che non supera y di piu' di un passo (0 = terra) */
   function suolo(lista, x, z, y, r) {
-    r = r === undefined ? FIS.rApp : r; let g = 0;
+    r = r === undefined ? FIS.rApp : r; let g = 0; lista = vicini(lista, x, z, r);
     for (let i = 0; i < lista.length; i++) { const s = lista[i]; if (s.y1 > g && s.y1 <= y + FIS.passo + 1e-6 && tocca(s, x, z, r)) { const q = s.dir ? rampa(s, x, z) : s.y1; if (q > g) g = q; } }
     return g;
   }
@@ -447,12 +473,13 @@
   }
   /* il soffitto: il fondo piu' basso di quello che sta sopra la testa (Infinity = cielo aperto) */
   function soffitto(lista, x, z, y, r) {
-    r = r === undefined ? FIS.rApp : r; let c = Infinity;
+    r = r === undefined ? FIS.rApp : r; let c = Infinity; lista = vicini(lista, x, z, r);
     for (let i = 0; i < lista.length; i++) { const s = lista[i]; if (s.y0 < c && s.y0 > y + FIS.passo && tocca(s, x, z, r)) c = s.y0; }
     return c;
   }
   // un punto e' dentro un pezzo? (granate)
   function dentro(lista, x, y, z) {
+    lista = vicini(lista, x, z, 0);
     for (let i = 0; i < lista.length; i++) { const s = lista[i]; if (y < s.y0 || y > s.y1 || x < s.x0 || x > s.x1 || z < s.z0 || z > s.z1) continue; if (s.t === 'b' || Math.hypot(x - s.x, z - s.z) < s.r) return s; }
     return null;
   }
@@ -567,6 +594,24 @@
   function ostacolo(lista, o, d, max) {
     let best = max;
     const ex = o.x + d.x * max, ez = o.z + d.z * max, bx0 = Math.min(o.x, ex), bx1 = Math.max(o.x, ex), bz0 = Math.min(o.z, ez), bz1 = Math.max(o.z, ez);
+    const ix = indice(lista);
+    if (ix && (bx1 - bx0) * (bz1 - bz0) < 0.5 * (ix.W * ix.H * QI * QI)) {
+      // mappa grande: si guardano solo i quadrati lungo il raggio (passo di mezzo quadrato), ogni pezzo una volta
+      const t = ++ix.timbro, n = Math.max(1, Math.ceil(Math.hypot(ex - o.x, ez - o.z) / (QI * 0.5)));
+      for (let q = 0; q <= n; q++) {
+        const px = o.x + (ex - o.x) * q / n, pz = o.z + (ez - o.z) * q / n, ci = Math.floor((px - ix.x0) / QI), cj = Math.floor((pz - ix.z0) / QI);
+        for (let jj = cj - 1; jj <= cj + 1; jj++) for (let ii = ci - 1; ii <= ci + 1; ii++) {
+          if (ii < 0 || jj < 0 || ii >= ix.W || jj >= ix.H) continue; const cel = ix.celle[jj * ix.W + ii];
+          for (let k = 0; k < cel.length; k++) {
+            const s = cel[k]; if (ix.visto[s._k] === t) continue; ix.visto[s._k] = t;
+            if (s.passa || s.x1 < bx0 || s.x0 > bx1 || s.z1 < bz0 || s.z0 > bz1) continue;
+            const tt = s.t === 'b' ? raggioBox(o.x, o.y, o.z, d.x, d.y, d.z, s.x0, s.y0 || 0, s.z0, s.x1, s.y1 === undefined ? s.h : s.y1, s.z1) : raggioCil(o.x, o.y, o.z, d.x, d.y, d.z, s.x, s.z, s.r, s.h, s.y0 || 0);
+            if (tt < best) best = tt;
+          }
+        }
+      }
+      return best;
+    }
     for (let i = 0; i < lista.length; i++) {
       const s = lista[i]; if (s.passa || s.x1 < bx0 || s.x0 > bx1 || s.z1 < bz0 || s.z0 > bz1) continue;   // passa = ringhiere: i colpi passano tra le sbarre
       const t = s.t === 'b' ? raggioBox(o.x, o.y, o.z, d.x, d.y, d.z, s.x0, s.y0 || 0, s.z0, s.x1, s.y1 === undefined ? s.h : s.y1, s.z1) : raggioCil(o.x, o.y, o.z, d.x, d.y, d.z, s.x, s.z, s.r, s.h, s.y0 || 0);
@@ -698,16 +743,33 @@
   function percorso(g, da, a, maxNodi) {
     const st = postoVicino(g, da), fi = postoVicino(g, a); if (st < 0 || fi < 0) return null;
     if (st === fi) return [{ x: a.x, z: a.z, y: g.ny[fi], t: 'cammina' }];
-    const N = g.N, gs = new Float32Array(N).fill(Infinity), da0 = new Int32Array(N).fill(-1), dt0 = new Uint8Array(N), chiuso = new Uint8Array(N);
-    const heap = [], push = (k, f) => { heap.push([f, k]); let i = heap.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; const q = heap[p]; heap[p] = heap[i]; heap[i] = q; i = p; } };
-    const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === i) break; const q = heap[m]; heap[m] = heap[i]; heap[i] = q; i = m; } } return top; };
+    // memoria riusata tra una ricerca e l'altra (la griglia della Zona Nova ha centinaia di migliaia di posti:
+    // creare e riempire quattro array a ogni ricerca costava piu' della ricerca stessa). timbro = "toccato in questa ricerca".
+    const N = g.N; let M = g._astar;
+    if (!M) M = g._astar = { gs: new Float32Array(N), da0: new Int32Array(N), dt0: new Uint8Array(N), tocco: new Uint32Array(N), chiuso: new Uint32Array(N), timbro: 0, hf: new Float32Array(1024), hk: new Int32Array(1024) };
+    if (++M.timbro >= 0xfffffff0) { M.tocco.fill(0); M.chiuso.fill(0); M.timbro = 1; }
+    const T = M.timbro, gs = M.gs, da0 = M.da0, dt0 = M.dt0, tocco = M.tocco, chiuso = M.chiuso;
+    let n_ = 0;
+    const push = (k, f) => {
+      if (n_ >= M.hf.length) { const a = new Float32Array(M.hf.length * 2), b = new Int32Array(M.hk.length * 2); a.set(M.hf); b.set(M.hk); M.hf = a; M.hk = b; }
+      const hf = M.hf, hk = M.hk; let i = n_++;
+      while (i > 0) { const p = (i - 1) >> 1; if (hf[p] <= f) break; hf[i] = hf[p]; hk[i] = hk[p]; i = p; }
+      hf[i] = f; hk[i] = k;
+    };
+    const pop = () => {
+      const hf = M.hf, hk = M.hk, top = hk[0]; n_--;
+      if (n_ > 0) { const f = hf[n_], k = hk[n_]; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i, fm = f; if (l < n_ && hf[l] < fm) { m = l; fm = hf[l]; } if (r < n_ && hf[r] < fm) m = r; if (m === i) break; hf[i] = hf[m]; hk[i] = hk[m]; i = m; } hf[i] = f; hk[i] = k; }
+      return top;
+    };
+    const vale = k => tocco[k] === T ? gs[k] : Infinity;
     const hx = g.nx[fi], hz = g.nz[fi], hy = g.ny[fi], h = k => { const dx = Math.abs(g.nx[k] - hx) / g.passo, dz = Math.abs(g.nz[k] - hz) / g.passo; return Math.max(dx, dz) + 0.414 * Math.min(dx, dz) + Math.abs(g.ny[k] - hy) * 0.5; };
-    gs[st] = 0; push(st, h(st)); let nodi = 0, trovato = false;
-    while (heap.length) {
-      const [, k] = pop(); if (chiuso[k]) continue; chiuso[k] = 1;
+    gs[st] = 0; da0[st] = -1; dt0[st] = 0; tocco[st] = T; push(st, h(st)); let nodi = 0, trovato = false;
+    while (n_ > 0) {
+      const k = pop(); if (chiuso[k] === T) continue; chiuso[k] = T;
       if (k === fi) { trovato = true; break; }
       if (++nodi > (maxNodi || 60000)) break;
-      for (let e = g.ep[k]; e < g.ep[k + 1]; e++) { const nk = g.ea[e], c = gs[k] + g.ec[e]; if (c < gs[nk]) { gs[nk] = c; da0[nk] = k; dt0[nk] = g.et[e]; push(nk, c + h(nk)); } }
+      const gk = gs[k];
+      for (let e = g.ep[k]; e < g.ep[k + 1]; e++) { const nk = g.ea[e], c = gk + g.ec[e]; if (c < vale(nk)) { gs[nk] = c; tocco[nk] = T; da0[nk] = k; dt0[nk] = g.et[e]; push(nk, c + h(nk)); } }
     }
     if (!trovato) return null;
     const nodi_ = []; for (let k = fi; k !== -1; k = da0[k]) nodi_.push(k); nodi_.reverse();

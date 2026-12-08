@@ -388,11 +388,14 @@
     const sg = new T.BufferGeometry(); sg.setAttribute('position', new T.BufferAttribute(sp, 3));
     const stelle = new T.Points(sg, new T.PointsMaterial({ color: 0xeee4ff, size: 1.6, sizeAttenuation: false, transparent: true, opacity: 0.55, fog: false, depthWrite: false }));
     stelle.renderOrder = -9; stelle.frustumCulled = false; cieloN.add(stelle);
-    let aloni = null; const tAl = texAlone(); mio.push(tAl);
+    let aloni = null, blocchi = null, tCull = 0; const tAl = texAlone(); mio.push(tAl);
     return {
       materiali: base => fabbrica(base, env, leggera, mio),
       anim(t, dt, cam) {
         cieloN.position.set(cam.position.x, 0, cam.position.z);
+        // i pezzi della colonia (a blocchi di 50 m) oltre la nebbia non si disegnano: la mappa e' grande, il telefono ringrazia
+        if (!blocchi) blocchi = scena.children.filter(o => o.isMesh && o.name.indexOf('|') > 0 && o.geometry.boundingSphere).map(o => ({ o, c: o.geometry.boundingSphere.center, r: o.geometry.boundingSphere.radius }));
+        if ((tCull -= dt) <= 0) { tCull = 0.25; const p = cam.position, lim = ar.lontano + 10; blocchi.forEach(b => { b.o.visible = Math.hypot(b.c.x - p.x, b.c.z - p.z) - b.r < lim; }); }
         if (!aloni && ALONI && ALONI.length) { aloni = puntiAloni(tAl); scena.add(aloni); ALONI = null; }
         if (aloni) { aloni.material.uniforms.tempo.value = t; const hh = (R && R.domElement && R.domElement.height) || 720; aloni.material.uniforms.scala.value = hh * 0.9 / (2 * Math.tan((cam.fov || 70) * PI / 360)); }
       },
