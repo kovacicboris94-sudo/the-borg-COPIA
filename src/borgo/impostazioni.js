@@ -27,7 +27,7 @@
     { id: 'nascondino', nome: 'Nascondino', attivo: () => !!(B.Nascondino && B.Nascondino.attivo), azioni: MUOVI.concat([['az', 'Tasto grande (trasformati / tocca)', 'e'], ['ruota', 'Ruota l\'oggetto', 'r']]) },
     { id: 'barca', nome: 'Corsa in barca', attivo: () => !!(B.Barca && B.Barca.attivo), azioni: [['sx', 'Sterza a sinistra', 'a'], ['dx', 'Sterza a destra', 'd'], ['turbo', 'Turbo', 'w'], ['lascia', 'Lascia la trappola', 's']] },
     { id: 'fps', nome: 'Sparatutto', attivo: () => !!((B.Raid && B.Raid.attivo) || (B.Fronte && B.Fronte.attivo) || (B.Paintball && B.Paintball.attivo)),
-      azioni: MUOVI.concat([['corsa', 'Scatto', 'shift'], ['salto', 'Salto', ' '], ['ricarica', 'Ricarica', 'r'], ['granata', 'Granata', 'g'], ['cambia', 'Cambia arma', 'q'], ['giu2', 'Accovacciati / scivolata', 'c'], ['terra', 'Sdraiati', 'z'], ['usa', 'Usa / apri / prendi', 'e'], ['mappa', 'Mappa grande (Zona Nova)', 'm']]) },
+      azioni: MUOVI.concat([['corsa', 'Scatto', 'shift'], ['salto', 'Salto', ' '], ['ricarica', 'Ricarica', 'r'], ['granata', 'Granata', 'g'], ['cambia', 'Cambia arma', 'q'], ['giu2', 'Accovacciati / scivolata', 'c'], ['terra', 'Sdraiati', 'z'], ['usa', 'Usa / apri / prendi', 'e'], ['mappa', 'Mappa grande (Zona Nova)', 'm'], ['abilita', 'Abilità (Zona Nova: tattica)', 'f'], ['ultimate', 'Abilità finale (Zona Nova)', 'x'], ['ping', 'Segnala alla squadra (Zona Nova)', 't'], ['cura', 'Cura: cella o kit (Zona Nova)', 'h']]) },
     { id: 'bubble', nome: 'Borg Bubble', attivo: () => !!(B.Bubble && B.Bubble.attivo), azioni: [['sx', 'Sinistra', 'a'], ['dx', 'Destra', 'd'], ['salto', 'Salto', 'w'], ['spara', 'Spara', 'x']] }
   ];
   const P = {}; PROFILI.forEach(p => { P[p.id] = p; });

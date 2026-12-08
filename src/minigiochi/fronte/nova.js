@@ -29,17 +29,20 @@
     caduta: { lenta: 9, tuffo: 22, plana: 16, tuffoVel: 7 },   // planando: discesa lenta e avanti veloce; in picchiata: giu' veloce
     pedana: { vy: 15, avanti: 9, r: 1.1 },                      // la pedana spinge in alto e un po' avanti
     teleferica: { vel: 15, presa: 1.6, cavo: 2.4 },             // m/s lungo il cavo, distanza per agganciarsi, altezza del cavo sui piedi
+    // l'anello: partite da 15-20 minuti come nei veri battle royale (prima finiva tutto in 9 minuti e si moriva in un minuto)
     fasi: [
-      { attesa: 95, chiude: 60, r: 150, danno: 2 },
-      { attesa: 70, chiude: 50, r: 96, danno: 3 },
-      { attesa: 55, chiude: 40, r: 58, danno: 5 },
-      { attesa: 45, chiude: 35, r: 32, danno: 8 },
-      { attesa: 35, chiude: 30, r: 15, danno: 12 },
-      { attesa: 25, chiude: 25, r: 0, danno: 16 }
+      { attesa: 180, chiude: 110, r: 150, danno: 2 },
+      { attesa: 130, chiude: 90, r: 96, danno: 3 },
+      { attesa: 100, chiude: 70, r: 58, danno: 5 },
+      { attesa: 80, chiude: 55, r: 32, danno: 8 },
+      { attesa: 60, chiude: 45, r: 15, danno: 12 },
+      { attesa: 45, chiude: 40, r: 0, danno: 16 }
     ],
     r0: 300,
     scudi: [0, 50, 75, 100],    // livello dello scudo (0 = niente): punti di scudo
     cella: 25, kit: 50,          // una cella ricarica 25 di scudo, un kit medico 50 di vita
+    // lo zaino delle cure: celle e kit si tengono (fino a 4) e si usano col tasto Cura, fermi qualche secondo
+    zaino: { cella: 4, kit: 4 }, tempoCura: { cella: 2.5, kit: 4.5 },
     vitaTot: 100
   };
   const SQUADRE_N = [
@@ -56,25 +59,25 @@
      scia = colore del colpo (r, g, b). nova: true = non compaiono nell'armeria del Fronte. */
   const S_ = (colpi, cadenza, peso, lunghezza, nota) => ({ paese: 'Officine della Colonia', anno: 2187, calibro: 'cella a impulsi', colpi, cadenza, peso, lunghezza, nota });
   const ARMI_N = {
-    lancia: { nome: 'Lancia Ionica', tipo: 'Fucile a impulsi', ruolo: 'primaria', danno: 27, min: 20, vicino: 28, lontano: 65, cd: 0.08, cap: 28, ris: 140, tRic: 2.0, disp: 0.03, dispMira: 0.005, rinc: 0.014, zoom: 1.5, vel: 1, suono: 'impulso', scia: [0.35, 0.95, 1],
+    lancia: { nome: 'Lancia Ionica', tipo: 'Fucile a impulsi', ruolo: 'primaria', danno: 15, min: 11, vicino: 28, lontano: 65, cd: 0.08, cap: 28, ris: 140, tRic: 2.0, disp: 0.03, dispMira: 0.005, rinc: 0.014, zoom: 1.5, vel: 1, suono: 'impulso', scia: [0.35, 0.95, 1],
       scheda: S_(28, '750 impulsi/min', '3,2 kg', '86 cm', 'Il fucile per tutto: preciso, stabile, sempre giusto') },
-    falce: { nome: 'Falce', tipo: 'Fucile a raffica', ruolo: 'primaria', danno: 33, min: 25, vicino: 38, lontano: 85, raffica: 3, cd: 0.06, pausa: 0.32, cap: 27, ris: 108, tRic: 2.2, disp: 0.03, dispMira: 0.003, rinc: 0.012, zoom: 1.7, vel: 0.97, suono: 'impulso', scia: [0.78, 0.45, 1],
+    falce: { nome: 'Falce', tipo: 'Fucile a raffica', ruolo: 'primaria', danno: 18, min: 14, vicino: 38, lontano: 85, raffica: 3, cd: 0.06, pausa: 0.32, cap: 27, ris: 108, tRic: 2.2, disp: 0.03, dispMira: 0.003, rinc: 0.012, zoom: 1.7, vel: 0.97, suono: 'impulso', scia: [0.78, 0.45, 1],
       scheda: S_(27, 'raffica da 3', '3,4 kg', '92 cm', 'Tre impulsi viola: a media distanza non perdona') },
-    sciame: { nome: 'Sciame', tipo: 'Mitraglietta', ruolo: 'primaria', danno: 21, min: 11, vicino: 12, lontano: 30, cd: 0.055, cap: 32, ris: 160, tRic: 1.6, disp: 0.038, dispMira: 0.013, rinc: 0.009, zoom: 1.3, vel: 1.1, suono: 'sciame', scia: [0.55, 1, 0.35],
+    sciame: { nome: 'Sciame', tipo: 'Mitraglietta', ruolo: 'primaria', danno: 12, min: 7, vicino: 12, lontano: 30, cd: 0.055, cap: 32, ris: 160, tRic: 1.6, disp: 0.038, dispMira: 0.013, rinc: 0.009, zoom: 1.3, vel: 1.1, suono: 'sciame', scia: [0.55, 1, 0.35],
       scheda: S_(32, '1090 impulsi/min', '2,4 kg', '58 cm', 'Velocissima: svuota lo scudo prima che tu te ne accorga') },
-    ronzio: { nome: 'Ronzio', tipo: 'Mitraglietta pesante', ruolo: 'primaria', danno: 26, min: 13, vicino: 15, lontano: 34, cd: 0.085, cap: 30, ris: 150, tRic: 1.9, disp: 0.034, dispMira: 0.011, rinc: 0.011, zoom: 1.3, vel: 1.06, suono: 'impulso', scia: [1, 0.85, 0.3],
+    ronzio: { nome: 'Ronzio', tipo: 'Mitraglietta pesante', ruolo: 'primaria', danno: 15, min: 8, vicino: 15, lontano: 34, cd: 0.085, cap: 30, ris: 150, tRic: 1.9, disp: 0.034, dispMira: 0.011, rinc: 0.011, zoom: 1.3, vel: 1.06, suono: 'impulso', scia: [1, 0.85, 0.3],
       scheda: S_(30, '700 impulsi/min', '2,9 kg', '64 cm', 'Piu\' lenta della Sciame, ma ogni colpo pesa') },
-    frattura: { nome: 'Frattura', tipo: 'Fucile al plasma', ruolo: 'primaria', danno: 14, min: 0, vicino: 7, lontano: 17, pallini: 8, cono: 0.075, cd: 0.62, cap: 6, ris: 36, tRic: 2.6, disp: 0.03, dispMira: 0.02, rinc: 0.06, zoom: 1.2, vel: 1.02, suono: 'plasma', scia: [1, 0.55, 0.2],
+    frattura: { nome: 'Frattura', tipo: 'Fucile al plasma', ruolo: 'primaria', danno: 10, min: 0, vicino: 7, lontano: 17, pallini: 8, cono: 0.075, cd: 0.62, cap: 6, ris: 36, tRic: 2.6, disp: 0.03, dispMira: 0.02, rinc: 0.06, zoom: 1.2, vel: 1.02, suono: 'plasma', scia: [1, 0.55, 0.2],
       scheda: S_(6, 'una scarica ogni 0,6 s', '3,7 kg', '84 cm', 'Otto schegge di plasma: da vicino non si sbaglia') },
-    cometa: { nome: 'Ago Cometa', tipo: 'Fucile da tiratore', ruolo: 'primaria', danno: 46, min: 40, vicino: 50, lontano: 150, cd: 0.32, cap: 12, ris: 48, tRic: 2.4, disp: 0.07, dispMira: 0.001, rinc: 0.035, zoom: 2.6, vel: 0.96, suono: 'impulso', scia: [0.8, 0.95, 1],
+    cometa: { nome: 'Ago Cometa', tipo: 'Fucile da tiratore', ruolo: 'primaria', danno: 30, min: 26, vicino: 50, lontano: 150, cd: 0.32, cap: 12, ris: 48, tRic: 2.4, disp: 0.07, dispMira: 0.001, rinc: 0.035, zoom: 2.6, vel: 0.96, suono: 'impulso', scia: [0.8, 0.95, 1],
       scheda: S_(12, 'semiautomatico', '4,0 kg', '108 cm', 'Colpi lunghi e svelti: il ponte tra fucile e cecchino') },
     rotaia: { nome: 'Rotaia', tipo: 'Fucile a rotaia', ruolo: 'primaria', danno: 115, min: 105, vicino: 90, lontano: 250, cd: 1.4, cap: 4, ris: 20, tRic: 3.0, disp: 0.13, dispMira: 0, rinc: 0.1, zoom: 5, vel: 0.88, suono: 'rotaia', scia: [1, 0.35, 0.75], forte: true,
       scheda: S_(4, 'una carica ogni 1,4 s', '6,1 kg', '128 cm', 'Un colpo alla testa spegne chiunque, a ogni distanza') },
-    maglio: { nome: 'Maglio', tipo: 'Mitragliatrice a energia', ruolo: 'primaria', danno: 22, min: 20, vicino: 30, lontano: 70, cd: 0.075, cap: 80, ris: 160, tRic: 4.6, disp: 0.048, dispMira: 0.012, rinc: 0.014, zoom: 1.4, vel: 0.86, suono: 'pesanteN', scia: [1, 0.7, 0.2],
+    maglio: { nome: 'Maglio', tipo: 'Mitragliatrice a energia', ruolo: 'primaria', danno: 14, min: 12, vicino: 30, lontano: 70, cd: 0.075, cap: 80, ris: 160, tRic: 4.6, disp: 0.048, dispMira: 0.012, rinc: 0.014, zoom: 1.4, vel: 0.86, suono: 'pesanteN', scia: [1, 0.7, 0.2],
       scheda: S_(80, '800 impulsi/min', '8,2 kg', '112 cm', 'Ottanta impulsi senza fermarsi: per tenere a bada una squadra') },
-    scintilla: { nome: 'Scintilla', tipo: 'Pistola a impulsi', ruolo: 'secondaria', danno: 24, min: 15, vicino: 14, lontano: 34, cd: 0.12, cap: 16, ris: 96, tRic: 1.3, disp: 0.03, dispMira: 0.01, rinc: 0.022, zoom: 1.25, vel: 1.06, suono: 'sciame', scia: [0.4, 0.9, 1],
+    scintilla: { nome: 'Scintilla', tipo: 'Pistola a impulsi', ruolo: 'secondaria', danno: 13, min: 8, vicino: 14, lontano: 34, cd: 0.12, cap: 16, ris: 96, tRic: 1.3, disp: 0.03, dispMira: 0.01, rinc: 0.022, zoom: 1.25, vel: 1.06, suono: 'sciame', scia: [0.4, 0.9, 1],
       scheda: S_(16, 'semiautomatica', '0,9 kg', '21 cm', 'Leggera e pronta: con questa si atterra') },
-    bobina: { nome: 'Bobina', tipo: 'Revolver a carica', ruolo: 'secondaria', danno: 52, min: 30, vicino: 15, lontano: 42, cd: 0.42, cap: 6, ris: 36, tRic: 2.4, disp: 0.028, dispMira: 0.007, rinc: 0.06, zoom: 1.3, vel: 1.03, suono: 'bobina', scia: [1, 0.45, 0.35],
+    bobina: { nome: 'Bobina', tipo: 'Revolver a carica', ruolo: 'secondaria', danno: 34, min: 20, vicino: 15, lontano: 42, cd: 0.42, cap: 6, ris: 36, tRic: 2.4, disp: 0.028, dispMira: 0.007, rinc: 0.06, zoom: 1.3, vel: 1.03, suono: 'bobina', scia: [1, 0.45, 0.35],
       scheda: S_(6, 'una carica ogni 0,4 s', '1,3 kg', '27 cm', 'Due colpi pieni e il nemico e\' senza scudo') }
   };
   // la modalita' (non sta nel menu del Fronte: Zona Nova ha il suo ingresso e il suo menu)
@@ -341,8 +344,23 @@
     if (cap < (s.scudoMax || 0)) return false;   // uno scudo peggiore non si prende
     s.scudoLiv = liv; s.scudoMax = cap; s.scudo = cap; return true;
   }
-  function prendiCella(s, n) { if (!s.scudoMax || s.scudo >= s.scudoMax) return false; s.scudo = Math.min(s.scudoMax, s.scudo + n); return true; }
-  function prendiKit(s, n) { if (s.hp >= NOVA.vitaTot) return false; s.hp = Math.min(NOVA.vitaTot, s.hp + n); return true; }
+  // celle e kit vanno nello zaino (fino a 4 per tipo); si usano poi con calma, fermi (vedi cura)
+  const zaino = s => s.zaino || (s.zaino = { cella: 0, kit: 0 });
+  function prendiCella(s) { const z = zaino(s); if (z.cella >= NOVA.zaino.cella) return false; z.cella++; return true; }
+  function prendiKit(s) { const z = zaino(s); if (z.kit >= NOVA.zaino.kit) return false; z.kit++; return true; }
+  // cosa curare adesso: prima lo scudo (se c'e' uno scudo da riempire), poi la vita. null = niente da fare
+  function curaGiusta(s) {
+    const z = zaino(s);
+    if (s.scudoMax && s.scudo < s.scudoMax - 1 && z.cella > 0) return 'cella';
+    if (s.hp < NOVA.vitaTot - 1 && z.kit > 0) return 'kit';
+    return null;
+  }
+  // fine della cura: l'oggetto si consuma e fa effetto
+  function finisciCura(s, tipo) {
+    const z = zaino(s); if (!z[tipo]) return false; z[tipo]--;
+    if (tipo === 'cella') s.scudo = Math.min(s.scudoMax || 0, s.scudo + NOVA.cella); else s.hp = Math.min(NOVA.vitaTot, s.hp + NOVA.kit);
+    return true;
+  }
 
   /* ---------- pedane e teleferiche (le usa il motore per tutti, anche per i bot) ---------- */
   function pedanaSotto(mp, s) { if (!mp.pads) return null; for (const p of mp.pads) if (Math.hypot(s.x - p.x, s.z - p.z) < NOVA.pedana.r && s.y < 0.3) return p; return null; }
@@ -371,6 +389,6 @@
   B.FronteNova = {
     NOVA, SQUADRE_N, SETTORI, giocatoriPer, COLORI, ARMI_N, PRIMARIE, SECONDARIE, TUTTE, ID, LIVELLI_B, POI, NOMI_ZONE,
     mappaNova, rotta, naveA, tempoVicino, cerchi, zona, durataAnello, bottino, squadre, squadreVive, postoSquadra,
-    prendiScudo, prendiCella, prendiKit, pedanaSotto, funeVicina, lunghezzaFune, passoFune, premio
+    prendiScudo, prendiCella, prendiKit, zaino, curaGiusta, finisciCura, pedanaSotto, funeVicina, lunghezzaFune, passoFune, premio
   };
 })();

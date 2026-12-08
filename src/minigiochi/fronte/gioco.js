@@ -20,7 +20,7 @@
   // Zona Nova (il battle royale futuristico) gira su questo stesso motore: variante = 'nova' (nova.js, armi-nova.js, scenario-nova.js)
   const NV = B.FronteNova;
   let variante = 'fronte';
-  const selN = { dim: 3, liv: 1 }, statN = { xp: 0, partite: 0, vittorie: 0, elim: 0, morti: 0, primi: 0 };
+  const selN = { dim: 3, liv: 1, classe: 'lince' }, statN = { xp: 0, partite: 0, vittorie: 0, elim: 0, morti: 0, primi: 0 };
   try { Object.assign(selN, JSON.parse(localStorage.getItem('theborg.nova') || '{}')); Object.assign(statN, JSON.parse(localStorage.getItem('theborg.nova.stat') || '{}')); } catch (e) { }
   const salvaSelN = () => { try { localStorage.setItem('theborg.nova', JSON.stringify(selN)); } catch (e) { } };
   const salvaStatN = () => { try { localStorage.setItem('theborg.nova.stat', JSON.stringify(statN)); } catch (e) { } };
@@ -43,6 +43,8 @@
   let semOld = -1, ui = {}, hud = null, pronto = false;
   // Zona Nova: la rotta della nave, quanto e' passato da quando e' partita, la sua grafica
   let nave = null, tNave = 0, naveMesh = null, mappaAperta = false;
+  let K = null;   // Zona Nova: abilita' delle classi, segnalazioni, numeri di danno (nova-abilita.js)
+  const NK = B.NovaClassi;
   const nova = () => !!(modo && modo.id === 'nova'), br = () => !!(modo && (modo.id === 'ultima' || modo.id === 'nova'));
   const zonaOra = () => nova() ? NV.zona(cerchi, tGara) : RG.zona(cerchi, tGara);
 
@@ -66,6 +68,7 @@
   // libera la memoria grafica della mappa di prima (geometrie e materiali condivisi si ricaricano da soli se servono ancora)
   const butta = sc => sc.traverse(o => { if (o.geometry) o.geometry.dispose(); const m = o.material; if (m) (Array.isArray(m) ? m : [m]).forEach(x => { if (B.eCache && B.eCache(x)) return; if (x.map) x.map.dispose(); x.dispose(); }); });
   function liberaScena() {
+    if (K) { K.libera(); K = null; }
     soldati.forEach(s => togliAvatar(s)); soldati = []; granate.length = 0; effetti.length = 0; liberaFolla();
     if (fx) { fx.libera(); fx = null; }
     if (scena) butta(scena);
@@ -125,6 +128,27 @@
     s.av.parti.busto.remove(s.gun); s.gun = AR.sagoma(id); posaArma(s.gun); s.av.parti.busto.add(s.gun); s.gunId = id;
   }
   // camminare, gradini, salti, cadute e scalette: la fisica e' nelle regole (uguale per me e per i bot)
+  /* ---------- arrampicarsi sui bordi (Zona Nova): davanti c'e' un muro, la sua cima e' tra 0,5 e 2 m sopra i piedi
+     e sopra c'e' posto per stare in piedi: ci si tira su in un attimo, prima in alto e poi in avanti (niente scatti) ---------- */
+  function provaAppiglio(s, dx, dz) {
+    if (s.scala || (s.vy || 0) > 3) return false;
+    if (RG.liberoIn(lista, mp.AX, mp.AZ, s.x + dx * 0.55, s.z + dz * 0.55, 0.3, s.y, 1.8)) return false;   // davanti non c'e' niente
+    for (const av of [0.8, 1.05]) {
+      const px = s.x + dx * av, pz = s.z + dz * av, top = RG.suolo(lista, px, pz, s.y + 2.0 - RG.FIS.passo, 0.3), h = top - s.y;
+      if (h < 0.5 || h > 2.0) continue;
+      if (!RG.liberoIn(lista, mp.AX, mp.AZ, px, pz, RAGGIO, top, 1.8) || RG.soffitto(lista, px, pz, top) < top + 1.8 || RG.soffitto(lista, s.x, s.z, s.y) < top + 1.7) continue;
+      s.appiglio = { t: 0, T: 0.26 + h * 0.14, x0: s.x, y0: s.y, z0: s.z, x1: px, y1: top, z1: pz }; s.vy = 0;
+      if (s.io && SN.appiglio) SN.appiglio();
+      return true;
+    }
+    return false;
+  }
+  const liscio = q => q * q * (3 - 2 * q);
+  function appiglio(s, dt) {
+    const a = s.appiglio; a.t += dt; const k = Math.min(1, a.t / a.T), ky = liscio(Math.min(1, k / 0.6)), kx = liscio(clamp((k - 0.45) / 0.55, 0, 1));
+    s.y = a.y0 + (a.y1 - a.y0) * ky; s.x = a.x0 + (a.x1 - a.x0) * kx; s.z = a.z0 + (a.z1 - a.z0) * kx; s.vel = 0;
+    if (k >= 1) { s.appiglio = null; s.y = a.y1; s.vy = 0; s.aTerra = true; }
+  }
   function corpoFisico(s, vx, vz, salta, dt) { const f = RG.passoFisico(fis, s, { vx, vz, salta }, dt); s.aTerra = f.aTerra; return f.mosso; }
   // caduta dal cielo di Ultima Luce: si scende dritti fino al primo piano sotto i piedi
   function scendiDalCielo(s, dt) { const g = RG.suolo(lista, s.x, s.z, s.y); s.y = Math.max(g, s.y - dt * 8); if (s.y <= g) { s.cade = false; s.vy = 0; } }
@@ -167,12 +191,14 @@
     const bx = o.x + Math.sin(s.yaw) * 0.6 - Math.cos(s.yaw) * (s.io ? 0.16 : 0.2), by = o.y - (s.io ? 0.15 : 0.3), bz = o.z + Math.cos(s.yaw) * 0.6 + Math.sin(s.yaw) * (s.io ? 0.16 : 0.2);
     for (let k = 0; k < pall; k++) {
       const cono = def.pallini ? def.cono : 0, sy = dirYaw + (Math.random() - 0.5) * 2 * (disp + cono), sp = dirPitch + (Math.random() - 0.5) * 2 * (disp + cono) * 0.8;
-      const d = RG.direzione(sy, sp), h = RG.colpo(lista, o, d, GITTATA, bersagli);
+      const d = RG.direzione(sy, sp); let h = RG.colpo(lista, o, d, GITTATA, bersagli), scudo = null;
+      if (K) { const bl = K.blocca(o, d, h.t); if (bl) { if (!remoto) bl.colpisci(RG.danno(w.id, bl.t, false, w.rar)); h = { t: bl.t, chi: null, muro: false }; scudo = bl; } }
       // solo per l'occhio: il colpo che non trova niente si ferma a terra (polvere e segno), le regole non cambiano
       let tt = h.t, suolo = false; if (!h.chi && d.y < -0.001) { const tg = (o.y - 0.02) / -d.y; if (tg < tt) { tt = tg; suolo = true; } }
       const ex = o.x + d.x * tt, ey = o.y + d.y * tt, ez = o.z + d.z * tt;
       if (k < 3 && (!s.io || Math.random() < 0.7)) fx.scia(bx, by, bz, ex, ey, ez, def.forte || !/^(leggero|pistola|sciame)$/.test(def.suono), def.scia);
       if (h.chi) { const c = colpiti.get(h.chi) || { d: 0, testa: false }; c.d += RG.danno(w.id, h.t, h.testa, w.rar); c.testa = c.testa || h.testa; colpiti.set(h.chi, c); if (k < 2) fx.impatto(ex, ey, ez, -d.x, -d.y, -d.z, 'soldato'); }
+      else if (scudo && k < 3) scintille(ex, ey, ez, 3, '#b9ffd0');
       else if ((h.muro || suolo) && k < 5) { const q = FX.superficie(lista, mp, ex, ey, ez, d.x, d.y, d.z); fx.impatto(ex, ey, ez, q.nx, q.ny, q.nz, q.sup); }
     }
     const dv = RG.direzione(dirYaw, dirPitch);
@@ -192,22 +218,30 @@
     if (da.io) segnaColpo(testa);
     if (v.remoto) return;                                   // online: decide il telefono di chi viene colpito
     if (gara && v.io && !da.remoto && da !== io) return;
-    if (v.scudo > 0) { const a = Math.min(v.scudo, dmg); v.scudo -= a; dmg -= a; if (v.scudo <= 0 && nova()) { if (da.io) SN.scudoRotto(); if (v.io) { SN.scudoRotto(); annuncio('Scudo rotto', 'cattivo'); } } }
+    // Zona Nova da 100: gli scontri tra bot lontani da me (oltre 120 m) vanno piu' piano, cosi' la partita dura 15-20 minuti
+    // come con persone vere (che si nascondono, raccolgono, aspettano) e non si svuota la mappa nel primo minuto (oltre 80 m: un terzo del danno)
+    if (nova() && da.bot && v.bot && io && Math.min(Math.hypot(da.x - io.x, da.z - io.z), Math.hypot(v.x - io.x, v.z - io.z)) > 80) dmg *= 0.35;
+    if (K) dmg = K.danno(v, dmg, testa, da);
+    let dS = 0, rotto = false;
+    if (v.scudo > 0) { const a = Math.min(v.scudo, dmg); dS = a; v.scudo -= a; dmg -= a; if (v.scudo <= 0 && nova()) { rotto = true; if (da.io) SN.scudoRotto(); if (v.io) { SN.scudoRotto(); annuncio('Scudo rotto', 'cattivo'); } } }
+    const dV = Math.min(Math.max(0, v.hp), dmg);
     v.hp -= dmg; v.tDanno = 0; v.danniDa[da.id] = tGara;
+    if (K && da.io && v !== da) K.colpo(v, dS, dV, testa, rotto, v.hp <= 0);
+    if (v.cura && v.bot) v.cura = null;   // chi viene colpito smette di curarsi
     if (v.io) { mostraDanno(da); SN.ferito(); if (C) C.vibra(25); scossa = Math.min(1, scossa + dmg / 60); }
     if (v.bot && da !== v) { v.minaccia = da; v.tMinaccia = 3; }
     if (v.hp <= 0) elimina(v, da, testa, arma);
   }
   function elimina(v, da, testa, arma) {
     if (!v.vivo) return;
-    v.vivo = false; v.hp = 0; v.morti++; v.serie = 0; v.tMorte = modo.rinascita || 0; v.morto = 0.001;
+    v.vivo = false; v.hp = 0; v.morti++; v.causa = arma || (da && da !== v ? 'arma' : 'altro'); v.tFine = tGara; v.serie = 0; v.tMorte = modo.rinascita || 0; v.morto = 0.001;
     if (v.av) scintille(v.x, v.y, v.z, 12, modo.squadre ? RG.SQUADRE[v.team].colore : '#fff1b0');
     if (sig && sig.chi === v) { sig.chi = null; sig.x = v.x; sig.z = v.z; sig.aTerra = true; }
     if (modo.id === 'ultima') { v.posto = soldati.filter(q => q.vivo).length + 1; lasciaCadere(v); }
     if (nova()) { v.nave = false; v.cade = false; v.volo = null; v.fune = null; lasciaCadere(v); if (!soldati.some(q => q.vivo && q.team === v.team)) { const p = NV.postoSquadra(soldati); soldati.forEach(q => { if (q.team === v.team) q.posto = p; }); if (io && v.team !== io.team) annuncio('Squadra eliminata · ne restano ' + NV.squadreVive(soldati), 'buono'); } }
     const contro = da && da !== v && nemici(da, v);
     if (contro) {
-      const prima = da.serie; da.elim++; da.serie++; if (testa) da.testa++;
+      const prima = da.serie; da.elim++; da.serie++; if (testa) da.testa++; if (nova() && NK && da.classe_n) NK.eliminazione(da);
       if (modo.id === 'scontro' && (!gara || capo())) punti[da.team]++;
       if (da.io) { xp(RG.XP.elimina + (testa ? RG.XP.testa : 0), testa ? 'Colpo alla testa' : 'Eliminazione'); SN.elimina(); if (!nova()) serieOttenute(prima, da.serie); }
       else if (da.bot && !nova()) RG.serieNuove(prima, da.serie).forEach(sr => { if (sr.id !== 'cometa') usaSerie(da, sr.id); });
@@ -226,6 +260,15 @@
     const m = new T.Mesh(new T.SphereGeometry(0.1, 10, 8), B.M('#3d4a32')); scena.add(m); g.m = m; granate.push(g);
     if (s.io) { SN.lancio(); if (gara) { mieGranate.push([++nSpari.n, +g.x.toFixed(2), +g.y.toFixed(2), +g.z.toFixed(2), +g.vx.toFixed(2), +g.vy.toFixed(2), +g.vz.toFixed(2)]); if (mieGranate.length > 3) mieGranate.shift(); } }
   }
+  // Zona Nova: le granate delle abilita' (la Carica di Brace): miccia, raggio, danno e colore propri
+  const matCarica = {};
+  function granataNova(s, o) {
+    const d = RG.direzione(s.yaw, (s.pitch || 0) + 0.2), oc = occhio(s), v = o.vel || 15;
+    const g = { x: oc.x + d.x * 0.5, y: oc.y, z: oc.z + d.z * 0.5, vx: d.x * v, vy: d.y * v + 2, vz: d.z * v, t: 0, da: s, miccia: o.miccia, r: o.r, danno: o.danno, arma: o.arma };
+    const col = o.col || '#ff8a3a', m = new T.Mesh(geoCarica || (geoCarica = new T.IcosahedronGeometry(0.12, 1)), matCarica[col] || (matCarica[col] = new T.MeshBasicMaterial({ color: new T.Color(col) })));
+    scena.add(m); g.m = m; granate.push(g); if (s.io) SN.lancio();
+  }
+  let geoCarica = null;
   function aggGranate(dt) {
     for (let i = granate.length - 1; i >= 0; i--) {
       const g = granate[i]; g.t += dt; g.vy -= 14 * dt;
@@ -237,7 +280,7 @@
       if (g.vy > 0 && RG.dentro(lista, g.x, ny + 0.1, g.z)) g.vy *= -0.3; else g.y = ny;
       if (g.y < pav) { g.y = pav; g.vy *= -0.35; g.vx *= 0.6; g.vz *= 0.6; }
       g.m.position.set(g.x, g.y, g.z); g.m.rotation.x += dt * 8;
-      if (g.t >= 1.8) { scena.remove(g.m); granate.splice(i, 1); esplodi(g.x, g.y, g.z, 6, 130, g.da, 'granata', true); }
+      if (g.t >= (g.miccia || 1.8)) { scena.remove(g.m); granate.splice(i, 1); esplodi(g.x, g.y, g.z, g.r || 6, g.danno || 130, g.da, g.arma || 'granata', true); }
     }
   }
   function esplodi(x, y, z, r, dmax, da, arma, copertura) {
@@ -246,6 +289,7 @@
     soldati.forEach(v => {
       if (!v.vivo) return; const d = Math.hypot(v.x - x, v.z - z, (v.y + 0.8) - y); if (d >= r) return;
       if (v !== da && da && !nemici(da, v)) return;
+      if (v === da && nova() && /^(pioggia|carica)$/.test(arma)) return;   // le abilita' non feriscono chi le usa
       if (copertura && !RG.vista(lista, { x, y: y + 0.4, z }, petto(v))) return;
       colpisci(v, Math.round(dmax * (1 - d / r) * (v === da ? 0.5 : 1)), da || v, false, arma);
     });
@@ -293,15 +337,17 @@
     const blocca = azione && azione.k > 0;
     const s = Math.sin(io.yaw), co = Math.cos(io.yaw), mx = blocca ? 0 : c.dir.x, my = blocca ? 0 : c.dir.y;
     const vx = s * -my - co * mx, vz = co * -my + s * mx, L = Math.hypot(vx, vz);
-    let sp = VEL * corpo.vel * def.vel * (io.cade ? 1.6 : 1); io.vel = L * sp;
+    let sp = VEL * corpo.vel * def.vel * (io.cade ? 1.6 : 1) * (K ? NK.velocita(io) : 1); if (io.cura) sp *= 0.45; io.vel = L * sp;
     io.mvL = L; if (L > 0.05) { io.mvX = vx / L; io.mvZ = vz / L; }
     // muoversi, saltare, salire gradini e scalette; caduta dal cielo (Ultima Luce); in Zona Nova anche nave, planata, pedane e teleferiche
     if (nova() && inAria(io)) { const salta = c.prendi('salto'); muoviAria(io, dt, vx, vz, L, salta); }
     else if (io.cade) { if (L > 0.05) RG.muovi3(fis, io, vx * sp * dt, vz * sp * dt, false); scendiDalCielo(io, dt); c.prendi('salto'); }
+    else if (io.appiglio) { appiglio(io, dt); c.prendi('salto'); }
     else {
       let salta = false;
       if (c.prendi('salto')) { if (c.giu || c.terra) c.alzati(); else salta = true; }
-      corpoFisico(io, L > 0.05 ? vx * sp : 0, L > 0.05 ? vz * sp : 0, salta, dt);
+      // Zona Nova: saltando contro un bordo (muretto, cassa, tetto basso fino a 2 m) ci si tira su con le mani
+      if (!(nova() && L > 0.3 && (salta || io.aTerra === false) && provaAppiglio(io, vx / L, vz / L))) corpoFisico(io, L > 0.05 ? vx * sp : 0, L > 0.05 ? vz * sp : 0, salta, dt);
     }
     // mirino
     const mira = (c.mira || F._mira) && !w.arma.inRicarica() && tCambio <= 0 && !blocca; mirK += ((mira ? 1 : 0) - mirK) * Math.min(1, dt * 12);
@@ -312,11 +358,24 @@
     if ((c.prendi('cambia') || c.eventi.armaN) && io.armi.length > 1) { const n = c.eventi.armaN ? c.eventi.armaN - 1 : 1 - io.ai; c.eventi.armaN = 0; if (n !== io.ai && io.armi[n]) { io.ai = n; tCambio = 0.45; w.arma.annulla(); c.lasciaMira(); SN.cambio(); aggVista(); } }
     else c.eventi.armaN = 0;
     if (c.prendi('granata') && !blocca) { if (io.granate > 0) lancia(io); else annuncio('Niente granate', 'neutro'); }
+    // Zona Nova: cure dallo zaino (H o il tasto Cura); sparare la interrompe
+    if (nova()) {
+      if (c.prendi('cura') && !blocca) { if (io.cura) io.cura = null; else if (!iniziaCura(io)) { const z = NV.zaino(io); annuncio(!z.cella && !z.kit ? 'Zaino vuoto: cerca celle e kit' : 'Sei gia\' al massimo', 'neutro'); } }
+      if (io.cura && c.sparo) io.cura = null;
+      if (K) {
+        const prova = (k, q) => { if (!c.prendi(k) || blocca) return; if (K.usa(io, q)) return; const cl = NK.classe(io.classe_n);
+          if (io.nave || io.cade || io.fune) annuncio('Prima tocca terra', 'neutro');
+          else if (!NK.pronta(io, q)) annuncio(q === 'finale' ? cl.finale.nome + ' al ' + Math.floor((io.carica || 0) * 100) + '%' : cl.tattica.nome + ' tra ' + Math.ceil(io.cdT || 0) + ' s', 'neutro'); };
+        prova('abilita', 'tattica'); prova('ultimate', 'finale');
+        if (c.prendi('ping')) K.ping(io);
+      }
+      aggCura(io, dt);
+    }
     tCalcio -= dt; tCambio -= dt;
     if (c.prendi('corpo') && tCalcio <= 0 && !blocca) calcio(io);
     // sparare
     const giuNave = nova() && (io.nave || io.cade);
-    const colpo = w.arma.tick(dt, c.sparo && !c.corsa && tCambio <= 0 && !blocca && tCalcio < 0.6 && !giuNave, { mira, moto: c.dir.L, giu: c.giu, terra: c.terra, aria: !io.aTerra || !!io.scala });
+    const colpo = w.arma.tick(dt, c.sparo && !c.corsa && tCambio <= 0 && !blocca && tCalcio < 0.6 && !giuNave && !io.cura && !io.appiglio, { mira, moto: c.dir.L, giu: c.giu, terra: c.terra, aria: !io.aTerra || !!io.scala });
     if (colpo) {
       let a = io.yaw, p = io.pitch; if (B.touch) { const z = aiuto(a, p, mira ? 0.025 : 0.045); a = z.y; p = z.p; }
       spara(io, a, p, w, colpo.disp);
@@ -405,6 +464,8 @@
       const st = mp.siti[b.idx % 2]; return { x: st.x + rnd(-4, 4), z: st.z + rnd(-4, 4) };
     }
     if (br()) {
+      if (nova() && b.fuga > tGara && b.puntoFuga) return b.puntoFuga;
+      if (K) { const pm = K.metaPing(b); if (pm) return { x: pm.x + rnd(-2, 2), z: pm.z + rnd(-2, 2) }; }   // il compagno va dove l'ho segnalato
       // Zona Nova: si resta vicini al capo della squadra (io, se sono nella sua squadra)
       if (nova()) { const capoSq = capoSquadra(b); if (capoSq && capoSq !== b && Math.hypot(capoSq.x - b.x, capoSq.z - b.z) > 16) { const a = (b.idx * 2.1) % (PI * 2); return { x: capoSq.x + Math.cos(a) * 3, z: capoSq.z + Math.sin(a) * 3, y: capoSq.y > 0.5 ? undefined : 0 }; } }
       const z = zonaOra(), dz = Math.hypot(b.x - z.x, b.z - z.z), dentro = z.prossima ? Math.hypot(b.x - z.prossima.x, b.z - z.prossima.z) < z.prossima.r * 0.85 : true;
@@ -428,6 +489,23 @@
     if (modo.id === 'dominio' && b.meta && b.meta.lamp !== undefined) { const l = lampioni[b.meta.lamp]; return l.own !== b.team && Math.hypot(b.x - l.x, b.z - l.z) < RG.DOMINIO.raggio + 5; }
     return false;
   }
+  /* Zona Nova: fin dove un bot va a cercare lo scontro. Appena atterrato o senza un'arma vera e uno scudo
+     resta sul bottino e risponde solo da vicino o a chi gli spara: come le persone vere, prima ci si arma. */
+  function portataNova(b, L) {
+    if (b.fuga > tGara) return 7;
+    const armato = b.armi.some(a => !RG.secondaria(a.id)) && (b.scudoMax || 0) > 0;
+    const dopo = tGara - (b.tTerra || 0);   // da quanto e' a terra: la voglia di cercare lo scontro cresce piano (piena dopo circa 2 minuti e mezzo)
+    const p = dopo < 40 ? 6 : !armato ? 14 : clamp(11 + (dopo - 40) * 0.3, 11, L.vista);
+    // lontano da me (oltre 80 m) gli altri si cercano meno all'inizio: la mappa si svuota piano, come in una partita vera
+    const lontano = io && Math.hypot(b.x - io.x, b.z - io.z) > 80;
+    return lontano ? p * clamp(0.3 + tGara / 1500, 0.3, 1) : p;
+  }
+  // le cure dallo zaino: fermi (piano) qualche secondo, poi la cella o il kit fanno effetto
+  function iniziaCura(s) { const k = NV.curaGiusta(s); if (!k) return false; s.cura = { tipo: k, t: 0, T: K ? NK.tempoCura(s, NV.NOVA.tempoCura[k]) : NV.NOVA.tempoCura[k] }; if (s.io) SN.ricarica(); return true; }
+  function aggCura(s, dt) {
+    const c = s.cura; if (!c) return; if (!s.vivo || inAria(s)) { s.cura = null; return; }
+    c.t += dt; if (c.t >= c.T) { s.cura = null; if (NV.finisciCura(s, c.tipo) && s.io) { if (c.tipo === 'cella') SN.scudo(); else SN.cura && SN.cura(); } }
+  }
   function aggBot(b, dt) {
     const w = b.armi[b.ai] || b.armi[0], def = RG.ARMI[w.id], L = b.lvl;
     if (nova() && inAria(b)) { ariaBot(b, dt); return; }
@@ -435,21 +513,33 @@
     // percezione: ogni tanto cerca avversari visibili
     if ((b.tVede -= dt) <= 0) {
       b.tVede = (0.14 + Math.random() * 0.08) * (soldati.length > 30 && io && Math.hypot(b.x - io.x, b.z - io.z) > 120 ? 2 : 1); const o = occhio(b); let best = null, bd = L.vista;
+      const port = nova() ? portataNova(b, L) : L.vista;
       soldati.forEach(e => {
         if (!e.vivo || !nemici(b, e)) return; const dx = e.x - b.x, dz = e.z - b.z, d = Math.hypot(dx, dz); if (d > bd) return;
         const ang = Math.abs(angDiff(b.yaw, Math.atan2(dx, dz))), sente = e.tRadar > 0 && d < 30, minacciato = b.minaccia === e && b.tMinaccia > 0;
+        if (d > port && !minacciato) return;   // Zona Nova: chi e' appena atterrato o e' senza armi vere non cerca guai lontani
+        if (K && (K.nascosto(b, e) || (!minacciato && d > NK.notato(e, Math.min(bd, port))))) return;   // dentro la nube, col velo o felpato (Ombra)
         if (ang > 1.15 && !sente && !minacciato && d > 4) return;
         if (!RG.vista(lista, o, petto(e)) && !RG.vista(lista, o, occhio(e))) return;
         best = e; bd = d;
       });
-      if (best && best !== b.bers) b.reaz = L.reaz * (0.75 + Math.random() * 0.6) + (b.bers ? 0 : 0.1);
+      if (K && best && best !== b.bers) K.avvista(b, best);
+      if (best && best !== b.bers) b.reaz = L.reaz * (0.75 + Math.random() * 0.6) + (b.bers ? 0 : 0.1) + (nova() ? (tGara - (b.tTerra || 0) < 60 ? 0.6 : 0.25) : 0);
       if (best) b.vistoT = tGara; b.bers = best || (b.bers && b.bers.vivo && tGara - (b.vistoT || 0) < 1.2 ? b.bers : null);
       // si sente sparare da lontano: si gira e ci va
-      if (!b.bers) soldati.forEach(e => { if (e.vivo && nemici(b, e) && e.tRadar > 1.7 && Math.hypot(e.x - b.x, e.z - b.z) < 38) b.sentito = { x: e.x, z: e.z, y: e.y, t: tGara }; });
+      if (!b.bers && (!nova() || portataNova(b, L) >= L.vista)) soldati.forEach(e => { if (e.vivo && nemici(b, e) && e.tRadar > 1.7 && Math.hypot(e.x - b.x, e.z - b.z) < 38) b.sentito = { x: e.x, z: e.z, y: e.y, t: tGara }; });
+      // Zona Nova: ferito e lontano dal nemico, si ritira dietro un riparo e si cura (cosi' gli scontri durano e si gioca d'astuzia)
+      const disarmato = nova() && !b.armi.some(a => !RG.secondaria(a.id)) && !(b.scudoMax > 0);   // solo la pistola e niente scudo: meglio scappare e armarsi
+      if (nova() && b.bers && (b.fuga || 0) < tGara && (b.hp + b.scudo < 55 || disarmato) && Math.hypot(b.bers.x - b.x, b.bers.z - b.z) > 7 && Math.random() < 0.6) {
+        const e = b.bers, dx = b.x - e.x, dz = b.z - e.z, d = Math.hypot(dx, dz) || 1, a = Math.atan2(dz, dx) + rnd(-0.6, 0.6), r = 22 + Math.random() * 10;
+        b.fuga = tGara + 5 + Math.random() * 3; b.puntoFuga = { x: clamp(b.x + Math.cos(a) * r, -mp.AX + 4, mp.AX - 4), z: clamp(b.z + Math.sin(a) * r, -mp.AZ + 4, mp.AZ - 4) };
+        b.bers = null; b.via = null; b.minaccia = null;
+      }
     }
     b.tMinaccia = (b.tMinaccia || 0) - dt;
-    let mx = 0, mz = 0, vel = VEL * L.vel * def.vel, spara_ = false, salta = false;
+    let mx = 0, mz = 0, vel = VEL * L.vel * def.vel * (K ? NK.velocita(b) : 1), spara_ = false, salta = false;
     const e = b.bers && b.bers.vivo ? b.bers : null, urg = urgente(b), fermo = b.azione && b.azione.k > 0;
+    if (b.cura) vel *= 0.45;
     // mira e fuoco
     if (e) {
       const t = (b.mira || (b.mira = Math.random() < 0.25 ? 'testa' : 'petto')) === 'testa' ? occhio(e) : petto(e), o = occhio(b);
@@ -492,8 +582,9 @@
       b.bloc = (b.bloc || 0) + (fatta < vel * 0.25 ? dt : -dt); if (b.bloc > 0.8) { b.bloc = 0; b.via = null; b.lato = -(b.lato || 1); }
     } else { corpoFisico(b, 0, 0, false, dt); b.vel = 0; }
     b.alt = b.giu ? 1.3 : 1.8; b.occhi = b.giu ? 1.12 : 1.55;
+    if (nova()) { if (b.cura && e && Math.hypot(e.x - b.x, e.z - b.z) < 10) b.cura = null; else if (!b.cura && !e && tGara - (b.vistoT || 0) > 1.5 && !inAria(b)) iniziaCura(b); if (b.cura) spara_ = false; aggCura(b, dt); }
     const colpo = w.arma.tick(dt, spara_, { mira: true, moto: b.vel / VEL, giu: b.giu });
-    if (colpo && e && e.vivo) { const err = L.err * (1 + Math.hypot(e.x - b.x, e.z - b.z) / 40) * (b.vel > 1 ? 1.3 : 1) * (e.vel > 3 ? 1.25 : 1); spara(b, b.yaw + rnd(-err, err), b.pitch + rnd(-err, err) * 0.7, w, colpo.disp * 0.5); }
+    if (colpo && e && e.vivo) { const err = L.err * (1 + Math.hypot(e.x - b.x, e.z - b.z) / (nova() ? 22 : 40)) * (b.vel > 1 ? 1.3 : 1) * (e.vel > 3 ? 1.25 : 1); spara(b, b.yaw + rnd(-err, err), b.pitch + rnd(-err, err) * 0.7, w, colpo.disp * 0.5); }
     if (w.arma.cur <= 0 && w.arma.ris <= 0 && b.armi.length > 1) { b.ai = 1 - b.ai; cambiaSagoma(b); }
     if (b.granate > 0 && e && e.vivo && Math.random() < dt * 0.06 * (L.fuoco + 0.2)) { const d = Math.hypot(e.x - b.x, e.z - b.z); if (d > 8 && d < 22) { const py = b.pitch; b.pitch = 0.1 + d / 80; lancia(b); b.pitch = py; } }
     if (br() && !b.bers) raccogliVicino(b);
@@ -675,8 +766,8 @@
       else if (scambia || s.bot) { const k = s.bot ? (RG.secondaria(s.armi[0].id) ? 0 : RG.secondaria(s.armi[1].id) ? 1 : s.armi[0].rar <= s.armi[1].rar ? 0 : 1) : s.ai; if (s.bot && s.armi[k].rar > o.rar && !RG.secondaria(s.armi[k].id)) return false; const vecchia = s.armi[k]; s.armi[k] = w; s.ai = k; o.preso = true; if (!gara) { const n = { id: bottino.length, tipo: 'arma', arma: vecchia.id, rar: vecchia.rar, x: s.x + 0.6, z: s.z, preso: false }; bottino.push(n); modelloBottino(n); } }
       if (o.preso) { cambiaSagoma(s); if (s.io) aggVista(true); }
     } else if (o.tipo === 'scudo') { if (!NV.prendiScudo(s, o.liv)) return false; o.preso = true; if (s.io) { SN.scudo(); annuncio('Scudo ' + NV.LIVELLI_B[o.liv].nome.toLowerCase() + ': ' + s.scudoMax + ' punti', 'buono'); } }
-    else if (o.tipo === 'cella') { if (!NV.prendiCella(s, o.n)) return false; o.preso = true; if (s.io) SN.scudo(); }
-    else if (o.tipo === 'kit') { if (!NV.prendiKit(s, o.n)) return false; o.preso = true; }
+    else if (o.tipo === 'cella') { if (!NV.prendiCella(s)) return false; o.preso = true; if (s.io) SN.scudo(); }
+    else if (o.tipo === 'kit') { if (!NV.prendiKit(s)) return false; o.preso = true; }
     else if (o.tipo === 'corazza') { if (s.scudo >= RG.ULTIMA.corazza) return false; s.scudo = Math.min(RG.ULTIMA.corazza, s.scudo + o.n); o.preso = true; }
     else if (o.tipo === 'fiala') { if (s.hp >= RG.VITA) return false; s.hp = Math.min(RG.VITA, s.hp + o.n); o.preso = true; }
     else { if (s.granate >= 3) return false; s.granate++; o.preso = true; }
@@ -727,7 +818,7 @@
     const mete = {}, occupate = new Map(), lati = new Map();
     const rx = nave.a.x - nave.da.x, rz = nave.a.z - nave.da.z, rL = Math.hypot(rx, rz) || 1, dRotta = q => Math.abs((q.x - nave.da.x) * rz - (q.z - nave.da.z) * rx) / rL;
     soldati.forEach(s => {
-      s.armi = [armaDi(NV.ID('scintilla'), 0)]; s.ai = 0; s.granate = 0; s.scudo = 0; s.scudoMax = 0; s.scudoLiv = 0;
+      s.armi = [armaDi(NV.ID('scintilla'), 0)]; s.ai = 0; s.granate = 0; s.scudo = 0; s.scudoMax = 0; s.scudoLiv = 0; s.zaino = { cella: 0, kit: 0 }; s.cura = null; s.fuga = 0; s.tTerra = 0;
       nasci(s, { x: nave.da.x, z: nave.da.z, yaw: nave.yaw, y: nave.y - 2 });
       s.nave = true; cambiaSagoma(s);
       if (s.io) { s.tLancio = F._auto ? 3 : Infinity; return; }
@@ -737,14 +828,14 @@
         // nella zona meno affollata (a pari numero quella piu' vicina alla rotta); due squadre nella stessa zona
         // scendono ai due lati opposti. Prima tutte sceglievano a caso e in 40 secondi restava meno di meta' dei giocatori.
         let m = null;
-        if (Math.random() < 0.3) for (let k = 0; k < 40 && !m; k++) {
+        if (Math.random() < 0.4) for (let k = 0; k < 40 && !m; k++) {
           const x = rnd(-mp.AX + 18, mp.AX - 18), z = rnd(-mp.AZ + 18, mp.AZ - 18);
           if (mp.zone.every(q => Math.hypot(q.x - x, q.z - z) > q.r + 14) && Object.values(mete).every(q => Math.hypot(q.x - x, q.z - z) > 30)) m = { x, z, d: 6 };
         }
         if (!m) {
           const zz = mp.zone.map(q => ({ q, n: occupate.get(q) || 0, v: dRotta(q) * 0.004 + Math.random() * 0.5 })).sort((a, b) => a.n - b.n || a.v - b.v)[0].q;
           const n = occupate.get(zz) || 0; occupate.set(zz, n + 1);
-          if (!lati.has(zz)) lati.set(zz, Math.random() * PI * 2); const a0 = lati.get(zz) + n * PI, off = n ? zz.r * 0.75 : 0;
+          if (!lati.has(zz)) lati.set(zz, Math.random() * PI * 2); const a0 = lati.get(zz) + n * PI, off = n ? zz.r + 14 : 0;   // la seconda squadra scende appena fuori, dall'altra parte
           m = { x: zz.x + Math.cos(a0) * off, z: zz.z + Math.sin(a0) * off, d: n ? 6 : 9 };
         }
         m.t = clamp(NV.tempoVicino(nave, m.x, m.z) + rnd(-1.5, 1.5), 1, nave.durata - 0.5); mete[s.team] = m;
@@ -755,6 +846,24 @@
     io.pitch = -0.3;
     // la figura dei lontani si prepara adesso (ci vogliono decine di millisecondi): mai durante il gioco
     liberaFolla(); if (soldati.length > 30) folla = creaFolla();
+    // i personaggi: io quello scelto nel menu, i bot uno a testa diverso dai compagni di squadra
+    if (NK && B.NovaAbilita) {
+      const usate = {};
+      soldati.forEach(s => { const id = s.io ? NK.classe(selN.classe).id : NK.scegliBot(usate[s.team] || []); (usate[s.team] = usate[s.team] || []).push(id); NK.prepara(s, id); });
+      if (K) K.libera();
+      K = B.NovaAbilita.crea({
+        scena, hud, mp, lista, RG, NV, SN, fx, C, nemici, esplodi, annuncio, bottinoVicino,
+        cam: () => camFps, soldati: () => soldati, io: () => io, tGara: () => tGara,
+        granata: granataNova, scossa: k => { scossa = Math.min(1, scossa + k); }, mat: col => B.M(col),
+        muovi: (s, dx, dz) => RG.muovi3(fis, s, dx, dz, false),
+        esplosioneFinta: (x, y, z) => { botto(x, y + 0.3, z, 1.4); if (io) SN.esplosione(clamp(0.8 - Math.hypot(x - io.x, z - io.z) / 60, 0, 0.6), 0); },
+        lasciaOggetti: (x, z, y, l) => l.forEach((q, i) => { const a = i / l.length * PI * 2, o = Object.assign({ id: bottino.length, x: x + Math.cos(a) * 0.9, z: z + Math.sin(a) * 0.9, preso: false }, q); if (y > 0.3) o.y = +y.toFixed(2); bottino.push(o); modelloBottino(o); }),
+        nomeOggetto: o => o.tipo === 'arma' ? RG.ARMI[o.arma].nome : o.tipo === 'scudo' ? 'Scudo ' + NV.LIVELLI_B[o.liv].nome : o.tipo === 'cella' ? 'Cella' : o.tipo === 'kit' ? 'Kit' : o.tipo === 'granata' ? 'Granata' : 'Munizioni',
+        tasto: k => C && C.el.querySelector('.cf-' + k)
+      });
+      K.icone(io); K.presenta(io, 7);
+    }
+    if (C) ['abilita', 'ultimate', 'ping', 'cura'].forEach(k => { C.eventi[k] = false; });
   }
   // l'anello di energia: un muro azzurro alto fino al cielo (si vede anche dalla nave), con righe che scorrono
   function anelloNova() {
@@ -838,7 +947,7 @@
     else if (Math.abs(s.vhx) + Math.abs(s.vhz) > 0.01) RG.muovi3(fis, s, s.vhx * dt, s.vhz * dt, false);
     const g = RG.suolo(lista, s.x, s.z, s.y), ny = s.y - s.vCad * dt;
     s.vel = Math.hypot(s.vhx, s.vhz); s.tuffo = tuffo;
-    if (ny <= g) { s.y = g; s.cade = false; s.vy = 0; s.aTerra = true; s.vCad = 0; s.vhx = s.vhz = 0; s.via = null; if (s.io) { scossa = Math.min(1, scossa + 0.25); SN.calcio(); tCambio = 0.45; } }
+    if (ny <= g) { s.y = g; s.cade = false; s.vy = 0; s.aTerra = true; s.vCad = 0; s.vhx = s.vhz = 0; s.via = null; s.tTerra = tGara; if (s.io) { scossa = Math.min(1, scossa + 0.25); SN.calcio(); tCambio = 0.45; } }
     else s.y = ny;
   }
   // il volo dopo la pedana: la fisica normale (gravita', soffitti, atterraggio) con la spinta della pedana
@@ -961,17 +1070,34 @@
       '<ol class="nv-passi">' + [['Lanciati', 'dalla nave, quando vuoi'], ['Plana', 'guarda giu\' per la picchiata'], ['Raccogli', 'armi, scudi, celle, kit'], ['Resta dentro', 'l\'anello si stringe'], ['Vinci', 'ultima squadra in piedi']].map(([a, b], i) => '<li><i>0' + (i + 1) + '</i><b>' + a + '</b><small>' + b + '</small></li>').join('') + '</ol>' +
       '<div class="riga"><em>Squadra</em>' + scelta('dim', [[1, 'Da solo'], [2, 'In due'], [3, 'In tre'], [4, 'In quattro']]) + '</div>' +
       '<div class="riga"><em>Avversari</em>' + scelta('liv', RG.LIVELLI.map((l, i) => [i, l.nome])) + '</div>' +
+      (NK ? (() => { const c = NK.classe(selN.classe); return '<div class="riga nv-scelta"><em>Personaggio</em><button class="nv-pers" data-a="pers" style="--c:' + c.colore + '">' + NK.svg(c.id, 'em') + '<span><b>' + esc(c.nome) + '</b><small>' + esc(c.ruolo) + ' · ' + esc(c.tattica.nome) + ' · ' + esc(c.finale.nome) + '</small></span><i>Personaggi ▸</i></button></div>'; })() : '') +
       '<div class="riga equip"><em>Armi</em><button class="armeria" data-a="arm">' + NV.TUTTE.length + ' armi a energia <i>Arsenale ▸</i></button><span class="nota">Si parte con la pistola Scintilla: il resto si trova nella colonia</span></div>' +
-      '<p class="nota aiuto">' + (B.touch ? 'Telefono in orizzontale. Sinistra: muoviti. Destra: guarda. Salta per lanciarti dalla nave e per staccarti dalla teleferica. Il tasto in basso prende armi e oggetti e ti aggancia alla teleferica. Tocca MAPPA per la mappa grande.' : '<b>WASD</b> muoviti · <b>mouse</b> guarda · <b>clic</b> spara · <b>tasto destro</b> mirino · <b>Spazio</b> salta e lanciati · <b>E</b> prendi e teleferica · <b>M</b> mappa · <b>R</b> ricarica · <b>G</b> granata · <b>Q</b> cambia arma · <b>Maiusc</b> corri · <b>Esc</b> menu') + '</p>' +
+      '<p class="nota aiuto">' + (B.touch ? 'Telefono in orizzontale. Sinistra: muoviti. Destra: guarda. Salta per lanciarti dalla nave e per staccarti dalla teleferica. Il tasto in basso prende armi e oggetti e ti aggancia alla teleferica. Tocca MAPPA per la mappa grande.' : '<b>WASD</b> muoviti · <b>mouse</b> guarda · <b>clic</b> spara · <b>tasto destro</b> mirino · <b>Spazio</b> salta e lanciati · <b>E</b> prendi e teleferica · <b>M</b> mappa · <b>F</b> abilità · <b>X</b> finale · <b>H</b> cura · <b>T</b> segnala · <b>R</b> ricarica · <b>G</b> granata · <b>Q</b> cambia arma · <b>Maiusc</b> corri · <b>Esc</b> menu') + '</p>' +
       '<div class="piede"><button class="via" data-a="via">GIOCA</button><button class="s" data-a="cmd">Comandi</button><button class="s" data-a="esci">Esci</button></div>';
     ui.menu.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { selN[b.dataset.k] = +b.dataset.v; salvaSelN(); disegnaMenuNova(); });
     ui.menu.querySelector('[data-a=via]').onclick = () => via();
     ui.menu.querySelector('[data-a=cmd]').onclick = () => apriComandi();
     ui.menu.querySelector('[data-a=arm]').onclick = () => apriArmeria('menu');
+    const bp = ui.menu.querySelector('[data-a=pers]'); if (bp) bp.onclick = () => { persVista = NK.classe(selN.classe).id; apriArmeria('menu'); };
     ui.menu.querySelector('[data-a=esci]').onclick = () => F.esci();
     ui.amici = null;
   }
+  // la scelta del personaggio: sei carte a sinistra, a destra passiva, abilita' e finale del personaggio guardato
+  let persVista = null;
+  function disegnaPersonaggi() {
+    const c = NK.classe(persVista), mia = NK.classe(selN.classe).id === c.id;
+    const riga = (tipo, a, extra) => '<div class="nv-ab"><i>' + NK.svg(a.id) + '</i><span><em>' + tipo + (extra ? ' · ' + extra : '') + '</em><b>' + esc(a.nome) + '</b><small>' + esc(a.testo) + '</small></span></div>';
+    ui.arm.innerHTML = '<h3>PERSONAGGI</h3><p class="nota nv-liv">Ognuno ha una passiva sempre attiva, un\'abilità che si ricarica in pochi secondi e una finale che si carica col tempo e con le eliminazioni.' + (B.touch ? '' : ' Tasti: <b>F</b> abilità · <b>X</b> finale.') + '</p>' +
+      '<div class="arm-corpo nv-pg"><div class="nv-carte">' + NK.CLASSI.map(q => '<button class="nv-carta' + (q.id === c.id ? ' on' : '') + (NK.classe(selN.classe).id === q.id ? ' mia' : '') + '" data-p="' + q.id + '" style="--c:' + q.colore + '">' + NK.svg(q.id, 'em') + '<b>' + esc(q.nome) + '</b><small>' + esc(q.ruolo) + '</small></button>').join('') + '</div>' +
+      '<div class="arm-dati nv-det" style="--c:' + c.colore + '"><div class="nv-testa">' + NK.svg(c.id, 'em') + '<span><h4>' + esc(c.nome) + '</h4><small>' + esc(c.ruolo) + '</small><q>' + esc(c.motto) + '</q></span></div>' +
+      riga('Passiva', c.passiva) + riga('Abilità', c.tattica, 'ogni ' + c.tattica.cd + ' s') + riga('Finale', c.finale, 'carica in ' + Math.round(c.finale.carica / 60 * 10) / 10 + ' min') + '</div></div>' +
+      '<div class="piede"><button data-a="scegli" class="via"' + (mia ? ' disabled' : '') + '>' + (mia ? 'Scelto' : 'Gioca con ' + esc(c.nome)) + '</button><button class="s" data-a="fatto">Fatto</button></div>';
+    ui.arm.querySelectorAll('[data-p]').forEach(b => b.onclick = () => { persVista = b.dataset.p; SN.cambio && SN.cambio(); disegnaPersonaggi(); });
+    ui.arm.querySelector('[data-a=scegli]').onclick = () => { selN.classe = c.id; salvaSelN(); SN.pronta && SN.pronta(); disegnaPersonaggi(); };
+    ui.arm.querySelector('[data-a=fatto]').onclick = () => { persVista = null; chiudiArmeria(); };
+  }
   function disegnaArsenale() {
+    if (persVista) return disegnaPersonaggi();
     if (!armaVista || NV.TUTTE.indexOf(armaVista) < 0) armaVista = NV.TUTTE[0];
     const a = RG.ARMI[armaVista], st = RG.statistiche(armaVista), sc = a.scheda || {}, colpi = n => (n === Infinity ? '—' : n);
     const carta = id => { const w = RG.ARMI[id]; if (!fotoArma[id] && !fotoDaFare.includes(id)) fotoDaFare.push(id); return '<button class="carta' + (id === armaVista ? ' vista on' : '') + '" data-w="' + id + '"><img data-foto="' + id + '" alt=""' + (fotoArma[id] ? ' src="' + fotoArma[id] + '"' : '') + '><b>' + esc(w.nome) + '</b><small>' + esc(w.tipo) + '</small></button>'; };
@@ -1148,7 +1274,8 @@
       let dt = dt0;
       if (!s.av) return; const r = s.av.root, sc0 = s.av.vero ? 1 : 0.9;
       // con tanti giocatori (Zona Nova da 100): lontanissimi non si disegnano, lontani si animano 8 volte al secondo
-      if (s.nave && s.vivo) { r.visible = false; return; }   // ancora dentro la nave: non si vede, niente posa da calcolare
+      if (s.nave && s.vivo) { r.visible = false; return; }
+      if (s.velo > 0 && s.vivo && !s.io) { r.visible = false; return; }   // ancora dentro la nave: non si vede, niente posa da calcolare
       if (molti && cp && s.vivo && !s.io) {
         const d = Math.hypot(s.x - cp.x, s.z - cp.z, (s.y || 0) - cp.y), mio = io && s.team === io.team;
         if (d > 190 && !mio) { r.visible = false; return; }
@@ -1298,6 +1425,7 @@
       if (modo.id === 'sigillo') aggSigillo(dt);
       if (br()) aggUltima(dt);
       if (nova()) pedaneTutti();
+      if (K) K.agg(dt);
       if (host) controllaFine();
     } else if (stato === 'fineRound') {
       tStato -= dt; aggGranate(dt);
@@ -1680,6 +1808,19 @@ body.fr-attivo #fr-hud{display:block}
 #fr-hud.var-nova .piede button,#fr-hud.var-nova .fr-fine button,#fr-hud.var-nova .riga button.on,#fr-hud.var-nova .fr-morte button{background:linear-gradient(135deg,#41e6ff,#7a6bff);color:#06101c}
 #fr-hud.var-nova .piede button.s,#fr-hud.var-nova .fr-fine button.s{background:transparent;color:inherit}
 #fr-hud.var-nova .fr-fine h2.ok,#fr-hud.var-nova .arm-dati h4,#fr-hud.var-nova .fr-fine .premi .su{color:#bff6ff}
+#fr-hud:not(.var-nova) .cf-abilita,#fr-hud:not(.var-nova) .cf-ultimate,#fr-hud:not(.var-nova) .cf-ping,#fr-hud:not(.var-nova) .cf-cura{display:none!important}
+#fr-hud .nv-pers{display:flex;align-items:center;gap:10px;flex:1;min-width:0;text-align:left;padding:7px 12px;background:linear-gradient(90deg,color-mix(in srgb,var(--c) 22%,transparent),rgba(255,255,255,.03));border:1px solid color-mix(in srgb,var(--c) 70%,transparent);color:#eef6ff}
+#fr-hud .nv-pers svg.em{width:30px;height:30px;color:var(--c);flex:none;filter:drop-shadow(0 0 6px var(--c))}#fr-hud .nv-pers span{display:flex;flex-direction:column;min-width:0}#fr-hud .nv-pers b{font-size:15px;letter-spacing:.06em}#fr-hud .nv-pers small{font-size:10.5px;opacity:.75;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#fr-hud .nv-pers i{margin-left:auto;font-style:normal;font-weight:900;color:var(--c);white-space:nowrap}
+#fr-hud .nv-pg{align-items:stretch}#fr-hud .nv-carte{flex:1.1;display:grid;grid-template-columns:repeat(3,1fr);gap:8px;min-width:0}
+#fr-hud .nv-carta{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:12px 6px 10px;background:linear-gradient(180deg,color-mix(in srgb,var(--c) 16%,rgba(10,14,26,.9)),rgba(10,14,26,.9));border:1px solid rgba(255,255,255,.12);color:#eef6ff;transition:transform .15s,border-color .15s,box-shadow .15s}
+#fr-hud .nv-carta svg.em{width:44px;height:44px;color:var(--c);filter:drop-shadow(0 0 8px var(--c))}#fr-hud .nv-carta b{font-size:14px;letter-spacing:.08em}#fr-hud .nv-carta small{font-size:9.5px;letter-spacing:.14em;text-transform:uppercase;opacity:.7}
+#fr-hud .nv-carta.on{border-color:var(--c);box-shadow:0 0 0 1px var(--c),0 0 22px color-mix(in srgb,var(--c) 40%,transparent);transform:translateY(-2px)}#fr-hud .nv-carta.mia::after{content:'IN USO';position:absolute;top:4px;right:5px;font:800 8px ui-monospace,monospace;letter-spacing:.12em;color:#08101c;background:var(--c);padding:1px 4px}
+#fr-hud .nv-det{border-color:color-mix(in srgb,var(--c) 55%,transparent)!important;background:linear-gradient(160deg,color-mix(in srgb,var(--c) 12%,rgba(8,12,22,.92)),rgba(8,12,22,.92))!important}
+#fr-hud .nv-testa{display:flex;gap:12px;align-items:center;margin-bottom:8px}#fr-hud .nv-testa svg.em{width:54px;height:54px;color:var(--c);filter:drop-shadow(0 0 10px var(--c));flex:none}#fr-hud .nv-testa h4{margin:0!important;color:#fff!important}#fr-hud .nv-testa small{font:700 10px ui-monospace,monospace;letter-spacing:.18em;text-transform:uppercase;color:var(--c)}#fr-hud .nv-testa q{display:block;font-size:11.5px;font-style:italic;opacity:.8;margin-top:2px}
+#fr-hud .nv-ab{display:flex;gap:10px;align-items:flex-start;padding:7px 0;border-top:1px solid rgba(255,255,255,.08)}#fr-hud .nv-ab>i{flex:none;width:34px;height:34px;display:grid;place-items:center;border:1px solid var(--c);color:var(--c);background:rgba(0,0,0,.25);transform:rotate(45deg)}#fr-hud .nv-ab>i svg{width:18px;height:18px;transform:rotate(-45deg)}
+#fr-hud .nv-ab span{display:flex;flex-direction:column;gap:1px}#fr-hud .nv-ab em{font:700 9px ui-monospace,monospace;letter-spacing:.16em;text-transform:uppercase;color:var(--c);font-style:normal}#fr-hud .nv-ab b{font-size:13.5px}#fr-hud .nv-ab small{font-size:11px;opacity:.82;line-height:1.35}
+@media (max-height:430px){#fr-hud .nv-carta{padding:6px 4px}#fr-hud .nv-carta svg.em{width:28px;height:28px}#fr-hud .nv-testa svg.em{width:38px;height:38px}#fr-hud .nv-ab{padding:4px 0}#fr-hud .nv-ab small{font-size:10px}}
+@media (max-width:560px){#fr-hud .nv-carte{width:100%}}
 #fr-hud.var-nova .bar u i{background:linear-gradient(90deg,#2a8cff,#41e6ff)}#fr-hud.var-nova .arm-dati .colpi b{color:#7fe9ff}
 #fr-hud.var-nova .fr-top .tm.an{box-shadow:inset 0 2px 0 #41e6ff;min-width:96px}#fr-hud.var-nova .fr-top .tm small{color:#7fe9ff}
 #fr-hud .fr-vita span em{background:var(--sc,#4aa3ff)}
@@ -1715,7 +1856,7 @@ body.fr-attivo #fr-hud{display:block}
     const scrive = e => { const t = e.target; return !!(t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))); };
     window.addEventListener('keydown', e => { if (!F.attivo || scrive(e) || e.repeat) return; const k = e.key.toLowerCase(); if (k === 'e') tastoGiu = true; if (k === 'm' && nova() && stato !== 'menu') apriMappa(); });
     window.addEventListener('keyup', e => { if (e.key.toLowerCase() === 'e') tastoGiu = false; });
-    C = CF.crea({ dove: hud, tasti: ['fuoco', 'mira', 'salto', 'giu', 'ricarica', 'granata', 'cambia', 'corpo'], guarda: (dx, dy) => { if (io && io.vivo) { io.yaw -= dx; io.pitch = clamp(io.pitch - dy, -1.35, 1.35); } }, liberato: () => apriPausa(), puoCatturare: () => ui.pausa.hidden && ui.imp.hidden && stato === 'gara' });
+    C = CF.crea({ dove: hud, tasti: ['fuoco', 'mira', 'salto', 'giu', 'ricarica', 'granata', 'cambia', 'corpo', 'abilita', 'ultimate', 'ping', 'cura'], guarda: (dx, dy) => { if (io && io.vivo) { io.yaw -= dx; io.pitch = clamp(io.pitch - dy, -1.35, 1.35); } }, liberato: () => apriPausa(), puoCatturare: () => ui.pausa.hidden && ui.imp.hidden && stato === 'gara' });
     hud.insertBefore(C.el, ui.top); corpo = CF.corpo();
   }
 
@@ -1746,7 +1887,8 @@ body.fr-attivo #fr-hud{display:block}
   }, get attivo() { return F.attivo && variante === 'nova'; } };
   // per le prove automatiche
   F._s = () => ({ mirK, tCambio, azione, C, stato, modo: modo.id, soldati, io, punti, vinti, round, lampioni, sig, tGara, mp, bottino, sel, gara, cerchi, variante, selN, nave, tNave, mappaAperta, folla });
-  F._nv = { lancia: s => lanciaDaNave(s || io), aggancia: (s, fv) => aggancia(s || io, fv), mappa: si => apriMappa(si), inAria, nave: () => nave, naveMesh: () => naveMesh };
+  F._nv = { appiglio: (s, dx, dz) => provaAppiglio(s || io, dx, dz), lancia: s => lanciaDaNave(s || io), aggancia: (s, fv) => aggancia(s || io, fv), mappa: si => apriMappa(si), inAria, nave: () => nave, naveMesh: () => naveMesh };
+  F._nk = () => K;   // prove: le abilita' della partita in corso
   F._viaNova = o => { Object.assign(selN, o || {}); variante = 'nova'; via(); };
   F._via = o => { Object.assign(sel, o || {}); via(); };
   F._scen = () => scen; F._vista = () => vista; F._fx = () => fx; F._bot3 = () => bot3; F._grid = () => grid;

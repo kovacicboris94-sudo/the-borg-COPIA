@@ -33,6 +33,9 @@
     granata: svg('<circle cx="12" cy="14" r="6"/><path d="M10 8V6h4v2M14 6l3-2"/>'),
     cambia: svg('<path d="M4 8h13l-3-3M20 16H7l3 3"/>'),
     abilita: svg('<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>'),
+    ultimate: svg('<path d="M12 2l2.6 6.3 6.8.5-5.2 4.4 1.6 6.6L12 16.3 6.2 19.8l1.6-6.6L2.6 8.8l6.8-.5z"/>'),
+    ping: svg('<path d="M12 21s-6-5.6-6-11a6 6 0 0 1 12 0c0 5.4-6 11-6 11z"/><circle cx="12" cy="10" r="2"/>'),
+    cura: svg('<rect x="4" y="7" width="16" height="13" rx="2"/><path d="M9 7V5h6v2M12 10.5v6M9 13.5h6"/>'),
     corpo: svg('<path d="M7 11V7a1.5 1.5 0 0 1 3 0v3M10 10V6a1.5 1.5 0 0 1 3 0v4M13 10V7a1.5 1.5 0 0 1 3 0v4M16 11V9a1.5 1.5 0 0 1 3 0v4a7 7 0 0 1-7 7h-1a6 6 0 0 1-5-3l-2-3a1.5 1.5 0 0 1 2.4-1.8L7 13"/>')
   };
   // posizione di partenza dei tasti (frazioni dello schermo, misurate dal bordo destro/basso; 'sx' = dal bordo sinistro)
@@ -41,9 +44,10 @@
     fuoco: { x: 0.095, y: 0.2, d: 86 }, mira: { x: 0.207, y: 0.115, d: 56 }, salto: { x: 0.06, y: 0.47, d: 54 },
     giu: { x: 0.15, y: 0.53, d: 50 }, ricarica: { x: 0.29, y: 0.2, d: 46 }, granata: { x: 0.28, y: 0.42, d: 50 },
     cambia: { x: 0.335, y: 0.07, d: 46 }, abilita: { x: 0.15, y: 0.8, d: 50 }, corpo: { x: 0.195, y: 0.35, d: 54 },
+    ultimate: { x: 0.24, y: 0.79, d: 56 }, ping: { x: 0.06, y: 0.68, d: 44 }, cura: { x: 0.37, y: 0.53, d: 46 },
     fuocoSx: { x: 0.07, y: 0.52, d: 58, sx: true }
   };
-  const NOMI = { fuoco: 'Fuoco', mira: 'Mirino', salto: 'Salta', giu: 'Accovacciati (tieni: a terra)', ricarica: 'Ricarica', granata: 'Granata', cambia: 'Cambia arma', abilita: 'Abilità', corpo: 'Corpo a corpo', fuocoSx: 'Fuoco sinistro' };
+  const NOMI = { fuoco: 'Fuoco', mira: 'Mirino', salto: 'Salta', giu: 'Accovacciati (tieni: a terra)', ricarica: 'Ricarica', granata: 'Granata', cambia: 'Cambia arma', abilita: 'Abilità', corpo: 'Corpo a corpo', fuocoSx: 'Fuoco sinistro', ultimate: 'Abilità finale', ping: 'Segnala', cura: 'Cura' };
 
   let css = false;
   function stile() {
@@ -180,7 +184,7 @@ body.pc .cf .cf-t,body.pc .cf .cf-base{display:none}
     c.libera = () => { if (preso()) { lasciato = true; try { document.exitPointerLock(); } catch (x) { } } };
     zr.addEventListener('pointerdown', e => {
       if (!c.attivo) return;
-      if (!c.tocco) { if (!preso()) { cattura(); e.preventDefault(); return; } if (e.button === 2) premiMira(true); else fuocoTocco = true; return; }
+      if (!c.tocco) { if (!preso()) { cattura(); e.preventDefault(); return; } if (e.button === 1) { c.eventi.ping = true; e.preventDefault(); return; } if (e.button === 2) premiMira(true); else fuocoTocco = true; return; }
       if (sg.id !== null) return; sg.id = e.pointerId; try { zr.setPointerCapture(e.pointerId); } catch (x) { } [sg.lx, sg.ly] = loc(e); e.preventDefault();
     });
     zr.addEventListener('contextmenu', e => e.preventDefault());
@@ -219,7 +223,7 @@ body.pc .cf .cf-t,body.pc .cf .cf-base{display:none}
     }
     function aggGiu() { if (T.giu) T.giu.classList.toggle('attivo', c.giu || c.terra); }
     c.alzati = () => { c.giu = false; c.terra = false; aggGiu(); };
-    ['salto', 'ricarica', 'granata', 'cambia', 'abilita', 'corpo'].forEach(k => {
+    ['salto', 'ricarica', 'granata', 'cambia', 'abilita', 'corpo', 'ultimate', 'ping', 'cura'].forEach(k => {
       if (!T[k] || (k === 'granata' && opz.granataMirata)) return;
       T[k].addEventListener('pointerdown', e => { if (!c.attivo) return; c.eventi[k] = true; T[k].classList.add('on'); setTimeout(() => T[k].classList.remove('on'), 120); e.preventDefault(); });
     });
@@ -252,7 +256,8 @@ body.pc .cf .cf-t,body.pc .cf .cf-base{display:none}
     }
 
     // tastiera e mouse (computer): WASD, Shift scatto, spazio salto, C accovacciati, Z a terra, R ricarica, G granata, Q cambia, F abilità, V corpo a corpo, tasto destro mirino
-    const mappa = { ' ': 'salto', r: 'ricarica', g: 'granata', q: 'cambia', f: 'abilita', v: 'corpo' };
+    // Zona Nova: X abilita' finale, T segnala (anche il tasto centrale del mouse), H cura
+    const mappa = { ' ': 'salto', r: 'ricarica', g: 'granata', q: 'cambia', f: 'abilita', v: 'corpo', x: 'ultimate', t: 'ping', h: 'cura' };
     window.addEventListener('keydown', e => {
       if (!c.attivo) return; const k = e.key.toLowerCase(); kb[k] = true;
       if (!e.repeat) {
@@ -267,7 +272,7 @@ body.pc .cf .cf-t,body.pc .cf .cf-base{display:none}
     window.addEventListener('blur', () => { for (const k in kb) kb[k] = false; fuocoTocco = false; });
     document.addEventListener('mousemove', e => { if (!c.attivo || c.tocco || document.pointerLockElement !== zr) return; const mx = Math.max(-400, Math.min(400, e.movementX)), my = Math.max(-400, Math.min(400, e.movementY));   // alcuni browser danno uno scatto enorme appena catturato
       if (opz.guarda) opz.guarda(mx * 0.0024 * sens(), my * 0.0024 * sens()); });
-    window.addEventListener('mouseup', e => { if (c.tocco) return; if (e.button === 2) premiMira(false); else fuocoTocco = false; });
+    window.addEventListener('mouseup', e => { if (c.tocco || e.button === 1) return; if (e.button === 2) premiMira(false); else fuocoTocco = false; });
     window.addEventListener('wheel', e => { if (c.attivo && Math.abs(e.deltaY) > 2) c.eventi.cambia = true; }, { passive: true });
 
     /* chiamato dal gioco a ogni frame: unisce tocco, tastiera e fuoco automatico.
@@ -304,7 +309,7 @@ body.pc .cf .cf-t,body.pc .cf .cf-base{display:none}
       }
       const r = o.ric > 0 ? Math.round(o.ric * 20) * 5 : 0;
       if (cambia('ric', r)) { ric.hidden = !r; if (r) uRic.style.width = r + '%'; }
-      ['granata', 'abilita', 'corpo'].forEach(k => {
+      ['granata', 'abilita', 'corpo', 'ultimate', 'cura'].forEach(k => {
         if (!T[k] || !o[k]) return; const v = o[k], pc = Math.round(v.attesa * 20) * 5;
         if (cambia(k + 'k', pc)) { (cdEl[k] || (cdEl[k] = T[k].querySelector('.cd'))).style.setProperty('--k', pc + '%'); }
         if (cambia(k + 's', v.attesa > 0 && !v.n)) T[k].classList.toggle('spento', v.attesa > 0 && !v.n);

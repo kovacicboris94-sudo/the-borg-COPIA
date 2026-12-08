@@ -698,7 +698,16 @@
     pedana() { if (muti()) return; const t = ac.currentTime; tono(mst, t, 180, 900, 0.16, 0.35, 'sawtooth'); rumore(mst, t, 'lowpass', 600, 0, 0.25, 0.3); },
     teleferica() { if (muti()) return; const t = ac.currentTime; rumore(mst, t, 'bandpass', 3200, 3, 0.07, 0.6); tono(mst, t, 520, 760, 0.04, 0.6, 'triangle'); },
     scudo() { if (muti()) return; const t = ac.currentTime; tono(mst, t, 520, 1040, 0.09, 0.22, 'triangle'); tono(mst, t + 0.08, 780, 1560, 0.06, 0.2, 'sine'); },
-    scudoRotto() { if (muti()) return; const t = ac.currentTime; rumore(mst, t, 'highpass', 2600, 0, 0.22, 0.18); tono(mst, t, 1200, 300, 0.1, 0.22, 'square'); }
+    scudoRotto() { if (muti()) return; const t = ac.currentTime; rumore(mst, t, 'highpass', 2600, 0, 0.22, 0.18); tono(mst, t, 1200, 300, 0.1, 0.22, 'square'); },
+    // Zona Nova (classi): cura finita, segnalazione, abilita' pronta, abilita' usata (tattica / finale), onda radar, scatto
+    cura() { if (muti()) return; const t = ac.currentTime; [0, 0.09, 0.18].forEach((d, i) => tono(mst, t + d, 520 + i * 160, 620 + i * 160, 0.07, 0.16, 'sine')); },
+    ping(nemico) { if (muti()) return; const t = ac.currentTime; if (nemico) { tono(mst, t, 880, 880, 0.1, 0.09, 'square'); tono(mst, t + 0.1, 880, 880, 0.1, 0.09, 'square'); } else { tono(mst, t, 1320, 990, 0.08, 0.16, 'triangle'); } },
+    pronta() { if (muti()) return; const t = ac.currentTime; tono(mst, t, 660, 1320, 0.06, 0.25, 'triangle'); },
+    abilita(finale) { if (muti()) return; const t = ac.currentTime; tono(mst, t, finale ? 140 : 300, finale ? 700 : 900, finale ? 0.14 : 0.09, finale ? 0.7 : 0.3, 'sawtooth'); rumore(mst, t, 'bandpass', finale ? 900 : 1800, 1.5, finale ? 0.18 : 0.1, finale ? 0.8 : 0.3); },
+    onda() { if (muti()) return; const t = ac.currentTime; tono(mst, t, 1800, 400, 0.08, 0.9, 'sine'); tono(mst, t + 0.05, 1200, 300, 0.05, 0.9, 'sine'); },
+    scatto() { if (muti()) return; const t = ac.currentTime; rumore(mst, t, 'bandpass', 1400, 0.8, 0.2, 0.28); tono(mst, t, 220, 660, 0.07, 0.22, 'sawtooth'); },
+    nebbia() { if (muti()) return; const t = ac.currentTime; rumore(mst, t, 'lowpass', 900, 0.4, 0.28, 1.4); },
+    appiglio() { if (muti()) return; const t = ac.currentTime; rumore(mst, t, 'lowpass', 700, 0, 0.22, 0.12); rumore(mst, t + 0.16, 'bandpass', 500, 0.6, 0.16, 0.1); }
   };
 
   /* armi nuove disegnate fuori da qui (armi-nova.js): stessi attrezzi, stessa versione semplice */

@@ -26,6 +26,7 @@ jobs:
       - run: node test/fronte-grafica.test.mjs
       - run: node test/fronte-mappe.test.mjs
       - run: node test/nova.test.mjs
+      - run: node test/nova-classi.test.mjs
       - run: node test/scacchi.test.mjs
       - run: node test/sito.test.mjs
       - run: node test/agenti.test.mjs
