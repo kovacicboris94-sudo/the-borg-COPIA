@@ -30,7 +30,7 @@ eq(new Set(NV.TUTTE.map(id => RG.ARMI[id].nome)).size, 10, 'ogni arma ha un nome
 const ttk = (k, d) => (RG.colpiPer(NV.ID(k), d) - 1) * RG.ARMI[NV.ID(k)].cd;
 ok(ttk('sciame', 2) < ttk('lancia', 2) && ttk('sciame', 45) > ttk('lancia', 45), 'mitraglietta vince da vicino, fucile da lontano');
 ok(ttk('maglio', 2) > ttk('lancia', 2), 'la mitragliatrice pesante non batte il fucile da vicino');
-ok(RG.colpiPer(NV.ID('frattura'), 1) === 1 && RG.colpiPer(NV.ID('frattura'), 30) === Infinity, 'il fucile al plasma vale solo da vicino');
+ok(RG.colpiPer(NV.ID('frattura'), 1) === 2 && RG.colpiPer(NV.ID('frattura'), 30) === Infinity, 'il fucile al plasma: due colpi pieni da vicino, niente da lontano');
 ok(RG.danno(NV.ID('rotaia'), 60, false) >= 100, 'il fucile a rotaia spegne uno senza scudo con un colpo');
 
 // --- la mappa: tre semi diversi ---
@@ -94,9 +94,16 @@ eq(NV.squadre(18, 3), [0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4, 5, 5, 5]); e
 { const l = NV.squadre(9, 3).map((t, i) => ({ team: t, vivo: i !== 0 && i !== 1 && i !== 2 })); eq(NV.squadreVive(l), 2); eq(NV.postoSquadra(l), 3); }
 {
   const s = { hp: 100, scudo: 0, scudoMax: 0 };
-  ok(!NV.prendiCella(s, 25), 'senza scudo la cella non serve'); ok(NV.prendiScudo(s, 2) && s.scudo === 75 && s.scudoMax === 75, 'scudo raro: 75 punti');
-  ok(!NV.prendiScudo(s, 1), 'uno scudo peggiore non si prende'); s.scudo = 10; ok(NV.prendiCella(s, 25) && s.scudo === 35, 'la cella ricarica 25'); ok(NV.prendiScudo(s, 2) && s.scudo === 75, 'uno scudo uguale ricarica');
-  ok(NV.prendiScudo(s, 3) && s.scudoMax === 100, 'scudo leggendario: 100'); ok(!NV.prendiKit(s, 50), 'a vita piena il kit non serve'); s.hp = 70; ok(NV.prendiKit(s, 50) && s.hp === 100, 'il kit cura fino a 100');
+  ok(NV.prendiScudo(s, 2) && s.scudo === 75 && s.scudoMax === 75, 'scudo raro: 75 punti');
+  ok(!NV.prendiScudo(s, 1), 'uno scudo peggiore non si prende'); ok(NV.prendiScudo(s, 3) && s.scudoMax === 100, 'scudo leggendario: 100');
+  // celle e kit vanno nello zaino (4 per tipo) e si usano dopo, con calma: prima lo scudo, poi la vita
+  for (let i = 0; i < 4; i++) ok(NV.prendiCella(s) && NV.prendiKit(s), 'nello zaino ' + (i + 1));
+  ok(!NV.prendiCella(s) && !NV.prendiKit(s), 'lo zaino tiene 4 celle e 4 kit'); eq(NV.zaino(s), { cella: 4, kit: 4 });
+  eq(NV.curaGiusta(s), null, 'tutto pieno: niente da curare');
+  s.scudo = 20; s.hp = 40; eq(NV.curaGiusta(s), 'cella', 'prima lo scudo');
+  ok(NV.finisciCura(s, 'cella') && s.scudo === 20 + NV.NOVA.cella && NV.zaino(s).cella === 3, 'la cella ricarica lo scudo e si consuma');
+  s.scudo = 100; eq(NV.curaGiusta(s), 'kit', 'poi la vita'); ok(NV.finisciCura(s, 'kit') && s.hp === Math.min(100, 40 + NV.NOVA.kit), 'il kit cura');
+  ok(NV.NOVA.tempoCura.cella > 1 && NV.NOVA.tempoCura.kit > NV.NOVA.tempoCura.cella, 'curarsi richiede tempo (il kit di piu\')');
 }
 // --- premio in monete: come gli altri giochi (moltiplicatore tra 0,6 e 2) ---
 ok(NV.premio({ squadre: 6, posto: 1, elim: 4 }) > NV.premio({ squadre: 6, posto: 2, elim: 4 }) && NV.premio({ squadre: 6, posto: 2 }) > NV.premio({ squadre: 6, posto: 6 }), 'vincere paga di piu\'');
