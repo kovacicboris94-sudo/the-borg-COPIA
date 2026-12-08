@@ -21,27 +21,34 @@
 
   /* ---------- numeri della partita ---------- */
   const NOVA = {
-    A: 90,                      // la mappa va da -90 a +90 metri
-    giocatori: 18,              // sei squadre da tre (o nove da due, o diciotto da soli)
-    nave: { y: 72, vel: 18 },   // quota e velocita' della nave (m, m/s)
-    caduta: { lenta: 9, tuffo: 20, plana: 15, tuffoVel: 7 },   // planando: discesa lenta e avanti veloce; in picchiata: giu' veloce
+    A: 210,                     // la mappa va da -210 a +210 metri (420 m di lato: c'e' posto per 100 giocatori)
+    giocatori: 100,             // 100 da soli, 50 coppie, 33 squadre da tre, 25 squadre da quattro
+    // le zone: il Reattore al centro e due anelli di zone intorno (n zone, distanza dal centro)
+    anelli: [{ n: 8, d0: 82, d1: 96 }, { n: 10, d0: 158, d1: 172 }],
+    nave: { y: 115, vel: 30 },   // quota e velocita' della nave (m, m/s)
+    caduta: { lenta: 9, tuffo: 22, plana: 16, tuffoVel: 7 },   // planando: discesa lenta e avanti veloce; in picchiata: giu' veloce
     pedana: { vy: 15, avanti: 9, r: 1.1 },                      // la pedana spinge in alto e un po' avanti
     teleferica: { vel: 15, presa: 1.6, cavo: 2.4 },             // m/s lungo il cavo, distanza per agganciarsi, altezza del cavo sui piedi
     fasi: [
-      { attesa: 70, chiude: 45, r: 64, danno: 2 },
-      { attesa: 50, chiude: 35, r: 40, danno: 4 },
-      { attesa: 40, chiude: 30, r: 24, danno: 7 },
-      { attesa: 30, chiude: 25, r: 11, danno: 11 },
-      { attesa: 20, chiude: 25, r: 0, danno: 16 }
+      { attesa: 95, chiude: 60, r: 150, danno: 2 },
+      { attesa: 70, chiude: 50, r: 96, danno: 3 },
+      { attesa: 55, chiude: 40, r: 58, danno: 5 },
+      { attesa: 45, chiude: 35, r: 32, danno: 8 },
+      { attesa: 35, chiude: 30, r: 15, danno: 12 },
+      { attesa: 25, chiude: 25, r: 0, danno: 16 }
     ],
-    r0: 135,
+    r0: 300,
     scudi: [0, 50, 75, 100],    // livello dello scudo (0 = niente): punti di scudo
     cella: 25, kit: 50,          // una cella ricarica 25 di scudo, un kit medico 50 di vita
     vitaTot: 100
   };
   const SQUADRE_N = [
-    { id: 1, nome: 'Da solo' }, { id: 2, nome: 'In coppia' }, { id: 3, nome: 'Squadra da tre' }
+    { id: 1, nome: 'Da solo' }, { id: 2, nome: 'In coppia' }, { id: 3, nome: 'Squadra da tre' }, { id: 4, nome: 'Squadra da quattro' }
   ];
+  // quanti giocatori in partita con squadre da 'dim' (squadre tutte piene: con le squadre da tre sono 99)
+  const giocatoriPer = dim => Math.floor(NOVA.giocatori / Math.max(1, dim)) * Math.max(1, dim);
+  // i punti cardinali per dare il nome alle zone (Spazioporto Nord, Cupole Sud-Est...)
+  const SETTORI = ['Est', 'Nord-Est', 'Nord', 'Nord-Ovest', 'Ovest', 'Sud-Ovest', 'Sud', 'Sud-Est'];   // da est, in senso antiorario (il nord e' -z)
   // colori delle squadre (la mia e' sempre azzurra nel radar)
   const COLORI = ['#3fe0ff', '#ff4fd8', '#ffd23f', '#7dff6a', '#ff8a3d', '#a98bff', '#ff5a6a', '#4fffc0', '#ffffff'];
 
@@ -127,10 +134,20 @@
       return false;
     };
 
-    // le zone: una al centro (il Reattore) e sette in cerchio, mescolate
-    const ordine = POI.slice().sort(() => R() - 0.5), giro = R() * PI * 2;
+    // le zone: il Reattore al centro e due anelli di zone intorno; ogni tipo di zona torna piu' volte, col nome del suo lato della mappa
     zone.push({ tipo: 'reattore', nome: 'Reattore Centrale', x: f1((R() - 0.5) * 10), z: f1((R() - 0.5) * 10), r: 20 });
-    ordine.forEach((p, i) => { const a = giro + i / ordine.length * PI * 2 + (R() - 0.5) * 0.35, d = 54 + R() * 12; zone.push({ tipo: p.tipo, nome: p.nome, x: f1(Math.cos(a) * d), z: f1(Math.sin(a) * d), r: 18 }); });
+    let mazzo = [];
+    NOVA.anelli.forEach((an, ia) => {
+      const giro = R() * PI * 2;
+      for (let i = 0; i < an.n; i++) {
+        if (!mazzo.length) mazzo = POI.slice().sort(() => R() - 0.5);
+        const p = mazzo.pop(), a = giro + i / an.n * PI * 2 + (R() - 0.5) * 0.3, d = an.d0 + R() * (an.d1 - an.d0), x = f1(Math.cos(a) * d), z = f1(Math.sin(a) * d);
+        const sett = SETTORI[((Math.round(Math.atan2(-z, x) / (PI / 4)) % 8) + 8) % 8];
+        let nome = p.nome + ' ' + sett; if (zone.some(q => q.nome === nome)) nome += ia ? ' Esterno' : ' Interno';
+        let k = 2; while (zone.some(q => q.nome === nome)) nome = p.nome + ' ' + sett + ' ' + k++;
+        zone.push({ tipo: p.tipo, nome, titolo: p.nome, lato: nome.slice(p.nome.length + 1), x, z, r: 18, anello: ia + 1 });
+      }
+    });
     const intorno = (c, d0, d1) => { const a = R() * PI * 2, d = d0 + R() * (d1 - d0); return [c.x + Math.cos(a) * d, c.z + Math.sin(a) * d]; };
 
     zone.forEach(c => {
@@ -207,10 +224,11 @@
       }
     });
     // strade di servizio: dal Reattore a ogni zona, con i lampioni ai lati (i rover sono parcheggiati lungo la strada)
-    const strade = [], c0 = zone[0];
+    const strade = [];
     zone.slice(1).forEach(c => {
-      const dx = c.x - c0.x, dz = c.z - c0.z, L = Math.hypot(dx, dz), ux = dx / L, uz = dz / L;
-      const a = { x: f1(c0.x + ux * 17.5), z: f1(c0.z + uz * 17.5) }, b = { x: f1(c.x - ux * 15), z: f1(c.z - uz * 15) };
+      const c0 = c.anello === 1 ? zone[0] : zone.filter(q => q.anello === c.anello - 1).sort((p, q) => Math.hypot(p.x - c.x, p.z - c.z) - Math.hypot(q.x - c.x, q.z - c.z))[0];
+      const dx = c.x - c0.x, dz = c.z - c0.z, L = Math.hypot(dx, dz), ux = dx / L, uz = dz / L, r0 = c0.tipo === 'reattore' ? 17.5 : 15;
+      const a = { x: f1(c0.x + ux * r0), z: f1(c0.z + uz * r0) }, b = { x: f1(c.x - ux * 15), z: f1(c.z - uz * 15) };
       strade.push({ a, b, w: 5 });
       const lun = Math.hypot(b.x - a.x, b.z - a.z);
       for (let d = 6, k = 0; d < lun - 3; d += 13, k++) { const sg = k % 2 ? 1 : -1; prova({ t: 'c', tipo: 'lampione', x: f1(a.x + ux * d - uz * sg * 3.3), z: f1(a.z + uz * d + ux * sg * 3.3), r: 0.22, h: 4.6, verso: +Math.atan2(-uz * sg, ux * sg).toFixed(2) }, 0.5); }
@@ -219,7 +237,16 @@
     });
     const suStrada = (x, z, m) => strade.some(st => { const ex = st.b.x - st.a.x, ez = st.b.z - st.a.z, L2 = ex * ex + ez * ez, t = clamp(((x - st.a.x) * ex + (z - st.a.z) * ez) / L2, 0, 1); return Math.hypot(st.a.x + ex * t - x, st.a.z + ez * t - z) < st.w / 2 + m; });
     // tra le zone: rocce, barriere e casse per ripararsi
-    for (let i = 0, g = 0; i < 95 && g < 3000; g++) {
+    const KA = (A / 90) * (A / 90);   // quanto e' piu' grande della prima colonia (90 m): coperture, pedane e bottino in proporzione
+    // formazioni di roccia: guglie alte in campo aperto, si vedono da lontano (punti di riferimento, ripari per chi attraversa)
+    for (let f = 0, g = 0, nF = Math.round(12 * A / 210); f < nF && g < 600; g++) {
+      const x = (R() * 2 - 1) * (A - 20), z = (R() * 2 - 1) * (A - 20);
+      if (zone.some(c => Math.hypot(c.x - x, c.z - z) < c.r + 16) || suStrada(x, z, 10) || out.some(q => q.tipo === 'roccia' && q.r > 3 && Math.hypot(q.x - x, q.z - z) < 45)) continue;
+      const r = +(3.4 + R() * 2.6).toFixed(2); if (!prova({ t: 'c', tipo: 'roccia', x: f1(x), z: f1(z), r, h: +(7 + R() * 8).toFixed(1) }, 2)) continue;
+      f++;
+      for (let k = 0, n = 3 + Math.floor(R() * 3), gg = 0; k < n && gg < 30; gg++) { const a = R() * PI * 2, d = r + 2.5 + R() * 5, rr = +(1.2 + R() * 2).toFixed(2); if (prova({ t: 'c', tipo: 'roccia', x: f1(x + Math.cos(a) * d), z: f1(z + Math.sin(a) * d), r: rr, h: +(1.5 + R() * 4.5).toFixed(1) }, 1.6)) k++; }
+    }
+    for (let i = 0, g = 0, nC = Math.round(95 * KA * 0.85); i < nC && g < nC * 30; g++) {
       const x = (R() * 2 - 1) * (A - 4), z = (R() * 2 - 1) * (A - 4);
       if (zone.some(c => Math.hypot(c.x - x, c.z - z) < c.r - 1) || suStrada(x, z, 2.5)) continue;
       const k = R(); let s;
@@ -230,17 +257,17 @@
       if (prova(s, 1.6)) i++;
     }
     // qualche pedana in campo aperto, per correre verso l'anello
-    for (let k = 0, g = 0; k < 6 && g < 300; g++) { const x = (R() * 2 - 1) * (A - 12), z = (R() * 2 - 1) * (A - 12); if (zone.every(c => Math.hypot(c.x - x, c.z - z) > c.r + 4) && pad(x, z)) k++; }
+    for (let k = 0, g = 0, nP = Math.round(6 * KA); k < nP && g < nP * 50; g++) { const x = (R() * 2 - 1) * (A - 12), z = (R() * 2 - 1) * (A - 12); if (zone.every(c => Math.hypot(c.x - x, c.z - z) > c.r + 4) && pad(x, z)) k++; }
     return {
       id: 'nova', nome: 'Colonia Nova', desc: 'Un pianeta di frontiera: cupole, torri, cristalli e un reattore', stile: 'nova', piani: true, grande: true, passoGriglia: 1.5,
-      AX: A, AZ: A, cielo: ['#1c1440', '#ff9a6a'], terra: '#6a5a6e', bordo: '#00ff00', colline: [250, 420, 70, [0.3, 0.2, 0.34]], lista: out, suolo, zone, pads, zip, strade, seme
+      AX: A, AZ: A, cielo: ['#1c1440', '#ff9a6a'], terra: '#6a5a6e', bordo: '#00ff00', colline: [A + 160, A + 330, 70, [0.3, 0.2, 0.34]], lista: out, suolo, zone, pads, zip, strade, seme
     };
   }
   const NOMI_ZONE = ['Reattore Centrale'].concat(POI.map(p => p.nome));
 
   /* ---------- la nave: una linea dritta sopra la mappa ---------- */
   function rotta(seme) {
-    const R = RG.caso((seme >>> 0) ^ 0x2c1b3f77), a = R() * PI * 2, A = NOVA.A, off = (R() - 0.5) * A * 0.6;
+    const R = RG.caso((seme >>> 0) ^ 0x2c1b3f77), a = R() * PI * 2, A = NOVA.A, off = (R() - 0.5) * A * 0.2;
     const nx = Math.cos(a), nz = Math.sin(a), px = -nz * off, pz = nx * off, L = A * 1.35;
     const da = { x: +(px - nx * L).toFixed(1), z: +(pz - nz * L).toFixed(1) }, a_ = { x: +(px + nx * L).toFixed(1), z: +(pz + nz * L).toFixed(1) };
     return { da, a: a_, y: NOVA.nave.y, durata: Math.hypot(a_.x - da.x, a_.z - da.z) / NOVA.nave.vel, yaw: Math.atan2(nx, nz) };
@@ -291,11 +318,12 @@
       else o = { tipo: 'granata', n: 1 };
       o.id = out.length; o.x = +x.toFixed(1); o.z = +z.toFixed(1); if (y) o.y = y; out.push(o);
     };
-    const ok = (x, z, y) => RG.liberoIn(lista, mp.AX, mp.AZ, x, z, 0.7, y || 0) && RG.suolo(lista, x, z, (y || 0) + 0.05) === (y || 0) && out.every(o => Math.hypot(o.x - x, o.z - z) > 1.6 || Math.abs((o.y || 0) - (y || 0)) > 1);
+    // (si controlla il punto gia' arrotondato come verra' salvato: un oggetto sul bordo di un tetto tondo non deve finire nel vuoto)
+    const ok = (x, z, y) => (x = +x.toFixed(1), z = +z.toFixed(1), true) && RG.liberoIn(lista, mp.AX, mp.AZ, x, z, 0.7, y || 0) && RG.suolo(lista, x, z, (y || 0) + 0.05) === (y || 0) && out.every(o => Math.hypot(o.x - x, o.z - z) > 1.6 || Math.abs((o.y || 0) - (y || 0)) > 1);
     mp.zone.forEach(c => { const n = c.tipo === 'reattore' ? 18 : 13; for (let i = 0, g = 0; i < n && g < 300; g++) { const a = R() * PI * 2, d = R() * c.r, x = c.x + Math.cos(a) * d, z = c.z + Math.sin(a) * d; if (ok(x, z)) { pezzo(x, z, true); i++; } } });
     // sopra le piattaforme e sui tetti con la teleferica: un premio per chi sale
     mp.zip.forEach(f => { for (let g = 0; g < 20; g++) { const x = f.b.x + (R() - 0.5) * 3, z = f.b.z + (R() - 0.5) * 3; if (ok(x, z, f.b.y)) { pezzo(x, z, true, f.b.y); break; } } });
-    for (let i = 0, g = 0; i < 46 && g < 900; g++) { const x = (R() * 2 - 1) * (mp.AX - 5), z = (R() * 2 - 1) * (mp.AZ - 5); if (ok(x, z)) { pezzo(x, z, false); i++; } }
+    for (let i = 0, g = 0, nL = Math.round(46 * mp.AX * mp.AX / 8100 * 0.8); i < nL && g < nL * 20; g++) { const x = (R() * 2 - 1) * (mp.AX - 5), z = (R() * 2 - 1) * (mp.AZ - 5); if (ok(x, z)) { pezzo(x, z, false); i++; } }
     return out;
   }
 
@@ -341,7 +369,7 @@
   }
 
   B.FronteNova = {
-    NOVA, SQUADRE_N, COLORI, ARMI_N, PRIMARIE, SECONDARIE, TUTTE, ID, LIVELLI_B, POI, NOMI_ZONE,
+    NOVA, SQUADRE_N, SETTORI, giocatoriPer, COLORI, ARMI_N, PRIMARIE, SECONDARIE, TUTTE, ID, LIVELLI_B, POI, NOMI_ZONE,
     mappaNova, rotta, naveA, tempoVicino, cerchi, zona, durataAnello, bottino, squadre, squadreVive, postoSquadra,
     prendiScudo, prendiCella, prendiKit, pedanaSotto, funeVicina, lunghezzaFune, passoFune, premio
   };

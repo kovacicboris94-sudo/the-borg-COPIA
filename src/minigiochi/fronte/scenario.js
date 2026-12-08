@@ -228,6 +228,26 @@
       // strade (Zona Nova): una striscia della terza superficie
       (mp.strade || []).forEach(st => { m.strokeStyle = 'rgba(0,255,0,1)'; m.lineWidth = st.w * kx; m.lineCap = 'butt'; m.beginPath(); m.moveTo(X(st.a.x), Z(st.a.z)); m.lineTo(X(st.b.x), Z(st.b.z)); m.stroke(); });
       for (let i = 0; i < 30; i++) alone((R() * 2 - 1) * AX, (R() * 2 - 1) * AZ, 1 + R() * 2.5, R() < 0.6 ? '40,36,34' : '150,146,140', 0.12 + R() * 0.12);
+      if (mp.id === 'nova') {
+        // Zona Nova e' grande (420 m): dall'alto il suolo deve avere forme grandi, come una vera mappa da battle royale
+        const lontanoZ = (x, z, d) => (mp.zone || []).every(q => Math.hypot(q.x - x, q.z - z) > q.r + d), aR = () => (R() * 2 - 1) * AX * 0.97;
+        // grandi macchie chiare e scure (polvere portata dal vento, terra bruciata)
+        for (let i = 0; i < 150; i++) alone(aR(), aR(), 14 + R() * 34, R() < 0.55 ? '62,50,58' : '176,160,170', 0.07 + R() * 0.1);
+        // letti di fiumi asciutti: curve lunghe piu' scure con le sponde di roccia
+        for (let f = 0; f < 6; f++) {
+          let x = aR(), z = aR(), a = R() * PI * 2; const pt = [];
+          for (let k = 0; k < 40; k++) { pt.push([x, z]); a += (R() - 0.5) * 0.5; x += Math.cos(a) * 6; z += Math.sin(a) * 6; if (Math.abs(x) > AX || Math.abs(z) > AZ) break; }
+          if (pt.length < 8) continue;
+          const linea = (ctx, w, st) => { ctx.strokeStyle = st; ctx.lineWidth = w * kx; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.beginPath(); pt.forEach((p, i) => i ? ctx.lineTo(X(p[0]), Z(p[1])) : ctx.moveTo(X(p[0]), Z(p[1]))); ctx.stroke(); };
+          linea(m, 7, 'rgba(255,0,0,.5)'); linea(t, 9, 'rgba(170,150,160,.16)'); linea(t, 4.5, 'rgba(40,30,38,.32)'); linea(t, 1.6, 'rgba(22,16,22,.3)');
+        }
+        // affioramenti di roccia nel campo aperto
+        for (let i = 0, g = 0; i < 70 && g < 400; g++) { const x = aR(), z = aR(); if (!lontanoZ(x, z, 6)) continue; i++; const r = 6 + R() * 16; for (let k = 0; k < 4; k++) chiazza(x + (R() - 0.5) * r, z + (R() - 0.5) * r, r * (0.4 + R() * 0.5), 'r', 0.7 + R() * 0.3); alone(x, z, r * 1.2, '58,46,54', 0.18); }
+        // crateri d'impatto: bordo chiaro, fondo scuro, schizzi intorno
+        for (let i = 0, g = 0; i < 26 && g < 400; g++) { const x = aR(), z = aR(), r = 3 + R() * 7; if (!lontanoZ(x, z, r + 8) || !libero(x, z, r * 0.6)) continue; i++; cratere(x, z, r); }
+        // terra battuta attorno a ogni zona (ci passano mezzi e persone)
+        (mp.zone || []).forEach(q => { alone(q.x, q.z, q.r + 14, '168,150,160', 0.22); alone(q.x, q.z, q.r + 4, '96,80,90', 0.16); });
+      }
     } else {
       // valle: sentieri di terra tra i villaggi, piazzette di ghiaia
       const V = mp.villaggi || [];
@@ -237,7 +257,7 @@
       for (let i = 0; i < 160; i++) alone((R() * 2 - 1) * AX, (R() * 2 - 1) * AZ, 2 + R() * 5, R() < 0.5 ? '150,150,90' : '50,70,40', 0.16);
     }
     // ombre: sporco ai piedi di ogni struttura e l'ombra lunga del sole (disegnate piccole e ingrandite: vengono morbide)
-    const q = 4, [co, o] = B.tela(W / q, H / q), ax = v => X(v) / q, az = v => Z(v) / q;
+    const q = mp.id === 'nova' ? 2 : 4, [co, o] = B.tela(W / q, H / q), ax = v => X(v) / q, az = v => Z(v) / q;
     o.fillStyle = '#000';
     lista.forEach(s => {
       if (s.passa || s.tipo === 'lucernario' || (mp.piani && s.y0 > 0.5)) return;   // vetro e ringhiere: niente ombra piena
