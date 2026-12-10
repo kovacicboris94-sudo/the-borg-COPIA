@@ -1,0 +1,25 @@
+{
+ "codice": "M-TOP-00",
+ "sistema": "M",
+ "primitive": [
+  {
+   "vertici": 920,
+   "triangoli": 1247,
+   "spinti": 425,
+   "spintaMax": "12.9 mm"
+  }
+ ],
+ "distanzaMedia": "3.7 mm",
+ "allineamento": {
+  "scala": 1.0348,
+  "sposta": [
+   0.0001,
+   -0.0378,
+   0.01
+  ]
+ },
+ "kb": 44,
+ "triangoli": 1247,
+ "budget": 3000,
+ "dentroBudget": true
+}

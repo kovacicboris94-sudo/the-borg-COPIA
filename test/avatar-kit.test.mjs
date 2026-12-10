@@ -1,0 +1,119 @@
+// Prove del kit avatar F e M (modelli/avatar/, src/borgo/avatar-kit.js, strumenti/avatar-kit/).
+//   node test/avatar-kit.test.mjs
+// Senza dipendenze: legge i .glb a mano. Controlla lo standard deciso con Boris (10/12/2026):
+// due sistemi indipendenti, ognuno col SUO scheletro originale (24 ossa Mixamo di Meshy, metri, Armature a scala 1),
+// corpi leggeri per il telefono, zone del corpo, punti di aggancio, maschere; libreria animazioni pulita (solo rotazioni +
+// bacino normalizzato); capi di prova adattati al loro corpo, con le stesse ossa e inverse bind matrix, che passano il collaudo.
+import { readFileSync, existsSync, statSync } from 'node:fs';
+import vm from 'node:vm';
+
+let ok = 0, ko = 0;
+const prova = (nome, v) => { if (v) { ok++; console.log('  ok  ' + nome); } else { ko++; console.log('  NO  ' + nome); } };
+
+const ZONE = ['testa', 'collo', 'petto', 'pancia', 'bacino', 'coscia-alta', 'coscia', 'polpaccio', 'caviglia', 'piede', 'braccio-alto', 'braccio', 'avambraccio', 'mano'];
+const AGGANCI = ['testa-cima', 'fronte', 'occhi', 'orecchio-sx', 'orecchio-dx', 'collo', 'petto', 'schiena', 'vita', 'polso-sx', 'polso-dx', 'mano-sx', 'mano-dx', 'caviglia-sx', 'caviglia-dx'];
+const OSSA = ['Hips', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head', 'HeadTop_End', 'headfront', 'LeftShoulder', 'LeftArm', 'LeftForeArm', 'LeftHand',
+  'RightShoulder', 'RightArm', 'RightForeArm', 'RightHand', 'LeftUpLeg', 'LeftLeg', 'LeftFoot', 'LeftToeBase', 'RightUpLeg', 'RightLeg', 'RightFoot', 'RightToeBase'];
+
+/* ---------- lettore .glb minimo ---------- */
+function glb(file) {
+  const b = readFileSync(file), jl = b.readUInt32LE(12), j = JSON.parse(b.subarray(20, 20 + jl).toString()), bin = 20 + jl + 8;
+  const TIPI = { 5126: Float32Array, 5121: Uint8Array, 5123: Uint16Array, 5122: Int16Array, 5125: Uint32Array, 5120: Int8Array }, N = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16 };
+  const acc = i => { const a = j.accessors[i], bv = j.bufferViews[a.bufferView], T = TIPI[a.componentType], n = N[a.type], off = bin + (bv.byteOffset || 0) + (a.byteOffset || 0);
+    const passo = bv.byteStride || n * T.BYTES_PER_ELEMENT, out = new T(a.count * n);
+    for (let k = 0; k < a.count; k++) { const r = new T(b.buffer.slice(b.byteOffset + off + k * passo, b.byteOffset + off + k * passo + n * T.BYTES_PER_ELEMENT)); out.set(r, k * n); }
+    return out; };
+  const immagini = (j.images || []).map(im => { const bv = j.bufferViews[im.bufferView], d = b.subarray(bin + (bv.byteOffset || 0), bin + (bv.byteOffset || 0) + bv.byteLength);
+    let w = 0, h = 0; if (im.mimeType === 'image/webp') { const t = d.toString('ascii', 12, 16); if (t === 'VP8 ') { w = d.readUInt16LE(26) & 0x3fff; h = d.readUInt16LE(28) & 0x3fff; }
+      else if (t === 'VP8L') { const v = d.readUInt32LE(21); w = (v & 0x3fff) + 1; h = ((v >> 14) & 0x3fff) + 1; } else if (t === 'VP8X') { w = 1 + d.readUIntLE(24, 3); h = 1 + d.readUIntLE(27, 3); } }
+    else if (im.mimeType === 'image/png') { w = d.readUInt32BE(16); h = d.readUInt32BE(20); }
+    return { mime: im.mimeType, w, h }; });
+  const nome = n => (n || '').replace('mixamorig:', '');
+  const padre = {}; j.nodes.forEach((n, i) => (n.children || []).forEach(c => { padre[c] = i; }));
+  return { j, acc, immagini, nome, padre, kb: statSync(file).size / 1024, extras: j.scenes[0].extras && j.scenes[0].extras.borg };
+}
+
+/* ---------- corpi ---------- */
+const corpi = {};
+for (const s of ['F', 'M']) {
+  console.log(`Corpo ${s}`);
+  const f = `modelli/avatar/${s}/CORPO-${s}.glb`; prova(`${f} esiste`, existsSync(f)); if (!existsSync(f)) continue;
+  const g = glb(f), j = g.j; corpi[s] = g;
+  prova(`peso per il telefono (${g.kb.toFixed(0)} KB < 800)`, g.kb < 800);
+  prova('nessun nodo a scala 0,01 (metri, Armature a scala 1)', j.nodes.every(n => !n.scale || n.scale.every(x => Math.abs(x - 1) < 1e-6)));
+  prova('nessuna animazione nel corpo (stanno nella libreria)', !j.animations || !j.animations.length);
+  prova('una pelle con 24 ossa, nomi e ordine dello scheletro Meshy', j.skins.length === 1 && j.skins[0].joints.map(i => g.nome(j.nodes[i].name)).join() === OSSA.join());
+  const pr = j.meshes[0].primitives[0], P = g.acc(pr.attributes.POSITION);
+  let ymin = 1e9, ymax = -1e9; for (let i = 1; i < P.length; i += 3) { ymin = Math.min(ymin, P[i]); ymax = Math.max(ymax, P[i]); }
+  const alt = s === 'F' ? 1.65 : 1.70;
+  prova(`altezza ${ymax.toFixed(3)} m (originale ${alt}), piedi a terra`, Math.abs(ymax - alt) < 0.005 && Math.abs(ymin) < 0.005);
+  prova('10.000 triangoli come l\'originale', g.acc(pr.indices).length / 3 === 10000);
+  prova('attributo _ZONA presente', pr.attributes._ZONA !== undefined);
+  const Z = g.acc(pr.attributes._ZONA), conta = new Array(ZONE.length).fill(0); let fuori = 0; Z.forEach(z => { if (z < 0 || z >= ZONE.length || z % 1) fuori++; else conta[z]++; });
+  prova('ogni vertice ha una zona valida', fuori === 0);
+  prova('ogni zona ha almeno 50 vertici', conta.every(c => c >= 50));
+  prova('texture WebP al massimo 1024', g.immagini.length === 3 && g.immagini.every(i => i.mime === 'image/webp' && i.w <= 1024 && i.h <= 1024 && i.w > 0));
+  const ag = j.nodes.map((n, i) => [n.name, i]).filter(([n]) => /^aggancio-/.test(n || ''));
+  prova('15 punti di aggancio, figli delle ossa', ag.length === AGGANCI.length && AGGANCI.every(a => ag.some(([n, i]) => n === 'aggancio-' + a && j.skins[0].joints.includes(g.padre[i]))));
+  const e = g.extras;
+  prova('dati del sistema nella scena', e && e.tipo === 'corpo' && e.sistema === s && e.zone.join() === ZONE.join() && Math.abs(e.altezza - alt) < 0.005 && e.anca > 0.85 && e.anca < 0.97);
+  prova('agganci sensati (testa in cima, caviglie in basso, sx a destra dello schermo)', e.agganci['testa-cima'][1] > alt - 0.03 && e.agganci['caviglia-sx'][1] < 0.16 && e.agganci['mano-sx'][0] > 0.2 && e.agganci['mano-dx'][0] < -0.2 && e.agganci.occhi[2] > 0.08);
+  const mf = `modelli/avatar/${s}/${e.maschere}`; prova('maschera pelle/unghie 1024', existsSync(mf) && readFileSync(mf).readUInt32BE(16) === 1024);
+}
+if (corpi.F && corpi.M) {
+  const ib = g => g.acc(g.j.skins[0].inverseBindMatrices);
+  const a = ib(corpi.F), b = ib(corpi.M); let diff = 0; for (let i = 0; i < a.length; i++) diff = Math.max(diff, Math.abs(a[i] - b[i]));
+  prova('i due sistemi restano indipendenti: scheletri con le loro misure (non copiati uno sull\'altro)', diff > 0.01);
+}
+
+/* ---------- libreria animazioni ---------- */
+console.log('Libreria animazioni');
+const fa = 'modelli/avatar/animazioni.glb'; prova(`${fa} esiste`, existsSync(fa));
+if (existsSync(fa)) {
+  const g = glb(fa), j = g.j;
+  prova(`peso (${g.kb.toFixed(0)} KB < 1200)`, g.kb < 1200);
+  prova('15 animazioni, nome@sistema (Breakdance esclusa: rotta nell\'originale)', j.animations.length === 15 && j.animations.every(a => /@[FM]$/.test(a.name)));
+  prova('solo rotazioni + posizione del bacino (la pulizia che non deforma l\'altro corpo)', j.animations.every(a => a.channels.every(c => c.target.path === 'rotation' || (c.target.path === 'translation' && g.nome(j.nodes[c.target.node].name) === 'Hips'))));
+  const media = nome => { const a = j.animations.find(x => x.name === nome), c = a.channels.find(c => c.target.path === 'translation'), v = g.acc(a.samplers[c.sampler].output);
+    let m = 0; for (let i = 1; i < v.length; i += 3) m += v[i]; return m / (v.length / 3); };
+  prova('bacino normalizzato: camminata e corsa dei due sistemi a ~1 altezza di bacino', ['Walking@F', 'Walking@M', 'Running@F', 'Running@M'].every(n => Math.abs(media(n) - 1) < 0.05));
+  prova('ossa della libreria presenti in tutti e due i corpi', j.animations.every(a => a.channels.every(c => OSSA.includes(g.nome(j.nodes[c.target.node].name)))));
+  const e = g.extras; prova('elenco clip con sistema di origine', e && e.bacinoNormalizzato && Object.keys(e.clip).length === 15 && !!e.escluse['Breakdance_1990@M']);
+}
+
+/* ---------- capi di prova ---------- */
+for (const s of ['F', 'M']) {
+  console.log(`Capo di prova ${s}-TOP-00`);
+  const dir = `strumenti/avatar-kit/prove/${s}-TOP-00`, f = dir + '/oggetto.glb'; prova('oggetto.glb esiste', existsSync(f)); if (!existsSync(f) || !corpi[s]) continue;
+  const g = glb(f), j = g.j, e = g.extras, c = corpi[s];
+  prova('dati del capo (codice, sistema, slot, strato, zone)', e && e.tipo === 'oggetto' && e.codice === `${s}-TOP-00` && e.sistema === s && e.slot === 'busto-1' && e.strato === 'normale' && e.zone.every(z => ZONE.includes(z)));
+  prova('stesse ossa del suo corpo, stesso ordine', j.skins[0].joints.map(i => g.nome(j.nodes[i].name)).join() === OSSA.join());
+  const a = g.acc(j.skins[0].inverseBindMatrices), b = c.acc(c.j.skins[0].inverseBindMatrices); let d = 0; for (let i = 0; i < a.length; i++) d = Math.max(d, Math.abs(a[i] - b[i]));
+  prova('stesse inverse bind matrix del suo corpo (scheletro originale del sistema)', d < 1e-5);
+  const tri = j.meshes.flatMap(m => m.primitives).reduce((t, p) => t + g.acc(p.indices).length / 3, 0); prova(`triangoli ${tri} nel budget dello slot (3000)`, tri <= 3000);
+  prova('pesi e zone su ogni primitiva', j.meshes.flatMap(m => m.primitives).every(p => p.attributes.JOINTS_0 !== undefined && p.attributes.WEIGHTS_0 !== undefined && p.attributes._ZONA !== undefined));
+  const col = existsSync(dir + '/collaudo.json') && JSON.parse(readFileSync(dir + '/collaudo.json', 'utf8'));
+  prova('collaudo su tutte le 15 animazioni: passa', col && col.passa && col.animazioni.length === 15);
+  const ad = existsSync(dir + '/adattamento.json') && JSON.parse(readFileSync(dir + '/adattamento.json', 'utf8'));
+  prova('adattamento: la scala sbagliata apposta (0,97) e lo spostamento (3 cm) sono stati corretti', ad && Math.abs(ad.allineamento.scala * 0.97 - 1) < 0.02 && Math.abs(ad.allineamento.sposta[1] + 0.03 / 0.97) < 0.015);
+}
+
+/* ---------- modulo del gioco ---------- */
+console.log('Modulo B3.AvatarKit');
+const ctx = { window: { THREE: {} }, console };
+vm.runInNewContext(readFileSync('src/borgo/avatar-kit.js', 'utf8'), ctx);
+const K = ctx.window.B3 && ctx.window.B3.AvatarKit;
+prova('si carica e mette B3.AvatarKit', !!K);
+if (K) {
+  prova('due sistemi F e M, stesse zone degli strumenti', K.SISTEMI.join() === 'F,M' && K.ZONE.join() === ZONE.join());
+  prova('maschera delle zone: petto + braccio-alto', K.bit(['petto', 'braccio-alto']) === ((1 << 2) | (1 << 10)));
+  const src = readFileSync('src/borgo/avatar-kit.js', 'utf8');
+  prova('un capo di un sistema non si mette sull\'altro', /m\.sistema !== sistema\) throw/.test(src));
+}
+prova('le transizioni si fermano alla fine, le clip con la giuntura vanno avanti e indietro (niente scatti)', /Transition/.test(readFileSync('src/borgo/avatar-kit.js', 'utf8')) && /LoopPingPong/.test(readFileSync('src/borgo/avatar-kit.js', 'utf8')));
+prova('pagina di prova prova-avatar.html usa il modulo del gioco', existsSync('prova-avatar.html') && readFileSync('prova-avatar.html', 'utf8').includes('src/borgo/avatar-kit.js'));
+const zoneStrumenti = readFileSync('strumenti/avatar-kit/comune.mjs', 'utf8');
+prova('zone uguali tra strumenti e gioco', zoneStrumenti.replace(/\s+/g, ' ').includes(ZONE.map(z => `'${z}'`).join(', ')));
+
+console.log(`\n${ok} ok, ${ko} no`);
+process.exit(ko ? 1 : 0);

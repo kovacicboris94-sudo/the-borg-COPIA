@@ -1,0 +1,13 @@
+{
+  "name": "the-borg-avatar-kit",
+  "private": true,
+  "type": "module",
+  "description": "Strumenti per preparare i corpi, le animazioni e i capi degli avatar F e M (solo per chi prepara gli asset: il gioco non li usa)",
+  "dependencies": {
+    "@gltf-transform/core": "4.5.1",
+    "@gltf-transform/extensions": "4.5.1",
+    "@gltf-transform/functions": "4.5.1",
+    "meshoptimizer": "^0.22.0",
+    "sharp": "^0.34.0"
+  }
+}

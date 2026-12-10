@@ -1,0 +1,131 @@
+{
+ "codice": "F-TOP-00",
+ "sistema": "F",
+ "punti": 1696,
+ "puntiZoneScoperte": 132,
+ "soglia": "1,5 mm dentro la pelle",
+ "limite": "1% dei punti nelle zone scoperte",
+ "passa": true,
+ "animazioni": [
+  {
+   "clip": "Running@F",
+   "fotogrammi": 9,
+   "visibilePeggiore": 0,
+   "alSecondo": 0,
+   "nascostaPeggiore": 0.2,
+   "passa": true
+  },
+  {
+   "clip": "Walking@F",
+   "fotogrammi": 14,
+   "visibilePeggiore": 0,
+   "alSecondo": 0,
+   "nascostaPeggiore": 0.2,
+   "passa": true
+  },
+  {
+   "clip": "seduta_sedia@F",
+   "fotogrammi": 37,
+   "visibilePeggiore": 0,
+   "alSecondo": 0,
+   "nascostaPeggiore": 0.2,
+   "passa": true
+  },
+  {
+   "clip": "seduta_sedia_2@F",
+   "fotogrammi": 37,
+   "visibilePeggiore": 0,
+   "alSecondo": 0,
+   "nascostaPeggiore": 0.2,
+   "passa": true
+  },
+  {
+   "clip": "seduta_su_sedia@F",
+   "fotogrammi": 37,
+   "visibilePeggiore": 0,
+   "alSecondo": 0,
+   "nascostaPeggiore": 0.2,
+   "passa": true
+  },
+  {
+   "clip": "Bubble_Dance@F",
+   "fotogrammi": 98,
+   "visibilePeggiore": 0,
+   "alSecondo": 0,
+   "nascostaPeggiore": 0.2,
+   "passa": true
+  },
+  {
+   "clip": "Not_Your_Mom@F",
+   "fotogrammi": 85,
+   "visibilePeggiore": 0,
+   "alSecondo": 0,
+   "nascostaPeggiore": 0.2,
+   "passa": true
+  },
+  {
+   "clip": "Step_to_Sit_Transition@F",
+   "fotogrammi": 70,
+   "visibilePeggiore": 0,
+   "alSecondo": 0,
+   "nascostaPeggiore": 0.2,
+   "passa": true
+  },
+  {
+   "clip": "Running@M",
+   "fotogrammi": 9,
+   "visibilePeggiore": 0,
+   "alSecondo": 0,
+   "nascostaPeggiore": 0.2,
+   "passa": true
+  },
+  {
+   "clip": "Walking@M",
+   "fotogrammi": 14,
+   "visibilePeggiore": 0,
+   "alSecondo": 0,
+   "nascostaPeggiore": 0.2,
+   "passa": true
+  },
+  {
+   "clip": "seduto@M",
+   "fotogrammi": 37,
+   "visibilePeggiore": 0,
+   "alSecondo": 0,
+   "nascostaPeggiore": 0.2,
+   "passa": true
+  },
+  {
+   "clip": "Boom_Dance@M",
+   "fotogrammi": 87,
+   "visibilePeggiore": 0,
+   "alSecondo": 0,
+   "nascostaPeggiore": 0.2,
+   "passa": true
+  },
+  {
+   "clip": "Chair_Sit_Idle_F@M",
+   "fotogrammi": 137,
+   "visibilePeggiore": 0,
+   "alSecondo": 0,
+   "nascostaPeggiore": 0.2,
+   "passa": true
+  },
+  {
+   "clip": "Not_Your_Mom@M",
+   "fotogrammi": 85,
+   "visibilePeggiore": 0,
+   "alSecondo": 0,
+   "nascostaPeggiore": 0.2,
+   "passa": true
+  },
+  {
+   "clip": "Stand_to_Sit_Transition_M@M",
+   "fotogrammi": 58,
+   "visibilePeggiore": 0,
+   "alSecondo": 0,
+   "nascostaPeggiore": 0.2,
+   "passa": true
+  }
+ ]
+}
