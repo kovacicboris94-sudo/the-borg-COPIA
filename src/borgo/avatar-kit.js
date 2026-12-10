@@ -91,7 +91,22 @@
     const src = libreria.animations.find(a => a.name === nome); if (!src) return null;
     const c = src.clone();
     c.tracks.forEach(t => { if (/Hips\.position$/.test(t.name)) for (let i = 0; i < t.values.length; i++) t.values[i] *= anca; });
+    c.userData = { giro: comeRipetere(c) };
     return (clipPronte[sistema][nome] = c);
+  }
+
+  /* Come si ripete una clip, cosi' non scatta mai: le transizioni (alzarsi, sedersi) una volta sola e ferme alla fine;
+     le clip che finiscono in una posa diversa da quella d'inizio (giuntura > 6 gradi o 2 cm) avanti e indietro;
+     le altre (camminata, corsa, balli fatti per ripetersi) normali. */
+  function comeRipetere(c) {
+    if (/Transition/i.test(c.name)) return 'una';
+    let giuntura = 0;
+    for (const t of c.tracks) {
+      const v = t.values, n = t.getValueSize(), a = v.slice(0, n), b = v.slice(v.length - n);
+      if (n === 4) { const d = Math.abs(a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3]); giuntura = Math.max(giuntura, 2 * Math.acos(Math.min(1, d)) / 0.105); }
+      else giuntura = Math.max(giuntura, Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) / 0.02);
+    }
+    return giuntura > 1 ? 'avanti-indietro' : 'ripeti';
   }
 
   async function carica(sistema) {
@@ -160,7 +175,8 @@
     function anima(nome, o) {
       o = o || {};
       const c = clip(sistema, nome, lib, meta.anca); if (!c) return null;
-      const a = mixer.clipAction(c); a.reset(); a.setLoop(o.unaVolta ? T.LoopOnce : T.LoopRepeat); a.clampWhenFinished = !!o.unaVolta;
+      const giro = o.unaVolta ? 'una' : c.userData.giro, a = mixer.clipAction(c); a.reset();
+      a.setLoop(giro === 'una' ? T.LoopOnce : giro === 'avanti-indietro' ? T.LoopPingPong : T.LoopRepeat); a.clampWhenFinished = giro === 'una';
       if (azione && azione !== a && o.dissolvenza !== 0) a.crossFadeFrom(azione, o.dissolvenza || 0.25, false);
       a.play(); azione = a; return a;
     }

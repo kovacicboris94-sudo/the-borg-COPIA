@@ -110,6 +110,8 @@ if (K) {
   const src = readFileSync('src/borgo/avatar-kit.js', 'utf8');
   prova('un capo di un sistema non si mette sull\'altro', /m\.sistema !== sistema\) throw/.test(src));
 }
+prova('le transizioni si fermano alla fine, le clip con la giuntura vanno avanti e indietro (niente scatti)', /Transition/.test(readFileSync('src/borgo/avatar-kit.js', 'utf8')) && /LoopPingPong/.test(readFileSync('src/borgo/avatar-kit.js', 'utf8')));
+prova('pagina di prova prova-avatar.html usa il modulo del gioco', existsSync('prova-avatar.html') && readFileSync('prova-avatar.html', 'utf8').includes('src/borgo/avatar-kit.js'));
 const zoneStrumenti = readFileSync('strumenti/avatar-kit/comune.mjs', 'utf8');
 prova('zone uguali tra strumenti e gioco', zoneStrumenti.replace(/\s+/g, ' ').includes(ZONE.map(z => `'${z}'`).join(', ')));
 

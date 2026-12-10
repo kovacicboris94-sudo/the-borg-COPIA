@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>The Borg - prova avatar F e M</title>
+<!-- Pagina di prova del kit avatar (B3.AvatarKit): i due corpi ufficiali di Meshy, senza vestiti, con tutte le animazioni
+     della libreria. Non fa parte del gioco: serve a Boris per guardare i movimenti da PC e da telefono. -->
+<style>
+  html, body { margin: 0; height: 100%; background: #14121d; color: #eee; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; overflow: hidden; touch-action: none; }
+  canvas { display: block; width: 100%; height: 100%; }
+  #barra { position: fixed; left: 0; right: 0; bottom: 0; padding: 10px 10px calc(10px + env(safe-area-inset-bottom)); background: linear-gradient(transparent, rgba(12,10,20,.92) 22%);
+    display: flex; flex-direction: column; gap: 8px; }
+  .riga { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .riga::-webkit-scrollbar { display: none; }
+  button { flex: 0 0 auto; border: 1px solid #5b4a9a; background: rgba(40,30,70,.85); color: #eee; padding: 9px 13px; border-radius: 999px; font-size: 14px; cursor: pointer; white-space: nowrap; }
+  button.su { background: #7b4dff; border-color: #a98bff; color: #fff; }
+  button .di { opacity: .65; font-size: 12px; margin-left: 4px; }
+  #titolo { position: fixed; top: 10px; left: 12px; right: 12px; display: flex; justify-content: space-between; align-items: center; pointer-events: none; font-size: 14px; }
+  #titolo b { font-size: 16px; letter-spacing: .5px; }
+  #info { opacity: .75; text-align: right; }
+  #carica { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 18px; }
+  .pallino { width: 22px; height: 22px; padding: 0; border-radius: 50%; border: 2px solid #ddd; }
+  .pallino.su { outline: 3px solid #a98bff; }
+  .etichetta { font-size: 12px; opacity: .7; align-self: center; margin-right: 2px; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="titolo"><b>THE BORG · prova avatar</b><span id="info">trascina per girare · rotella o due dita per lo zoom</span></div>
+<div id="carica">Carico gli avatar…</div>
+<div id="barra">
+  <div class="riga" id="chi"></div>
+  <div class="riga" id="anim"></div>
+  <div class="riga" id="extra"></div>
+</div>
+<script src="src/librerie/three.js"></script>
+<script src="src/librerie/gltf-loader.js"></script>
+<script src="src/borgo/avatar-kit.js"></script>
+<script>
+(async function () {
+  'use strict';
+  const T = THREE, K = B3.AvatarKit;
+  const NOMI = { Running: 'Corsa', Walking: 'Camminata', seduta_sedia: 'Seduta 1', seduta_sedia_2: 'Seduta 2', seduta_su_sedia: 'Seduta 3', Bubble_Dance: 'Ballo Bubble',
+    Not_Your_Mom: 'Ballo Not Your Mom', Step_to_Sit_Transition: 'Si siede', seduto: 'Seduto', Boom_Dance: 'Ballo Boom', Chair_Sit_Idle_F: 'Seduto che aspetta',
+    Stand_to_Sit_Transition_M: 'Si siede' };
+  const SEDUTE = /sed|Sit/;
+
+  // ---- scena
+  const canvas = document.getElementById('c');
+  const ren = new T.WebGLRenderer({ canvas, antialias: true });
+  ren.setPixelRatio(Math.min(2, window.devicePixelRatio || 1)); ren.outputEncoding = T.sRGBEncoding;
+  ren.shadowMap.enabled = true; ren.shadowMap.type = T.PCFSoftShadowMap;
+  const scena = new T.Scene(); scena.background = new T.Color(0x1a1726); scena.fog = new T.Fog(0x1a1726, 9, 22);
+  scena.add(new T.HemisphereLight(0xe8e4ff, 0x2a2440, 0.85));
+  const sole = new T.DirectionalLight(0xffffff, 1.25); sole.position.set(2.5, 5, 3.5); sole.castShadow = true;
+  sole.shadow.mapSize.set(1024, 1024); Object.assign(sole.shadow.camera, { left: -3, right: 3, top: 3, bottom: -3, near: 0.5, far: 15 }); sole.shadow.bias = -0.0005;
+  scena.add(sole);
+  const luceViola = new T.PointLight(0x9b6bff, 0.6, 8); luceViola.position.set(-2.5, 1.8, -1.5); scena.add(luceViola);
+  const pav = new T.Mesh(new T.CircleGeometry(4, 64), new T.MeshStandardMaterial({ color: new T.Color(0x1d1930).convertSRGBToLinear(), roughness: 0.95 }));
+  pav.rotation.x = -Math.PI / 2; pav.receiveShadow = true; scena.add(pav);
+  const anello = new T.Mesh(new T.RingGeometry(3.95, 4.02, 96), new T.MeshBasicMaterial({ color: 0x7b4dff })); anello.rotation.x = -Math.PI / 2; anello.position.y = 0.002; scena.add(anello);
+  const griglia = new T.GridHelper(8, 16, 0x4a3d7a, 0x342b55); griglia.position.y = 0.003; scena.add(griglia);
+
+  // sgabello per le animazioni da seduti (le clip non hanno la sedia)
+  function sgabello() {
+    const g = new T.Group(), mat = new T.MeshStandardMaterial({ color: 0x8b6cff, roughness: 0.45, metalness: 0.1 }), gamba = new T.MeshStandardMaterial({ color: 0x2b2640, roughness: 0.5, metalness: 0.6 });
+    const piano = new T.Mesh(new T.CylinderGeometry(0.2, 0.2, 0.05, 32), mat); piano.castShadow = piano.receiveShadow = true; g.add(piano);
+    const asta = new T.Mesh(new T.CylinderGeometry(0.025, 0.025, 1, 12), gamba); asta.castShadow = true; g.add(asta);
+    const base = new T.Mesh(new T.CylinderGeometry(0.16, 0.18, 0.03, 32), gamba); base.receiveShadow = true; g.add(base);
+    g.altezza = h => { piano.position.y = h - 0.025; asta.scale.y = h - 0.05; asta.position.y = (h - 0.05) / 2; base.position.y = 0.015; };
+    g.visible = false; scena.add(g); return g;
+  }
+
+  // ---- camera che gira col dito / mouse
+  const cam = new T.PerspectiveCamera(32, 1, 0.05, 60);
+  const orb = { az: 0.35, el: 0.14, dist: 4.2, zoom: 1, centro: new T.Vector3(0, 0.85, 0) };
+  function piazzaCamera() {
+    // distanza giusta per far stare in vista chi c'e' (due avatar affiancati o uno), sia in orizzontale sia in verticale
+    const mezzoV = Math.tan(T.MathUtils.degToRad(cam.fov / 2)), mezzoO = mezzoV * cam.aspect, largo = chi === 'FM' ? 1.45 : 0.75;
+    orb.dist = Math.max(1.15 / mezzoV, largo / mezzoO) * orb.zoom;
+    const c = Math.cos(orb.el); cam.position.set(orb.centro.x + orb.dist * c * Math.sin(orb.az), orb.centro.y + orb.dist * Math.sin(orb.el), orb.centro.z + orb.dist * c * Math.cos(orb.az)); cam.lookAt(orb.centro); }
+  const dita = new Map(); let pinch = 0;
+  canvas.addEventListener('pointerdown', e => { canvas.setPointerCapture(e.pointerId); dita.set(e.pointerId, [e.clientX, e.clientY]); });
+  canvas.addEventListener('pointermove', e => {
+    if (!dita.has(e.pointerId)) return; const [x0, y0] = dita.get(e.pointerId); dita.set(e.pointerId, [e.clientX, e.clientY]);
+    if (dita.size === 1) { orb.az -= (e.clientX - x0) * 0.008; orb.el = Math.max(-0.15, Math.min(1.2, orb.el + (e.clientY - y0) * 0.006)); }
+    else if (dita.size === 2) { const [a, b] = [...dita.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch) orb.zoom = Math.max(0.35, Math.min(2.2, orb.zoom * pinch / d)); pinch = d; }
+  });
+  const fine = e => { dita.delete(e.pointerId); pinch = 0; };
+  canvas.addEventListener('pointerup', fine); canvas.addEventListener('pointercancel', fine);
+  canvas.addEventListener('wheel', e => { e.preventDefault(); orb.zoom = Math.max(0.35, Math.min(2.2, orb.zoom * (1 + Math.sign(e.deltaY) * 0.1))); }, { passive: false });
+  // la barra dei bottoni copre il fondo: la vista si alza della sua altezza, cosi' i piedi restano sopra i bottoni
+  function misura() { const w = innerWidth, h = innerHeight, barra = document.getElementById('barra').offsetHeight, hv = Math.max(200, h - barra);
+    ren.setSize(w, h, false); cam.aspect = w / hv; cam.fov = w < h ? 40 : 30; cam.setViewOffset(w, hv, 0, 0, w, h); cam.updateProjectionMatrix(); }
+
+  // ---- avatar
+  const av = {}; for (const s of K.SISTEMI) {
+    av[s] = await K.crea(s); av[s].root.traverse(o => { if (o.isMesh) { o.castShadow = true; } }); av[s].sgabello = sgabello(); scena.add(av[s].root);
+  }
+  document.getElementById('carica').remove();
+  const clipNomi = av.F.animazioni();
+  let chi = 'FM', clipOra = 'Walking@F', velocita = 1, ferma = false;
+
+  function posiziona() {
+    for (const s of K.SISTEMI) {
+      const vis = chi.includes(s); av[s].root.visible = vis; av[s].root.position.x = chi === 'FM' ? (s === 'F' ? -0.6 : 0.6) : 0; av[s].sgabello.position.x = av[s].root.position.x;
+    }
+    orb.centro.x = 0;
+  }
+  function suona(nome) {
+    clipOra = nome;
+    for (const s of K.SISTEMI) {
+      const a = av[s], az = a.anima(nome, { dissolvenza: 0.3 });
+      // sgabello sotto il bacino, dove l'avatar finisce seduto
+      const c = a.clip(nome); a.sgabello.visible = SEDUTE.test(nome);
+      if (a.sgabello.visible) {
+        const tr = c.tracks.find(t => /Hips\.position$/.test(t.name)), v = tr.values, n = v.length;
+        a.sgabello.position.z = v[n - 1]; a.sgabello.position.x = a.root.position.x + v[n - 3]; a.sgabello.altezza(Math.max(0.3, v[n - 2] - 0.12));
+      }
+    }
+    aggiornaBottoni();
+  }
+
+  // ---- bottoni
+  const el = (tag, html, cls) => { const e = document.createElement(tag); e.innerHTML = html; if (cls) e.className = cls; return e; };
+  const rChi = document.getElementById('chi'), rAnim = document.getElementById('anim'), rExtra = document.getElementById('extra');
+  for (const [k, t] of [['FM', 'Tutti e due'], ['F', 'Femminile'], ['M', 'Maschile']]) { const b = el('button', t); b.dataset.chi = k; b.onclick = () => { chi = k; posiziona(); suona(clipOra); }; rChi.appendChild(b); }
+  const bPausa = el('button', '⏸ Pausa'); bPausa.onclick = () => { ferma = !ferma; bPausa.innerHTML = ferma ? '▶ Riprendi' : '⏸ Pausa'; }; rChi.appendChild(bPausa);
+  const bLento = el('button', '🐢 Al rallentatore'); bLento.onclick = () => { velocita = velocita === 1 ? 0.3 : 1; bLento.classList.toggle('su', velocita !== 1); }; rChi.appendChild(bLento);
+  for (const n of clipNomi) { const [base, s] = n.split('@'); const b = el('button', (NOMI[base] || base) + `<span class="di">di ${s}</span>`); b.dataset.clip = n; b.onclick = () => suona(n); rAnim.appendChild(b); }
+  rExtra.appendChild(el('span', 'Pelle', 'etichetta'));
+  for (const c of ['', '#f1c7a5', '#d9a27a', '#a8714c', '#7a4c2f', '#4f3020']) { const b = el('button', '', 'pallino'); b.style.background = c || 'conic-gradient(#f6d0b0,#c58a60,#f6d0b0)'; b.title = c ? c : 'originale';
+    b.onclick = () => { for (const s of K.SISTEMI) { if (c) av[s].tingiPelle(c); else av[s].pelle.material.userData.kit.uPelle.value.setRGB(1, 1, 1); } [...rExtra.querySelectorAll('.pelle')].forEach(x => x.classList.remove('su')); b.classList.add('su'); };
+    b.classList.add('pelle'); rExtra.appendChild(b); }
+  rExtra.appendChild(el('span', '&nbsp; Unghie', 'etichetta'));
+  for (const c of [null, '#e0306a', '#7b4dff', '#20b2e8', '#111111', '#f2f2f2']) { const b = el('button', c ? '' : '✕', 'pallino'); if (c) b.style.background = c; b.style.color = '#fff'; b.style.fontSize = '11px';
+    b.onclick = () => { for (const s of K.SISTEMI) av[s].unghie(c, true); [...rExtra.querySelectorAll('.ung')].forEach(x => x.classList.remove('su')); b.classList.add('su'); };
+    b.classList.add('ung'); rExtra.appendChild(b); }
+  function aggiornaBottoni() {
+    rChi.querySelectorAll('[data-chi]').forEach(b => b.classList.toggle('su', b.dataset.chi === chi));
+    rAnim.querySelectorAll('[data-clip]').forEach(b => { const su = b.dataset.clip === clipOra; b.classList.toggle('su', su); if (su) b.scrollIntoView({ inline: 'nearest', block: 'nearest' }); });
+  }
+
+  addEventListener('resize', misura); misura();
+  posiziona(); suona(clipOra);
+  // la camera segue il centro dei bacini (le clip da seduti si spostano un po')
+  const tmp = new T.Vector3();
+  const orologio = new T.Clock();
+  (function giro() {
+    requestAnimationFrame(giro);
+    const dt = Math.min(0.05, orologio.getDelta()) * (ferma ? 0 : velocita);
+    let n = 0, c = new T.Vector3();
+    for (const s of K.SISTEMI) { av[s].aggiorna(dt); if (!av[s].root.visible) continue; av[s].root.updateMatrixWorld(true); c.add(tmp.setFromMatrixPosition(av[s].ossa.Hips.matrixWorld)); n++; }
+    c.multiplyScalar(1 / n); orb.centro.x += (c.x - orb.centro.x) * 0.05; orb.centro.z += (c.z - orb.centro.z) * 0.05; orb.centro.y += (Math.max(0.7, c.y + 0.05) - orb.centro.y) * 0.05;
+    piazzaCamera(); ren.render(scena, cam);
+  })();
+  window.prova = { av, suona, orb, clipNomi };
+})().catch(e => { document.getElementById('carica').textContent = 'Errore: ' + e.message; console.error(e); });
+</script>
+</body>
+</html>
