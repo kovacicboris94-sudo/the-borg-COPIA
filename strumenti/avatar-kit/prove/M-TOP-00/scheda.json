@@ -1,0 +1,16 @@
+{
+  "codice": "M-TOP-00",
+  "nome": "Maglietta di prova",
+  "sistema": "M",
+  "slot": "busto-1",
+  "strato": "normale",
+  "zone": [
+    "petto",
+    "pancia",
+    "braccio-alto"
+  ],
+  "sorgente": "sorgente-meshy.glb",
+  "allinea": "zone",
+  "pesiMorbidi": 0,
+  "stato": "prova"
+}

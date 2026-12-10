@@ -7,3 +7,7 @@ img/
 modelli/*.glb
 agenti/package-lock.json
 agenti/node_modules/
+modelli/**/*.glb
+strumenti/**/*.glb
+strumenti/avatar-kit/node_modules/
+strumenti/avatar-kit/package-lock.json
