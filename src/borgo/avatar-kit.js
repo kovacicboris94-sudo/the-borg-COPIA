@@ -128,6 +128,88 @@
     const capi = {};                 // slot -> { mesh, meta }
     let azione = null;
 
+    /* Posa che un capo aggiunge a ogni animazione (meta.posa), per ora le scarpe col tacco: piede in punta (rotazione in piu'
+       dell'osso Foot, nello spazio dell'osso), dita piatte (ToeBase all'indietro) e bacino alzato. Lo scheletro non cambia.
+       Il mixer non riscrive un osso se la sua animazione da' lo stesso valore di prima (o se non c'e' animazione): per non
+       sommare la posa due volte si ricorda il valore prima (pre) e dopo (post) e, se l'osso e' rimasto com'era, si riparte da pre. */
+    const extra = { '#bacino': { h: 0 } };   // nome osso -> { pre, post, q } ; '#bacino' -> { pre, post, h }
+    const qT = new T.Quaternion();
+    let bacinoCapi = 0;                        // quanto alzano il corpo i capi (tacchi)
+    const app = { meta: 0, ora: 0 };           // appoggio: quanto alzare/abbassare il corpo perche' i piedi tocchino terra nella clip
+    function applicaPosa(dt) {
+      app.ora += (app.meta - app.ora) * (dt === undefined ? 1 : Math.min(1, dt * 6));
+      extra['#bacino'].h = bacinoCapi + app.ora;
+      for (const nome in extra) {
+        const e = extra[nome];
+        if (nome === '#bacino') { const p = ossa.Hips.position; if (e.post && p.equals(e.post)) p.copy(e.pre); e.pre = (e.pre || new T.Vector3()).copy(p); p.y += e.h; e.post = (e.post || new T.Vector3()).copy(p); continue; }
+        const o = ossa[nome]; if (!o) continue;
+        if (e.post && o.quaternion.equals(e.post)) o.quaternion.copy(e.pre);
+        e.pre = (e.pre || new T.Quaternion()).copy(o.quaternion); o.quaternion.multiply(qT.fromArray(e.q)); e.post = (e.post || new T.Quaternion()).copy(o.quaternion);
+      }
+    }
+    function rifaiPosa() {
+      for (const nome in extra) { // torna come prima (senza la posa vecchia)
+        const e = extra[nome]; if (!e.pre) continue;
+        if (nome === '#bacino') { if (ossa.Hips.position.equals(e.post)) ossa.Hips.position.copy(e.pre); e.pre = e.post = null; continue; }
+        if (ossa[nome] && ossa[nome].quaternion.equals(e.post)) ossa[nome].quaternion.copy(e.pre);
+        delete extra[nome];
+      }
+      bacinoCapi = 0;
+      Object.values(capi).forEach(c => {
+        const ps = c.meta.posa; if (!ps) return;
+        Object.entries(ps.ossa || {}).forEach(([n, q]) => { extra[n] = { q }; });
+        bacinoCapi += ps.bacino || 0;
+      });
+      if (azione) app.meta = app.ora = appoggio(azione.getClip());
+      applicaPosa();
+    }
+
+    /* Punti che toccano terra: a piedi nudi tallone, pianta e punta di ogni piede (presi dalla pianta del corpo a riposo);
+       con le scarpe i punti che la scarpa dichiara (meta.contatti: punta del tacco e suola davanti). Nello spazio dell'osso. */
+    root.updateMatrixWorld(true);
+    const nudi = (() => {
+      const P = pelle.geometry.attributes.position, Z = pelle.geometry.attributes._zona, zp = ZONE.indexOf('piede'), r = {};
+      for (const [lato, sg] of [['Left', 1], ['Right', -1]]) {
+        let tal = null, pun = null; const v = new T.Vector3();
+        for (let i = 0; i < P.count; i++) { if (Math.round(Z.getX(i)) !== zp) continue; v.fromBufferAttribute(P, i); if (v.x * sg <= 0 || v.y > 0.02) continue;
+          if (!tal || v.z < tal.z) tal = v.clone(); if (!pun || v.z > pun.z) pun = v.clone(); }
+        const F = ossa[lato + 'Foot'], Tb = ossa[lato + 'ToeBase'], tb = Tb.getWorldPosition(new T.Vector3());
+        r[lato] = [[F, F.worldToLocal(new T.Vector3(tal.x, 0, tal.z))], [Tb, Tb.worldToLocal(new T.Vector3(tb.x, 0, tb.z))], [Tb, Tb.worldToLocal(new T.Vector3(pun.x, 0, pun.z))]];
+      }
+      return r;
+    })();
+    function puntiAppoggio() {
+      const sc = Object.values(capi).find(c => c.meta.contatti);
+      if (!sc) return [...nudi.Left, ...nudi.Right];
+      const r = []; for (const lato of ['Left', 'Right']) { const k = sc.meta.contatti[lato]; r.push([ossa[lato + 'Foot'], new T.Vector3().fromArray(k.tacco)], [ossa[lato + 'ToeBase'], new T.Vector3().fromArray(k.punta)]); }
+      return r;
+    }
+    /* Di quanto spostare il corpo in su (o in giu') perche' nella clip il punto piu' basso dei piedi tocchi il pavimento.
+       Si prova la clip in 24 istanti (con la posa dei capi), poi si rimettono le ossa com'erano. */
+    const cacheApp = {};
+    function campioni(c) {
+      if (c.userData.campioni) return c.userData.campioni;
+      return (c.userData.campioni = c.tracks.map(t => { const pt = T.PropertyBinding.parseTrackName(t.name); return { nome: pt.nodeName.replace('mixamorig', ''), prop: pt.propertyName, f: t.createInterpolant() }; })
+        .filter(x => x.prop === 'quaternion' || (x.prop === 'position' && x.nome === 'Hips')));
+    }
+    function appoggio(c) {
+      const sc = Object.values(capi).find(x => x.meta.contatti), k = c.uuid + '|' + (sc ? sc.meta.codice : '');
+      if (cacheApp[k] !== undefined) return cacheApp[k];
+      const tutte = Object.values(ossa), qs = tutte.map(o => o.quaternion.clone()), hp = ossa.Hips.position.clone(), cs = campioni(c), punti = puntiAppoggio(), v = new T.Vector3();
+      let min = 1e9;
+      for (let i = 0; i < 24; i++) {
+        const t = c.duration * i / 23;
+        cs.forEach(x => { const o = ossa[x.nome]; if (!o) return; const val = x.f.evaluate(t); if (x.prop === 'quaternion') o.quaternion.fromArray(val); else o.position.fromArray(val); });
+        for (const nome in extra) { if (nome !== '#bacino' && ossa[nome]) ossa[nome].quaternion.multiply(qT.fromArray(extra[nome].q)); }
+        ossa.Hips.position.y += bacinoCapi;
+        root.updateMatrixWorld(true);
+        const inv = new T.Matrix4().copy(root.matrixWorld).invert();
+        punti.forEach(([o, p]) => { v.copy(p).applyMatrix4(o.matrixWorld).applyMatrix4(inv); if (v.y < min) min = v.y; });
+      }
+      tutte.forEach((o, i) => o.quaternion.copy(qs[i])); ossa.Hips.position.copy(hp); root.updateMatrixWorld(true);
+      return (cacheApp[k] = /Transition/i.test(c.name) ? 0 : -min);
+    }
+
     function aggiornaZone() {
       const lista = Object.values(capi), coperte = lista.reduce((s, c) => s | bit(c.meta.zone), 0);
       pelle.material.userData.kit.uNascoste.value = coperte;
@@ -159,14 +241,14 @@
         root.add(mesh);
       }
       capi[m.slot] = { mesh, meta: m };
-      aggiornaZone();
+      aggiornaZone(); rifaiPosa();
       return m;
     }
     function togli(slot) {
       const c = capi[slot]; if (!c) return;
       c.mesh.parent && c.mesh.parent.remove(c.mesh);
       c.mesh.traverse(o => { if (o.material && o.material.userData.kit) o.material.dispose(); });
-      delete capi[slot]; aggiornaZone();
+      delete capi[slot]; aggiornaZone(); rifaiPosa();
     }
     function aggancia(nome, oggetto) {
       const p = root.getObjectByName('aggancio-' + nome); if (!p) return null;
@@ -178,13 +260,17 @@
       const giro = o.unaVolta ? 'una' : c.userData.giro, a = mixer.clipAction(c); a.reset();
       a.setLoop(giro === 'una' ? T.LoopOnce : giro === 'avanti-indietro' ? T.LoopPingPong : T.LoopRepeat); a.clampWhenFinished = giro === 'una';
       if (azione && azione !== a && o.dissolvenza !== 0) a.crossFadeFrom(azione, o.dissolvenza || 0.25, false);
-      a.play(); azione = a; return a;
+      a.play(); azione = a; app.meta = appoggio(c); if (o.dissolvenza === 0) app.ora = app.meta; return a;
     }
     const av = {
       root, sistema, meta, pelle, ossa, mixer, capi, indossa, togli, aggancia, anima,
       clip: nome => clip(sistema, nome, lib, meta.anca),
       animazioni: () => lib.animations.map(a => a.name),
-      aggiorna(dt) { mixer.update(dt); },
+      aggiorna(dt) { mixer.update(dt); applicaPosa(dt); },
+      applicaPosa,                    // per chi muove le ossa da se' (il gioco): da chiamare dopo aver messo la posa delle animazioni
+      appoggio,                       // (clip) -> di quanto alzare il corpo perche' i piedi (o le scarpe) tocchino terra
+      get bacinoCapi() { return bacinoCapi; },
+      get posaExtra() { return extra; },
       tingiPelle(colore) { const base = new T.Color().setRGB(meta.pelleBase[0] / 255, meta.pelleBase[1] / 255, meta.pelleBase[2] / 255), c = new T.Color(colore);
         pelle.material.userData.kit.uPelle.value.setRGB(c.r / Math.max(0.05, base.r), c.g / Math.max(0.05, base.g), c.b / Math.max(0.05, base.b)); },
       unghie(colore, lucide) { const k = pelle.material.userData.kit; if (colore == null) { k.uUnghieOn.value = 0; return; }

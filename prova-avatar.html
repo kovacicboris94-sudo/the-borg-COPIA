@@ -33,6 +33,7 @@
   <div class="riga" id="chi"></div>
   <div class="riga" id="anim"></div>
   <div class="riga" id="extra"></div>
+  <div class="riga" id="capi"></div>
 </div>
 <script src="src/librerie/three.js"></script>
 <script src="src/librerie/gltf-loader.js"></script>
@@ -116,7 +117,7 @@
       const c = a.clip(nome); a.sgabello.visible = SEDUTE.test(nome);
       if (a.sgabello.visible) {
         const tr = c.tracks.find(t => /Hips\.position$/.test(t.name)), v = tr.values, n = v.length;
-        a.sgabello.position.z = v[n - 1]; a.sgabello.position.x = a.root.position.x + v[n - 3]; a.sgabello.altezza(Math.max(0.3, v[n - 2] - 0.12));
+        a.sgabello.position.z = v[n - 1]; a.sgabello.position.x = a.root.position.x + v[n - 3]; a.sgabello.altezza(Math.max(0.3, v[n - 2] - 0.12 + a.bacinoCapi + a.appoggio(c)));
       }
     }
     aggiornaBottoni();
@@ -137,6 +138,14 @@
   for (const c of [null, '#e0306a', '#7b4dff', '#20b2e8', '#111111', '#f2f2f2']) { const b = el('button', c ? '' : '✕', 'pallino'); if (c) b.style.background = c; b.style.color = '#fff'; b.style.fontSize = '11px';
     b.onclick = () => { for (const s of K.SISTEMI) av[s].unghie(c, true); [...rExtra.querySelectorAll('.ung')].forEach(x => x.classList.remove('su')); b.classList.add('su'); };
     b.classList.add('ung'); rExtra.appendChild(b); }
+  // capi veri del kit (per ora le scarpe): ognuno solo sul suo corpo
+  const CAPI = [{ codice: 'F-SCA-01', nome: 'Tacchi F05', sistema: 'F', file: 'modelli/avatar/F/F-SCA-01.glb' }];
+  const rCapi = document.getElementById('capi'); rCapi.appendChild(el('span', 'Scarpe', 'etichetta'));
+  const bNudi = el('button', 'Piedi nudi'); bNudi.classList.add('su', 'capo'); rCapi.appendChild(bNudi);
+  bNudi.onclick = () => { for (const s of K.SISTEMI) av[s].togli('piedi'); [...rCapi.querySelectorAll('.capo')].forEach(x => x.classList.remove('su')); bNudi.classList.add('su'); suona(clipOra); };
+  for (const c of CAPI) { const b = el('button', c.nome + `<span class="di">${c.codice}</span>`, 'capo'); rCapi.appendChild(b);
+    b.onclick = async () => { if (chi === 'M') { chi = 'F'; posiziona(); } await av[c.sistema].indossa(c.file); av[c.sistema].root.traverse(o => { if (o.isMesh) o.castShadow = true; });
+      [...rCapi.querySelectorAll('.capo')].forEach(x => x.classList.remove('su')); b.classList.add('su'); suona(clipOra); }; }
   function aggiornaBottoni() {
     rChi.querySelectorAll('[data-chi]').forEach(b => b.classList.toggle('su', b.dataset.chi === chi));
     rAnim.querySelectorAll('[data-clip]').forEach(b => { const su = b.dataset.clip === clipOra; b.classList.toggle('su', su); if (su) b.scrollIntoView({ inline: 'nearest', block: 'nearest' }); });

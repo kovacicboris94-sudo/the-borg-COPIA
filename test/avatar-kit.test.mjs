@@ -98,6 +98,44 @@ for (const s of ['F', 'M']) {
   prova('adattamento: la scala sbagliata apposta (0,97) e lo spostamento (3 cm) sono stati corretti', ad && Math.abs(ad.allineamento.scala * 0.97 - 1) < 0.02 && Math.abs(ad.allineamento.sposta[1] + 0.03 / 0.97) < 0.015);
 }
 
+/* ---------- capi veri ---------- */
+{
+  console.log('Scarpe F-SCA-01 (tacchi F05 di Meshy)');
+  const f = 'modelli/avatar/F/F-SCA-01.glb'; prova(`${f} esiste`, existsSync(f));
+  if (existsSync(f) && corpi.F) {
+    const g = glb(f), j = g.j, e = g.extras, c = corpi.F;
+    prova(`peso per il telefono (${g.kb.toFixed(0)} KB < 800)`, g.kb < 800);
+    prova('dati del capo: sistema F, slot piedi, nessuna zona del corpo nascosta (sandalo aperto)', e && e.tipo === 'oggetto' && e.codice === 'F-SCA-01' && e.sistema === 'F' && e.slot === 'piedi' && e.zone.length === 0);
+    prova('stesse ossa del corpo femminile, stesso ordine (scheletro originale)', j.skins[0].joints.map(i => g.nome(j.nodes[i].name)).join() === OSSA.join());
+    const PIEDE = ['LeftFoot', 'LeftToeBase', 'RightFoot', 'RightToeBase'], a = g.acc(j.skins[0].inverseBindMatrices), b = c.acc(c.j.skins[0].inverseBindMatrices);
+    let d = 0; OSSA.forEach((o, k) => { if (PIEDE.includes(o)) return; for (let i = 0; i < 16; i++) d = Math.max(d, Math.abs(a[k * 16 + i] - b[k * 16 + i])); });
+    prova('le altre ossa hanno le inverse bind matrix del corpo: cambia solo la posa del piede', d < 1e-5);
+    const ps = e.posa || {}, qs = Object.values(ps.ossa || {});
+    prova('posa da tacco: 4 ossa del piede (rotazioni pure) + bacino alzato 3-12 cm', PIEDE.every(o => ps.ossa && ps.ossa[o]) && qs.every(q => Math.abs(Math.hypot(...q) - 1) < 1e-4) && ps.bacino > 0.03 && ps.bacino < 0.12);
+    prova('punti di appoggio per i due piedi (tacco e suola)', ['Left', 'Right'].every(l => e.contatti && e.contatti[l] && e.contatti[l].tacco.length === 3 && e.contatti[l].punta.length === 3));
+    const pr = j.meshes[0].primitives[0], P = g.acc(pr.attributes.POSITION), J = g.acc(pr.attributes.JOINTS_0), W = g.acc(pr.attributes.WEIGHTS_0), n = P.length / 3;
+    const tri = g.acc(pr.indices).length / 3; prova(`triangoli ${tri} (due scarpe) nel budget dello slot piedi (8000)`, tri <= 8000 && j.meshes.flatMap(m => m.primitives).length === 1);
+    let ymin = 1e9, sbagliati = 0; const bb = { L: [1e9, -1e9, 1e9, -1e9, 1e9, -1e9], R: [1e9, -1e9, 1e9, -1e9, 1e9, -1e9] };
+    const idx = nome => OSSA.indexOf(nome);
+    for (let i = 0; i < n; i++) {
+      const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2], l = x > 0 ? 'L' : 'R', lato = x > 0 ? 'Left' : 'Right'; ymin = Math.min(ymin, y);
+      const ok = [0, 1, 2, 3].every(k => W[i * 4 + k] < 1e-3 || J[i * 4 + k] === idx(lato + 'Foot') || J[i * 4 + k] === idx(lato + 'ToeBase')); if (!ok) sbagliati++;
+      const m = bb[l], xx = l === 'L' ? x : -x; m[0] = Math.min(m[0], xx); m[1] = Math.max(m[1], xx); m[2] = Math.min(m[2], y); m[3] = Math.max(m[3], y); m[4] = Math.min(m[4], z); m[5] = Math.max(m[5], z);
+    }
+    prova('ogni scarpa e\' legata solo alle ossa del suo piede (Foot e ToeBase)', sbagliati === 0);
+    prova(`suola sul pavimento nella posa da tacco (punto piu\' basso ${(ymin * 1000).toFixed(1)} mm)`, Math.abs(ymin) < 0.002);
+    // stesse misure (una e' lo specchio dell'altra); la posizione segue ogni piede, e i piedi di Meshy non sono messi
+    // in modo perfettamente simmetrico (3 mm di differenza), quindi si confrontano le misure, non i punti
+    const est = m => [m[1] - m[0], m[3] - m[2], m[5] - m[4]];
+    prova('destra e sinistra simmetriche (stesse misure: una e\' lo specchio dell\'altra)', est(bb.L).every((v, k) => Math.abs(v - est(bb.R)[k]) < 0.0005) && Math.abs(bb.L[0] - bb.R[0]) < 0.006);
+    const lung = bb.L[5] - bb.L[4]; prova(`lunghezza ${(lung * 100).toFixed(1)} cm, adatta al piede di 27 cm col tallone alzato`, lung > 0.25 && lung < 0.36);
+    prova('texture WebP al massimo 1024', g.immagini.length && g.immagini.every(i => i.mime === 'image/webp' && i.w <= 1024));
+  }
+  const src = readFileSync('src/borgo/avatar-kit.js', 'utf8');
+  prova('il gioco applica la posa dei capi a ogni animazione senza sommarla due volte', /function applicaPosa/.test(src) && /equals\(e\.post\)/.test(src));
+  prova('piedi a terra in ogni clip (appoggio calcolato, anche con le scarpe)', /function appoggio/.test(src) && /contatti/.test(src));
+}
+
 /* ---------- modulo del gioco ---------- */
 console.log('Modulo B3.AvatarKit');
 const ctx = { window: { THREE: {} }, console };

@@ -1,0 +1,19 @@
+{
+  "codice": "F-SCA-01",
+  "nome": "Tacchi F05",
+  "sistema": "F",
+  "slot": "piedi",
+  "strato": "esterno",
+  "zone": [],
+  "sorgente": "/mnt/project-files/the-borg/avatar-standard/capi/F-SCA-01/sorgente-meshy.glb",
+  "uscita": "modelli/avatar/F/F-SCA-01.glb",
+  "lato": "destra",
+  "avanti": "-X",
+  "scala": 0.17,
+  "piede": 0.8,
+  "imbardata": 0.05,
+  "appoggio": [0.02, 0.15],
+  "triangoli": 4000,
+  "texture": 1024,
+  "stato": "prova"
+}

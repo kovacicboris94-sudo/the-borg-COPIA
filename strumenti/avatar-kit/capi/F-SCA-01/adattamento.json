@@ -1,0 +1,85 @@
+{
+ "codice": "F-SCA-01",
+ "sistema": "F",
+ "sorgente": {
+  "triangoli": 1293060,
+  "misure": [
+   0.862,
+   1.643,
+   1.9
+  ]
+ },
+ "copiaLeggera": {
+  "triangoliPerScarpa": 4000
+ },
+ "posa": {
+  "piede": "45.8 gradi",
+  "bacino": "6.7 cm",
+  "scala": 0.17,
+  "lunghezzaScarpa": "32.3 cm",
+  "altezzaScarpa": "27.9 cm",
+  "pianta": [
+   0.138,
+   0.025,
+   -0.038
+  ]
+ },
+ "uscita": "modelli/avatar/F/F-SCA-01.glb",
+ "kb": 509,
+ "triangoli": 8000,
+ "contatti": {
+  "Left": {
+   "tacco": [
+    -0.0771,
+    0.1815,
+    0.1159
+   ],
+   "punta": [
+    0.0441,
+    0.1031,
+    -0.0632
+   ]
+  },
+  "Right": {
+   "tacco": [
+    0.0856,
+    0.1864,
+    0.1094
+   ],
+   "punta": [
+    -0.0508,
+    0.1,
+    -0.0647
+   ]
+  }
+ },
+ "posaOssa": {
+  "ossa": {
+   "LeftFoot": [
+    0.373242,
+    0.040751,
+    0.103327,
+    0.921061
+   ],
+   "LeftToeBase": [
+    0.388175,
+    -0.031089,
+    0.000006,
+    0.921061
+   ],
+   "RightFoot": [
+    0.36496,
+    -0.051398,
+    -0.125734,
+    0.921061
+   ],
+   "RightToeBase": [
+    0.385303,
+    0.056467,
+    -0.000005,
+    0.921061
+   ]
+  },
+  "bacino": 0.0667
+ }
+}
