@@ -25,7 +25,9 @@
   let base = null;                 // { geo, mat, ossa: [{ nome, genitore, pos }], alt, scala }
   let attesa = null; const inAttesa = [];
 
-  const attivo = () => B.CFG.avatarModello === 'chibi';
+  const attivo = () => B.CFG.avatarModello === 'chibi' || nuovi();
+  /* avatar nuovi del kit (avatar-nuovo.js, B.CFG.avatarModello = 'kit'): stesse chiamate, li fa B.AvatarNuovo */
+  const nuovi = () => !!(B.AvatarNuovo && B.AvatarNuovo.attivo());
   const perChi = id => attivo() && (id === 'io' || B.CFG.avatarModelloDemo === '*' || (B.CFG.avatarModelloDemo || []).indexOf(id) >= 0);
 
   /* materiale del gioco: luce a toni come tutto il resto (segue giorno, tramonto e notte), niente contorno nero */
@@ -120,16 +122,19 @@
   }
   function carica() {
     if (attesa) return attesa;
+    if (nuovi()) { attesa = B.AvatarNuovo.carica().then(() => { inAttesa.splice(0).forEach(f => { try { f(); } catch (e) { console.warn(e); } }); }); attesa.catch(() => { }); return attesa; }
     if (!B.Modelli) return (attesa = Promise.reject(new Error('B.Modelli mancante')));
     attesa = B.Modelli.carica(FILE).then(scena => { prepara(daScena(scena)); inAttesa.splice(0).forEach(f => { try { f(); } catch (e) { console.warn(e); } }); return base; });
     attesa.catch(() => { });      // se il file non arriva resta l'avatar di sempre
     return attesa;
   }
   /* chiama f quando il modello e' pronto (subito se lo e' gia'); se l'interruttore e' spento non fa nulla */
-  function quandoPronto(f) { if (!attivo()) return; if (base) { f(); return; } inAttesa.push(f); carica(); }
+  function quandoPronto(f) { if (!attivo()) return; if (pronto()) { f(); return; } inAttesa.push(f); carica(); }
+  const pronto = () => nuovi() ? B.AvatarNuovo.pronto() : !!base;
 
   /* ---------- un avatar ---------- */
   function crea(look) {
+    if (nuovi()) return B.AvatarNuovo.crea(look);
     if (!base) return null;
     const root = new T.Group(), corpo = new T.Group(), fig = new T.Group(); root.add(corpo); corpo.add(fig); fig.scale.setScalar(base.scala);
     const ossa = base.ossa.map(o => { const b = new T.Bone(); b.name = o.nome; return b; }), inv = [];
@@ -400,10 +405,10 @@
   }
 
   /* l'avatar chibi per "io" o per un abitante, oppure null (interruttore spento, non e' fra i prescelti, file non ancora arrivato) */
-  function per(id, look) { if (!perChi(id)) return null; if (!base) { carica(); return null; } return crea(look); }
+  function per(id, look) { if (!perChi(id)) return null; if (!pronto()) { carica(); return null; } return crea(look); }
 
   /* un avatar per chiunque (amici, Ada e Teo, clienti, foto): il chibi se il modello c'e', altrimenti quello di codice (unito se unisci) */
-  function qualsiasi(look, unisci) { if (attivo() && base) return crea(look); const g = B.creaAvatar(look); return unisci && B.unisciAvatar ? B.unisciAvatar(g) : g; }
+  function qualsiasi(look, unisci) { if (attivo() && pronto()) return crea(look); const g = B.creaAvatar(look); return unisci && B.unisciAvatar ? B.unisciAvatar(g) : g; }
 
-  B.AvatarChibi = { qualsiasi, FILE, ALTEZZA, ORDINE, attivo, perChi, prepara, daScena, carica, quandoPronto, crea, per, get pronto() { return !!base; }, get base() { return base; } };
+  B.AvatarChibi = { qualsiasi, FILE, ALTEZZA, ORDINE, attivo, perChi, prepara, daScena, carica, quandoPronto, crea, per, get pronto() { return pronto(); }, get base() { return base; } };
 })();

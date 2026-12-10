@@ -12,7 +12,7 @@
    Pelle e unghie: maschera (R pelle, G unghie) letta dallo shader, colori con tingiPelle() e unghie().
    Punti di aggancio: nodi 'aggancio-<nome>' figli delle ossa (aggancia()).
 
-   NON ancora acceso nel gioco: lo usano le prove (test/avatar-kit.test.mjs, strumenti/avatar-kit/collauda.cjs).
+   Nel gioco lo usa avatar-nuovo.js (B.AvatarNuovo, B.CFG.avatarModello = 'kit'); lo usano anche le prove e prova-avatar.html.
    ===================================================================== */
 (function () {
   'use strict';
@@ -118,8 +118,10 @@
   }
 
   /* Crea un avatar. Restituisce { root, sistema, meta, pelle, ossa, mixer, indossa, togli, anima, aggiorna, aggancia, tingiPelle, unghie, spoglia } */
-  async function crea(sistema) {
-    const { g, lib, meta, masc } = await carica(sistema);
+  async function crea(sistema) { return creaDa(sistema, await carica(sistema)); }
+  /* stessa cosa ma subito, coi file gia' arrivati (dati = risultato di carica(sistema)): serve al gioco, che crea avatar a ogni passo */
+  function creaDa(sistema, dati) {
+    const { g, lib, meta, masc } = dati;
     const root = clona(g.scene); let pelle = null; const ossa = {};
     root.traverse(o => { if (o.isSkinnedMesh) pelle = o; if (o.isBone) ossa[o.name.replace('mixamorig', '')] = o; });
     pelle.material = preparaMateriale(pelle.material, true); pelle.material.userData.kit.uMaschera.value = masc;
@@ -281,5 +283,5 @@
     return av;
   }
 
-  B.AvatarKit = { SISTEMI, ZONE, STRATI, BASE, carica, crea, bit, clona };
+  B.AvatarKit = { SISTEMI, ZONE, STRATI, BASE, carica, crea, creaDa, bit, clona, scarica };
 })();

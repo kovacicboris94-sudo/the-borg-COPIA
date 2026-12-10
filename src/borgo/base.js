@@ -9,7 +9,7 @@
   const CFG = {
     stile: 'moderno', contorni: false,   // dicembre 2026: il borgo lascia lo stile medievale (vedi src/borgo/stile-moderno.js)
     // avatar da modello 3D (campione, vedi src/borgo/avatar-chibi.js): 'chibi' = il giocatore indossa il pupazzetto di modelli/avatar-chibi.glb; '' = avatar di sempre
-    avatarModello: 'chibi', avatarModelloDemo: '*',   // '*' = lo indossano tutti gli abitanti (da dicembre 2026 ha capelli, vestiti e accessori a scelta); oppure un elenco di id
+    avatarModello: 'kit', avatarModelloDemo: '*',  // 'kit' = avatar nuovi F/M (avatar-nuovo.js, dicembre 2026); 'chibi' = pupazzetto di prima;   // '*' = lo indossano tutti gli abitanti (da dicembre 2026 ha capelli, vestiti e accessori a scelta); oppure un elenco di id
     plaza: { x0: -54, x1: 54, z0: -12, z1: 72, w: 108, d: 84, cz: 30, ext: { x0: 27, x1: 43, z0: -2, z1: 10 } },
     velocita: 4.6,          // unita al secondo
     raggio: 0.36,           // ingombro dell'avatar per le collisioni
