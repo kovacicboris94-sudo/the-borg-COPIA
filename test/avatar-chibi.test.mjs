@@ -75,7 +75,10 @@ function datiGrezzi() {
   return { geometria: g, ossa: gi.map((j, i) => ({ nome: js.nodes[j].name, genitore: genitore(i), pos: ass(i) })), map: new T.Texture(), masc: new T.Texture(), capelli: cap };
 }
 console.log('Interruttore');
-prova('acceso di serie: B.CFG.avatarModello = \'chibi\'', B.CFG.avatarModello === 'chibi' && B.AvatarChibi.attivo() && B.AvatarChibi.perChi('io'));
+// Dal 10/12/2026 di serie ci sono gli avatar nuovi F/M ('kit', src/borgo/avatar-nuovo.js): qui si prova il chibi accendendolo a mano.
+prova('di serie: B.CFG.avatarModello = \'kit\' (avatar nuovi); il chibi resta pronto con \'chibi\'', B.CFG.avatarModello === 'kit');
+B.CFG.avatarModello = 'chibi';
+prova('acceso con B.CFG.avatarModello = \'chibi\'', B.AvatarChibi.attivo() && B.AvatarChibi.perChi('io'));
 prova('lo indossano il giocatore e tutti gli abitanti (\'*\'); con un elenco solo quelli', B.CFG.avatarModelloDemo === '*' && B.AvatarChibi.perChi('u1') && (() => { const v = B.CFG.avatarModelloDemo; B.CFG.avatarModelloDemo = ['u2']; const r = B.AvatarChibi.perChi('u2') && !B.AvatarChibi.perChi('u1'); B.CFG.avatarModelloDemo = v; return r; })());
 prova('finche\' il file non e\' arrivato non c\'e\' (si vede l\'avatar di sempre)', !B.AvatarChibi.pronto && B.AvatarChibi.crea({}) === null);
 B.AvatarChibi.prepara(datiGrezzi());

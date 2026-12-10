@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="utf-8">
-  <meta name="versione" content="d57539f8f2a4">
+  <meta name="versione" content="f1c2c2c53bae">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
@@ -5956,7 +5956,7 @@ window.CONFIG = {
   const CFG = {
     stile: 'moderno', contorni: false,   // dicembre 2026: il borgo lascia lo stile medievale (vedi src/borgo/stile-moderno.js)
     // avatar da modello 3D (campione, vedi src/borgo/avatar-chibi.js): 'chibi' = il giocatore indossa il pupazzetto di modelli/avatar-chibi.glb; '' = avatar di sempre
-    avatarModello: 'chibi', avatarModelloDemo: '*',   // '*' = lo indossano tutti gli abitanti (da dicembre 2026 ha capelli, vestiti e accessori a scelta); oppure un elenco di id
+    avatarModello: 'kit', avatarModelloDemo: '*',  // 'kit' = avatar nuovi F/M (avatar-nuovo.js, dicembre 2026); 'chibi' = pupazzetto di prima;   // '*' = lo indossano tutti gli abitanti (da dicembre 2026 ha capelli, vestiti e accessori a scelta); oppure un elenco di id
     plaza: { x0: -54, x1: 54, z0: -12, z1: 72, w: 108, d: 84, cz: 30, ext: { x0: 27, x1: 43, z0: -2, z1: 10 } },
     velocita: 4.6,          // unita al secondo
     raggio: 0.36,           // ingombro dell'avatar per le collisioni
@@ -7964,7 +7964,9 @@ window.CONFIG = {
   let base = null;                 // { geo, mat, ossa: [{ nome, genitore, pos }], alt, scala }
   let attesa = null; const inAttesa = [];
 
-  const attivo = () => B.CFG.avatarModello === 'chibi';
+  const attivo = () => B.CFG.avatarModello === 'chibi' || nuovi();
+  /* avatar nuovi del kit (avatar-nuovo.js, B.CFG.avatarModello = 'kit'): stesse chiamate, li fa B.AvatarNuovo */
+  const nuovi = () => !!(B.AvatarNuovo && B.AvatarNuovo.attivo());
   const perChi = id => attivo() && (id === 'io' || B.CFG.avatarModelloDemo === '*' || (B.CFG.avatarModelloDemo || []).indexOf(id) >= 0);
 
   /* materiale del gioco: luce a toni come tutto il resto (segue giorno, tramonto e notte), niente contorno nero */
@@ -8059,16 +8061,19 @@ window.CONFIG = {
   }
   function carica() {
     if (attesa) return attesa;
+    if (nuovi()) { attesa = B.AvatarNuovo.carica().then(() => { inAttesa.splice(0).forEach(f => { try { f(); } catch (e) { console.warn(e); } }); }); attesa.catch(() => { }); return attesa; }
     if (!B.Modelli) return (attesa = Promise.reject(new Error('B.Modelli mancante')));
     attesa = B.Modelli.carica(FILE).then(scena => { prepara(daScena(scena)); inAttesa.splice(0).forEach(f => { try { f(); } catch (e) { console.warn(e); } }); return base; });
     attesa.catch(() => { });      // se il file non arriva resta l'avatar di sempre
     return attesa;
   }
   /* chiama f quando il modello e' pronto (subito se lo e' gia'); se l'interruttore e' spento non fa nulla */
-  function quandoPronto(f) { if (!attivo()) return; if (base) { f(); return; } inAttesa.push(f); carica(); }
+  function quandoPronto(f) { if (!attivo()) return; if (pronto()) { f(); return; } inAttesa.push(f); carica(); }
+  const pronto = () => nuovi() ? B.AvatarNuovo.pronto() : !!base;
 
   /* ---------- un avatar ---------- */
   function crea(look) {
+    if (nuovi()) return B.AvatarNuovo.crea(look);
     if (!base) return null;
     const root = new T.Group(), corpo = new T.Group(), fig = new T.Group(); root.add(corpo); corpo.add(fig); fig.scale.setScalar(base.scala);
     const ossa = base.ossa.map(o => { const b = new T.Bone(); b.name = o.nome; return b; }), inv = [];
@@ -8339,12 +8344,12 @@ window.CONFIG = {
   }
 
   /* l'avatar chibi per "io" o per un abitante, oppure null (interruttore spento, non e' fra i prescelti, file non ancora arrivato) */
-  function per(id, look) { if (!perChi(id)) return null; if (!base) { carica(); return null; } return crea(look); }
+  function per(id, look) { if (!perChi(id)) return null; if (!pronto()) { carica(); return null; } return crea(look); }
 
   /* un avatar per chiunque (amici, Ada e Teo, clienti, foto): il chibi se il modello c'e', altrimenti quello di codice (unito se unisci) */
-  function qualsiasi(look, unisci) { if (attivo() && base) return crea(look); const g = B.creaAvatar(look); return unisci && B.unisciAvatar ? B.unisciAvatar(g) : g; }
+  function qualsiasi(look, unisci) { if (attivo() && pronto()) return crea(look); const g = B.creaAvatar(look); return unisci && B.unisciAvatar ? B.unisciAvatar(g) : g; }
 
-  B.AvatarChibi = { qualsiasi, FILE, ALTEZZA, ORDINE, attivo, perChi, prepara, daScena, carica, quandoPronto, crea, per, get pronto() { return !!base; }, get base() { return base; } };
+  B.AvatarChibi = { qualsiasi, FILE, ALTEZZA, ORDINE, attivo, perChi, prepara, daScena, carica, quandoPronto, crea, per, get pronto() { return pronto(); }, get base() { return base; } };
 })();
 
 </script>
@@ -9474,6 +9479,548 @@ window.CONFIG = {
 
   B.BICI = calcola(CODICE);        // (nome di prima) le misure della bici dell'avatar di codice
   B.Bici = { RAPPORTO, RR, PED, CODICE, COL, calcola, tagliaDi, crea, libera, monta, smonta, aggiorna, caviglia, suola, get materiale() { materiali(); return matBici; }, get faro() { materiali(); return matFaro; } };
+})();
+
+</script>
+<script>
+/* =====================================================================
+   THE BORG - KIT AVATAR (B3.AvatarKit): i due avatar ufficiali di Meshy e i loro capi.
+   DUE SISTEMI INDIPENDENTI (decisione di Boris, 10/12/2026):
+   - 'F' = corpo femminile (modelli/avatar/F/CORPO-F.glb), capi F-XXX-NN fatti solo su di lei;
+   - 'M' = corpo maschile  (modelli/avatar/M/CORPO-M.glb), capi M-XXX-NN fatti solo su di lui.
+   Ogni sistema usa il SUO scheletro originale. In comune c'e' solo la libreria delle animazioni pulite
+   (modelli/avatar/animazioni.glb: solo rotazioni + bacino, riscalato qui sull'altezza del bacino di chi la usa).
+   Un capo di un sistema non si mette sull'altro: indossa() lo rifiuta.
+
+   Come si evitano le compenetrazioni: ogni vertice (corpo e capi) ha la sua zona (_ZONA). Ogni capo dichiara le zone
+   che copre: quelle zone del corpo, e dei capi di strato piu' basso, non si disegnano (discard nello shader).
+   Pelle e unghie: maschera (R pelle, G unghie) letta dallo shader, colori con tingiPelle() e unghie().
+   Punti di aggancio: nodi 'aggancio-<nome>' figli delle ossa (aggancia()).
+
+   Nel gioco lo usa avatar-nuovo.js (B.AvatarNuovo, B.CFG.avatarModello = 'kit'); lo usano anche le prove e prova-avatar.html.
+   ===================================================================== */
+(function () {
+  'use strict';
+  const T = window.THREE, B = window.B3 = window.B3 || {};
+  const BASE = 'modelli/avatar/';
+  const SISTEMI = ['F', 'M'];
+  const ZONE = ['testa', 'collo', 'petto', 'pancia', 'bacino', 'coscia-alta', 'coscia', 'polpaccio', 'caviglia', 'piede',
+    'braccio-alto', 'braccio', 'avambraccio', 'mano'];
+  const STRATI = { pelle: 0, aderente: 1, normale: 2, spesso: 3, esterno: 4 };
+  const cache = {};                  // url -> Promise(gltf)
+  const clipPronte = {};             // sistema -> nome -> AnimationClip col bacino riscalato
+  let loader = null;
+
+  function scarica(url) {
+    if (cache[url]) return cache[url];
+    loader = loader || new T.GLTFLoader();
+    return (cache[url] = new Promise((ok, ko) => loader.load(url, ok, undefined, ko)));
+  }
+  const texLoader = () => new T.TextureLoader();
+  const maschere = {};
+  function caricaMaschera(sistema, file) {
+    if (maschere[sistema]) return maschere[sistema];
+    return (maschere[sistema] = new Promise(ok => texLoader().load(BASE + sistema + '/' + file, t => { t.flipY = false; ok(t); }, undefined, () => ok(null))));
+  }
+
+  /* bit delle zone: numero intero (14 zone stanno comode in un float) */
+  const bit = nomi => (nomi || []).reduce((s, n) => { const i = ZONE.indexOf(n); return i < 0 ? s : s | (1 << i); }, 0);
+
+  /* shader comune: zone nascoste (+ per il corpo: pelle e unghie dalla maschera) */
+  function preparaMateriale(m, corpo) {
+    m = m.clone();
+    const u = { uNascoste: { value: 0 }, uMaschera: { value: null }, uPelle: { value: new T.Color(1, 1, 1) }, uUnghie: { value: new T.Color(1, 1, 1) },
+      uUnghieOn: { value: 0 }, uUnghieRug: { value: 0.25 }, uRovescio: { value: 0 } };
+    m.userData.kit = u;
+    m.onBeforeCompile = sh => {
+      Object.assign(sh.uniforms, u);
+      sh.vertexShader = 'attribute float _zona;\nuniform float uNascoste;\nvarying float vNasc;\n' + sh.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\n  vNasc = mod(floor((uNascoste + 0.5) / exp2(floor(_zona + 0.5))), 2.0);');
+      let f = 'varying float vNasc;\nuniform float uRovescio;\n' + sh.fragmentShader;
+      f = f.replace('#include <clipping_planes_fragment>', 'if (vNasc > 0.5) discard;\n#include <clipping_planes_fragment>');
+      if (corpo) {
+        f = 'uniform sampler2D uMaschera;\nuniform vec3 uPelle;\nuniform vec3 uUnghie;\nuniform float uUnghieOn;\nuniform float uUnghieRug;\n' + f;
+        f = f.replace('#include <map_fragment>', `#include <map_fragment>
+  vec3 kitM = texture2D(uMaschera, vUv).rgb;
+  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * uPelle, kitM.r);
+  float kitL = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
+  diffuseColor.rgb = mix(diffuseColor.rgb, uUnghie * (0.75 + 0.35 * kitL), kitM.g * uUnghieOn);`)
+          .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = mix(roughnessFactor, uUnghieRug, kitM.g * uUnghieOn);');
+      }
+      // prova dei buchi: l'interno del corpo (facce di dietro) in magenta
+      f = f.replace('#include <dithering_fragment>', '#include <dithering_fragment>\n  if (uRovescio > 0.5 && !gl_FrontFacing) gl_FragColor = vec4(1.0, 0.0, 1.0, 1.0);');
+      sh.fragmentShader = f;
+    };
+    m.customProgramCacheKey = () => 'kit' + (corpo ? 'C' : 'O');
+    return m;
+  }
+
+  /* copia di una scena con la pelle (SkeletonUtils.clone non c'e' nel nostro three r150 a script) */
+  function clona(radice) {
+    const copia = radice.clone(true), sorg = {}, dest = {};
+    radice.traverse(o => { sorg[o.uuid] = o; }); const coppie = [];
+    (function giu(a, b) { coppie.push([a, b]); a.children.forEach((c, i) => giu(c, b.children[i])); })(radice, copia);
+    const mappa = new Map(coppie);
+    coppie.forEach(([a, b]) => {
+      if (!a.isSkinnedMesh) return;
+      const ossa = a.skeleton.bones.map(o => mappa.get(o));
+      b.bind(new T.Skeleton(ossa, a.skeleton.boneInverses), a.bindMatrix);
+    });
+    return copia;
+  }
+
+  /* clip della libreria pronta per un sistema: bacino * altezza del suo bacino */
+  function clip(sistema, nome, libreria, anca) {
+    clipPronte[sistema] = clipPronte[sistema] || {};
+    if (clipPronte[sistema][nome]) return clipPronte[sistema][nome];
+    const src = libreria.animations.find(a => a.name === nome); if (!src) return null;
+    const c = src.clone();
+    c.tracks.forEach(t => { if (/Hips\.position$/.test(t.name)) for (let i = 0; i < t.values.length; i++) t.values[i] *= anca; });
+    c.userData = { giro: comeRipetere(c) };
+    return (clipPronte[sistema][nome] = c);
+  }
+
+  /* Come si ripete una clip, cosi' non scatta mai: le transizioni (alzarsi, sedersi) una volta sola e ferme alla fine;
+     le clip che finiscono in una posa diversa da quella d'inizio (giuntura > 6 gradi o 2 cm) avanti e indietro;
+     le altre (camminata, corsa, balli fatti per ripetersi) normali. */
+  function comeRipetere(c) {
+    if (/Transition/i.test(c.name)) return 'una';
+    let giuntura = 0;
+    for (const t of c.tracks) {
+      const v = t.values, n = t.getValueSize(), a = v.slice(0, n), b = v.slice(v.length - n);
+      if (n === 4) { const d = Math.abs(a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3]); giuntura = Math.max(giuntura, 2 * Math.acos(Math.min(1, d)) / 0.105); }
+      else giuntura = Math.max(giuntura, Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) / 0.02);
+    }
+    return giuntura > 1 ? 'avanti-indietro' : 'ripeti';
+  }
+
+  async function carica(sistema) {
+    if (!SISTEMI.includes(sistema)) throw new Error('sistema sconosciuto: ' + sistema);
+    const [g, lib] = await Promise.all([scarica(BASE + sistema + '/CORPO-' + sistema + '.glb'), scarica(BASE + 'animazioni.glb')]);
+    const meta = g.scene.userData.borg;
+    const masc = await caricaMaschera(sistema, meta.maschere);
+    return { g, lib, meta, masc };
+  }
+
+  /* Crea un avatar. Restituisce { root, sistema, meta, pelle, ossa, mixer, indossa, togli, anima, aggiorna, aggancia, tingiPelle, unghie, spoglia } */
+  async function crea(sistema) { return creaDa(sistema, await carica(sistema)); }
+  /* stessa cosa ma subito, coi file gia' arrivati (dati = risultato di carica(sistema)): serve al gioco, che crea avatar a ogni passo */
+  function creaDa(sistema, dati) {
+    const { g, lib, meta, masc } = dati;
+    const root = clona(g.scene); let pelle = null; const ossa = {};
+    root.traverse(o => { if (o.isSkinnedMesh) pelle = o; if (o.isBone) ossa[o.name.replace('mixamorig', '')] = o; });
+    pelle.material = preparaMateriale(pelle.material, true); pelle.material.userData.kit.uMaschera.value = masc;
+    pelle.frustumCulled = false;
+    const mixer = new T.AnimationMixer(root);
+    const capi = {};                 // slot -> { mesh, meta }
+    let azione = null;
+
+    /* Posa che un capo aggiunge a ogni animazione (meta.posa), per ora le scarpe col tacco: piede in punta (rotazione in piu'
+       dell'osso Foot, nello spazio dell'osso), dita piatte (ToeBase all'indietro) e bacino alzato. Lo scheletro non cambia.
+       Il mixer non riscrive un osso se la sua animazione da' lo stesso valore di prima (o se non c'e' animazione): per non
+       sommare la posa due volte si ricorda il valore prima (pre) e dopo (post) e, se l'osso e' rimasto com'era, si riparte da pre. */
+    const extra = { '#bacino': { h: 0 } };   // nome osso -> { pre, post, q } ; '#bacino' -> { pre, post, h }
+    const qT = new T.Quaternion();
+    let bacinoCapi = 0;                        // quanto alzano il corpo i capi (tacchi)
+    const app = { meta: 0, ora: 0 };           // appoggio: quanto alzare/abbassare il corpo perche' i piedi tocchino terra nella clip
+    function applicaPosa(dt) {
+      app.ora += (app.meta - app.ora) * (dt === undefined ? 1 : Math.min(1, dt * 6));
+      extra['#bacino'].h = bacinoCapi + app.ora;
+      for (const nome in extra) {
+        const e = extra[nome];
+        if (nome === '#bacino') { const p = ossa.Hips.position; if (e.post && p.equals(e.post)) p.copy(e.pre); e.pre = (e.pre || new T.Vector3()).copy(p); p.y += e.h; e.post = (e.post || new T.Vector3()).copy(p); continue; }
+        const o = ossa[nome]; if (!o) continue;
+        if (e.post && o.quaternion.equals(e.post)) o.quaternion.copy(e.pre);
+        e.pre = (e.pre || new T.Quaternion()).copy(o.quaternion); o.quaternion.multiply(qT.fromArray(e.q)); e.post = (e.post || new T.Quaternion()).copy(o.quaternion);
+      }
+    }
+    function rifaiPosa() {
+      for (const nome in extra) { // torna come prima (senza la posa vecchia)
+        const e = extra[nome]; if (!e.pre) continue;
+        if (nome === '#bacino') { if (ossa.Hips.position.equals(e.post)) ossa.Hips.position.copy(e.pre); e.pre = e.post = null; continue; }
+        if (ossa[nome] && ossa[nome].quaternion.equals(e.post)) ossa[nome].quaternion.copy(e.pre);
+        delete extra[nome];
+      }
+      bacinoCapi = 0;
+      Object.values(capi).forEach(c => {
+        const ps = c.meta.posa; if (!ps) return;
+        Object.entries(ps.ossa || {}).forEach(([n, q]) => { extra[n] = { q }; });
+        bacinoCapi += ps.bacino || 0;
+      });
+      if (azione) app.meta = app.ora = appoggio(azione.getClip());
+      applicaPosa();
+    }
+
+    /* Punti che toccano terra: a piedi nudi tallone, pianta e punta di ogni piede (presi dalla pianta del corpo a riposo);
+       con le scarpe i punti che la scarpa dichiara (meta.contatti: punta del tacco e suola davanti). Nello spazio dell'osso. */
+    root.updateMatrixWorld(true);
+    const nudi = (() => {
+      const P = pelle.geometry.attributes.position, Z = pelle.geometry.attributes._zona, zp = ZONE.indexOf('piede'), r = {};
+      for (const [lato, sg] of [['Left', 1], ['Right', -1]]) {
+        let tal = null, pun = null; const v = new T.Vector3();
+        for (let i = 0; i < P.count; i++) { if (Math.round(Z.getX(i)) !== zp) continue; v.fromBufferAttribute(P, i); if (v.x * sg <= 0 || v.y > 0.02) continue;
+          if (!tal || v.z < tal.z) tal = v.clone(); if (!pun || v.z > pun.z) pun = v.clone(); }
+        const F = ossa[lato + 'Foot'], Tb = ossa[lato + 'ToeBase'], tb = Tb.getWorldPosition(new T.Vector3());
+        r[lato] = [[F, F.worldToLocal(new T.Vector3(tal.x, 0, tal.z))], [Tb, Tb.worldToLocal(new T.Vector3(tb.x, 0, tb.z))], [Tb, Tb.worldToLocal(new T.Vector3(pun.x, 0, pun.z))]];
+      }
+      return r;
+    })();
+    function puntiAppoggio() {
+      const sc = Object.values(capi).find(c => c.meta.contatti);
+      if (!sc) return [...nudi.Left, ...nudi.Right];
+      const r = []; for (const lato of ['Left', 'Right']) { const k = sc.meta.contatti[lato]; r.push([ossa[lato + 'Foot'], new T.Vector3().fromArray(k.tacco)], [ossa[lato + 'ToeBase'], new T.Vector3().fromArray(k.punta)]); }
+      return r;
+    }
+    /* Di quanto spostare il corpo in su (o in giu') perche' nella clip il punto piu' basso dei piedi tocchi il pavimento.
+       Si prova la clip in 24 istanti (con la posa dei capi), poi si rimettono le ossa com'erano. */
+    const cacheApp = {};
+    function campioni(c) {
+      if (c.userData.campioni) return c.userData.campioni;
+      return (c.userData.campioni = c.tracks.map(t => { const pt = T.PropertyBinding.parseTrackName(t.name); return { nome: pt.nodeName.replace('mixamorig', ''), prop: pt.propertyName, f: t.createInterpolant() }; })
+        .filter(x => x.prop === 'quaternion' || (x.prop === 'position' && x.nome === 'Hips')));
+    }
+    function appoggio(c) {
+      const sc = Object.values(capi).find(x => x.meta.contatti), k = c.uuid + '|' + (sc ? sc.meta.codice : '');
+      if (cacheApp[k] !== undefined) return cacheApp[k];
+      const tutte = Object.values(ossa), qs = tutte.map(o => o.quaternion.clone()), hp = ossa.Hips.position.clone(), cs = campioni(c), punti = puntiAppoggio(), v = new T.Vector3();
+      let min = 1e9;
+      for (let i = 0; i < 24; i++) {
+        const t = c.duration * i / 23;
+        cs.forEach(x => { const o = ossa[x.nome]; if (!o) return; const val = x.f.evaluate(t); if (x.prop === 'quaternion') o.quaternion.fromArray(val); else o.position.fromArray(val); });
+        for (const nome in extra) { if (nome !== '#bacino' && ossa[nome]) ossa[nome].quaternion.multiply(qT.fromArray(extra[nome].q)); }
+        ossa.Hips.position.y += bacinoCapi;
+        root.updateMatrixWorld(true);
+        const inv = new T.Matrix4().copy(root.matrixWorld).invert();
+        punti.forEach(([o, p]) => { v.copy(p).applyMatrix4(o.matrixWorld).applyMatrix4(inv); if (v.y < min) min = v.y; });
+      }
+      tutte.forEach((o, i) => o.quaternion.copy(qs[i])); ossa.Hips.position.copy(hp); root.updateMatrixWorld(true);
+      return (cacheApp[k] = /Transition/i.test(c.name) ? 0 : -min);
+    }
+
+    function aggiornaZone() {
+      const lista = Object.values(capi), coperte = lista.reduce((s, c) => s | bit(c.meta.zone), 0);
+      pelle.material.userData.kit.uNascoste.value = coperte;
+      lista.forEach(c => { // un capo nasconde le sue zone coperte da capi di strato piu' alto
+        const sopra = lista.filter(d => d !== c && (STRATI[d.meta.strato] || 0) > (STRATI[c.meta.strato] || 0)).reduce((s, d) => s | bit(d.meta.zone), 0);
+        c.mesh.traverse(o => { if (o.material && o.material.userData.kit) o.material.userData.kit.uNascoste.value = sopra; });
+      });
+      // cosplay: spegne gli slot che dichiara
+      const cos = lista.find(c => c.meta.slot === 'cosplay'), spenti = new Set(cos ? cos.meta.spegne || [] : []);
+      lista.forEach(c => { c.mesh.visible = !spenti.has(c.meta.slot); });
+    }
+
+    async function indossa(url) {
+      const gi = await scarica(url), m = gi.scene.userData.borg;
+      if (!m || m.tipo !== 'oggetto') throw new Error('non e\' un oggetto del kit: ' + url);
+      if (m.sistema !== sistema) throw new Error(`${m.codice} e' del sistema ${m.sistema}, questo avatar e' ${sistema}`);
+      togli(m.slot);
+      let mesh;
+      if (m.aggancio) { // oggetto rigido su un punto di aggancio
+        mesh = gi.scene.clone(true); const p = aggancia(m.aggancio, mesh); if (!p) throw new Error('aggancio mancante: ' + m.aggancio);
+      } else {
+        mesh = new T.Group(); mesh.name = m.codice;
+        gi.scene.traverse(o => {
+          if (!o.isSkinnedMesh) return;
+          const sk = new T.Skeleton(o.skeleton.bones.map(b => root.getObjectByName(b.name)), o.skeleton.boneInverses);
+          const s = new T.SkinnedMesh(o.geometry, preparaMateriale(o.material, false)); s.frustumCulled = false;
+          s.bind(sk, pelle.bindMatrix); mesh.add(s);
+        });
+        root.add(mesh);
+      }
+      capi[m.slot] = { mesh, meta: m };
+      aggiornaZone(); rifaiPosa();
+      return m;
+    }
+    function togli(slot) {
+      const c = capi[slot]; if (!c) return;
+      c.mesh.parent && c.mesh.parent.remove(c.mesh);
+      c.mesh.traverse(o => { if (o.material && o.material.userData.kit) o.material.dispose(); });
+      delete capi[slot]; aggiornaZone(); rifaiPosa();
+    }
+    function aggancia(nome, oggetto) {
+      const p = root.getObjectByName('aggancio-' + nome); if (!p) return null;
+      p.add(oggetto); return p;
+    }
+    function anima(nome, o) {
+      o = o || {};
+      const c = clip(sistema, nome, lib, meta.anca); if (!c) return null;
+      const giro = o.unaVolta ? 'una' : c.userData.giro, a = mixer.clipAction(c); a.reset();
+      a.setLoop(giro === 'una' ? T.LoopOnce : giro === 'avanti-indietro' ? T.LoopPingPong : T.LoopRepeat); a.clampWhenFinished = giro === 'una';
+      if (azione && azione !== a && o.dissolvenza !== 0) a.crossFadeFrom(azione, o.dissolvenza || 0.25, false);
+      a.play(); azione = a; app.meta = appoggio(c); if (o.dissolvenza === 0) app.ora = app.meta; return a;
+    }
+    const av = {
+      root, sistema, meta, pelle, ossa, mixer, capi, indossa, togli, aggancia, anima,
+      clip: nome => clip(sistema, nome, lib, meta.anca),
+      animazioni: () => lib.animations.map(a => a.name),
+      aggiorna(dt) { mixer.update(dt); applicaPosa(dt); },
+      applicaPosa,                    // per chi muove le ossa da se' (il gioco): da chiamare dopo aver messo la posa delle animazioni
+      appoggio,                       // (clip) -> di quanto alzare il corpo perche' i piedi (o le scarpe) tocchino terra
+      get bacinoCapi() { return bacinoCapi; },
+      get posaExtra() { return extra; },
+      tingiPelle(colore) { const base = new T.Color().setRGB(meta.pelleBase[0] / 255, meta.pelleBase[1] / 255, meta.pelleBase[2] / 255), c = new T.Color(colore);
+        pelle.material.userData.kit.uPelle.value.setRGB(c.r / Math.max(0.05, base.r), c.g / Math.max(0.05, base.g), c.b / Math.max(0.05, base.b)); },
+      unghie(colore, lucide) { const k = pelle.material.userData.kit; if (colore == null) { k.uUnghieOn.value = 0; return; }
+        k.uUnghie.value.set(colore); k.uUnghieOn.value = 1; k.uUnghieRug.value = lucide === false ? 0.7 : 0.18; },
+      rovescio(si) { pelle.material.userData.kit.uRovescio.value = si ? 1 : 0; },   // prova dei buchi: interno del corpo in magenta
+      spoglia() { Object.keys(capi).forEach(togli); mixer.stopAllAction(); pelle.material.dispose(); },
+    };
+    return av;
+  }
+
+  B.AvatarKit = { SISTEMI, ZONE, STRATI, BASE, carica, crea, creaDa, bit, clona, scarica };
+})();
+
+</script>
+<script>
+/* =====================================================================
+   THE BORG - GLI AVATAR NUOVI NEL GIOCO (B.AvatarNuovo, dicembre 2026)
+   Boris: "Mettili proprio nel gioco". I due corpi ufficiali del kit (avatar-kit.js: F femminile, M maschile, ognuno col SUO
+   scheletro originale di Meshy) prendono il posto del pupazzetto chibi per tutti: giocatore, abitanti, Ada e Teo, clienti,
+   amici online, foto del profilo. Per ora senza vestiti (i capi arrivano col sistema di personalizzazione).
+   Si accende con B.CFG.avatarModello = 'kit' (base.js); B.AvatarChibi (avatar-chibi.js) gira le chiamate qui.
+
+   Stessa forma dell'avatar chibi, cosi' il resto del gioco non cambia: root, corpo, proxy, aggiorna(dt, vel, tempo),
+   sedT/sdrT/bicT, faiEmote, misure (per la bici), libera.
+   - Maschio/Femmina dal look (look.corpo: 0 = Maschio, 1 = Femmina, come CONFIG.avatar.corpi), pelle da look.pelle.
+   - Altezza: stessa scala per tutti e due (lui 2,1 come gli altri avatar del gioco, lei un po' piu' bassa).
+   - Camminata e corsa: le clip della libreria, ma il tempo della clip lo decide la strada fatta DAVVERO (fase += strada /
+     passo): il piede d'appoggio resta fermo per terra, niente piedi che strisciano. Fra camminata e corsa si sfuma con la
+     stessa fase. Il corpo si alza o si abbassa perche' i piedi tocchino il pavimento (appoggio del kit).
+   - Le ossa le muove questo file (niente AnimationMixer): ogni fotogramma riposo -> clip pesate -> pose a mano.
+   - Seduto: clip da seduti col bacino dove lo mettono gli altri avatar (0,25 sopra root). Sdraiato: posa di riposo
+     (root lo gira il gioco). Bici: bacino sulla sella, piedi ai pedali e mani alle manopole con la cinematica inversa
+     (due ossa per gamba e per braccio). Gesti: saluta, applaudi, ridi, evviva con le braccia guidate; balla con la clip.
+   Prova: test/avatar-nuovo.test.mjs
+   ===================================================================== */
+(function () {
+  'use strict';
+  const T = window.THREE, B = window.B3, PI = Math.PI;
+  const ALTEZZA = 2.1, K = ALTEZZA / 1.70;            // lui (1,70 m) alto come gli altri avatar; lei (1,65 m) resta piu' bassa
+  const CLIP = { F: { cammina: 'Walking@F', corre: 'Running@F', seduto: 'seduta_su_sedia@F', balla: 'Bubble_Dance@F' },
+    M: { cammina: 'Walking@M', corre: 'Running@M', seduto: 'seduto@M', balla: 'Boom_Dance@M' } };
+  const ANCA_SEDUTO = 0.28;                           // bacino sopra root da seduti (0,25 per gli altri avatar; questi hanno le gambe piu' lunghe: 3 cm in piu' e i piedi poggiano)
+  const dati = {}, studi = {}; let attesa = null;
+  const sm = x => x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x);
+  const attivo = () => !!(B.CFG && B.CFG.avatarModello === 'kit' && B.AvatarKit);
+  const pronto = () => !!(dati.F && dati.M);
+  const sistemaDi = look => (look && +look.corpo === 1) ? 'F' : 'M';
+
+  function carica() {
+    if (attesa) return attesa;
+    if (!B.AvatarKit) return (attesa = Promise.reject(new Error('B.AvatarKit mancante')));
+    attesa = Promise.all(B.AvatarKit.SISTEMI.map(s => B.AvatarKit.carica(s).then(d => {
+      // come il resto del gioco (e il chibi): luce "a scalini" (MeshToonMaterial) e niente conversione sRGB delle texture.
+      // Il materiale PBR di Meshy, senza la mappa d'ambiente, nel borgo veniva scuro e marrone.
+      d.g.scene.traverse(o => {
+        if (!o.isMesh || !o.material || o.material.isMeshToonMaterial) return;
+        const m = o.material, map = m.map; if (map) { map.encoding = T.LinearEncoding; map.anisotropy = 4; map.needsUpdate = true; }
+        const tm = new T.MeshToonMaterial({ color: 0xdedede, map: map || null, normalMap: m.normalMap || null, gradientMap: B.M ? B.M('#fff').gradientMap : null });
+        tm.name = m.name; o.material = tm;
+      });
+      dati[s] = d;
+    })));
+    attesa.catch(e => console.warn('avatar nuovi non caricati', e));
+    return attesa;
+  }
+
+  /* tracce di una clip, una volta sola: ogni traccia legge il valore all'istante t (rotazioni + posizione del bacino) */
+  function campioni(c) {
+    if (c.userData.campioni) return c.userData.campioni;
+    return (c.userData.campioni = c.tracks.map(t => { const p = T.PropertyBinding.parseTrackName(t.name); return { nome: p.nodeName.replace('mixamorig', ''), prop: p.propertyName, f: t.createInterpolant() }; })
+      .filter(x => x.prop === 'quaternion' || (x.prop === 'position' && x.nome === 'Hips')));
+  }
+
+  /* Misure di un sistema, una volta sola (con il primo avatar, a scala 1, prima che si muova): passo di camminata e corsa,
+     appoggio delle clip, bacino delle clip da seduti, misure per la bici. */
+  function studia(S, kit) {
+    if (studi[S]) return studi[S];
+    const O = kit.ossa, cl = CLIP[S], st = { clip: {} }, v = new T.Vector3();
+    kit.root.updateMatrixWorld(true);
+    const P = n => O[n].getWorldPosition(new T.Vector3());
+    const tutte = Object.values(O), qs = tutte.map(o => o.quaternion.clone()), hp = O.Hips.position.clone();
+    const posa = (c, t) => { campioni(c).forEach(x => { const o = O[x.nome]; if (!o) return; const val = x.f.evaluate(t); if (x.prop === 'quaternion') o.quaternion.fromArray(val); else o.position.fromArray(val); }); kit.root.updateMatrixWorld(true); };
+    for (const k of Object.keys(cl)) {
+      const c = kit.clip(cl[k]); if (!c) continue;
+      const s = { c, dur: c.duration, appoggio: kit.appoggio(c), passo: 0, bacino: 0 };
+      if (k === 'cammina' || k === 'corre') { // velocita' del piede d'appoggio (quello piu' basso) rispetto al corpo
+        const N = 48, vz = []; let prima = null;
+        for (let i = 0; i <= N; i++) {
+          posa(c, c.duration * i / N); const L = P('LeftToeBase'), R = P('RightToeBase'), basso = L.y < R.y ? 'L' : 'R', z = basso === 'L' ? L.z : R.z;
+          if (prima && prima.basso === basso) vz.push((z - prima.z) / (c.duration / N)); prima = { basso, z };
+        }
+        vz.sort((a, b) => a - b); const vel = -vz[Math.floor(vz.length * 0.3)];   // all'indietro, la parte ferma a terra
+        s.vel = vel; s.passo = vel * c.duration;                                // strada (m) per un giro di clip
+      }
+      if (k === 'seduto') { let y = 0; for (let i = 0; i < 8; i++) { posa(c, c.duration * i / 8); y += O.Hips.position.y / 8; } s.bacino = y; }
+      st.clip[k] = s;
+    }
+    tutte.forEach((o, i) => o.quaternion.copy(qs[i])); O.Hips.position.copy(hp); kit.root.updateMatrixWorld(true);
+    // misure per la bici (B.Bici.calcola), in unita' del gioco
+    const uL = P('LeftUpLeg'), kn = P('LeftLeg'), an = P('LeftFoot'), tb = P('LeftToeBase'), sh = P('LeftArm'), el = P('LeftForeArm'), wr = P('LeftHand'), sp = P('Spine');
+    const piede = (() => { const g = kit.pelle.geometry, Pp = g.attributes.position, Z = g.attributes._zona, zp = B.AvatarKit.ZONE.indexOf('piede'); let zmin = 1e9, zmax = -1e9, xl = 0;
+      for (let i = 0; i < Pp.count; i++) { if (Math.round(Z.getX(i)) !== zp || Pp.getX(i) <= 0) continue; v.fromBufferAttribute(Pp, i); if (v.y > 0.03) continue; zmin = Math.min(zmin, v.z); zmax = Math.max(zmax, v.z); xl = Math.max(xl, Math.abs(v.x - an.x)); }
+      return { zmin, zmax, xl }; })();
+    st.misure = { tipo: 'kit-' + S, hx: uL.x * K, anca: uL.y * K, L1: uL.distanceTo(kn) * K, L2: kn.distanceTo(an) * K, ha: an.y * K, zb: (tb.z - an.z) * K,
+      zt: (piede.zmax - an.z) * 0.9 * K, zh: (an.z - piede.zmin) * 0.9 * K, lw: piede.xl * K, sa: 0.11, spX: sh.x * K, spY: (sh.y - uL.y) * K, buY: (sp.y - uL.y) * K,
+      br: (sh.distanceTo(el) + el.distanceTo(wr) + 0.07) * K, lean: 0.24, libero: true };
+    // orientamento a riposo del piede rispetto al corpo (per posarlo piatto sul pedale)
+    st.piedeRiposo = { Left: O.LeftFoot.getWorldQuaternion(new T.Quaternion()), Right: O.RightFoot.getWorldQuaternion(new T.Quaternion()) };
+    st.palmo = wr.distanceTo(el) * 0.0 + 0.07;      // dal polso al centro del palmo (m)
+    return (studi[S] = st);
+  }
+
+  /* ---------- cinematica inversa a due ossa (nel mondo) ---------- */
+  const qI = new T.Quaternion(), qd = new T.Quaternion(), qp = new T.Quaternion(), qx = new T.Quaternion();
+  const va = new T.Vector3(), vb = new T.Vector3(), vc = new T.Vector3(), vd = new T.Vector3(), ve = new T.Vector3(), vf = new T.Vector3(), vg = new T.Vector3();
+  /* gira l'osso (nel mondo) di q, solo per la parte w */
+  function giraMondo(o, q, w) {
+    qd.copy(qI).slerp(q, w); o.parent.getWorldQuaternion(qp);
+    qx.copy(qp).invert().multiply(qd).multiply(qp); o.quaternion.premultiply(qx); o.updateMatrixWorld(true);
+  }
+  function verso(o, da, a, w) { qx.setFromUnitVectors(da, a); giraMondo(o, qx.clone(), w); }
+  /* A (spalla/anca) -> Bo (gomito/ginocchio) -> C (polso/caviglia): C va su bersaglio (mondo), il gomito verso polo */
+  function ik(A, Bo, C, bersaglio, polo, w) {
+    if (w < 0.002) return;
+    A.getWorldPosition(va); Bo.getWorldPosition(vb); C.getWorldPosition(vc);
+    const lab = va.distanceTo(vb), lbc = vb.distanceTo(vc);
+    vd.subVectors(bersaglio, va); const d = Math.max(Math.abs(lab - lbc) + 1e-4, Math.min((lab + lbc) * 0.999, vd.length())); vd.normalize();
+    ve.copy(polo).addScaledVector(vd, -polo.dot(vd)); if (ve.lengthSq() < 1e-8) ve.set(0, 0, 1); ve.normalize();
+    const ca = Math.max(-1, Math.min(1, (lab * lab + d * d - lbc * lbc) / (2 * lab * d))), sa = Math.sqrt(1 - ca * ca);
+    vf.copy(va).addScaledVector(vd, lab * ca).addScaledVector(ve, lab * sa);                       // dove va il gomito
+    verso(A, vg.subVectors(vb, va).normalize().clone(), vf.clone().sub(va).normalize(), w);
+    Bo.getWorldPosition(vb); C.getWorldPosition(vc);
+    const fine = va.clone().addScaledVector(vd, d);
+    verso(Bo, vg.subVectors(vc, vb).normalize().clone(), fine.sub(vb).normalize(), w);
+  }
+
+  /* ---------- un avatar ---------- */
+  function crea(look) {
+    if (!pronto()) return null;
+    look = look || {};
+    const S = sistemaDi(look), kit = B.AvatarKit.creaDa(S, dati[S]), st = studia(S, kit), O = kit.ossa;
+    kit.root.scale.setScalar(K);
+    const root = new T.Group(), corpo = new T.Group(); root.add(corpo); corpo.add(kit.root);
+    kit.pelle.castShadow = true; kit.pelle.receiveShadow = false; kit.pelle.name = 'avatar-nuovo';
+    const pelli = (B.CFG.avatar && B.CFG.avatar.pelli) || []; if (look.pelle !== undefined && pelli[look.pelle]) kit.tingiPelle(pelli[look.pelle]);
+    // area invisibile per toccare l'avatar (uguale a quella degli altri avatar)
+    const proxy = new T.Mesh(new T.CylinderGeometry(0.5, 0.5, 2.3, 8), new T.MeshBasicMaterial()); proxy.position.y = 1.15; proxy.visible = false; proxy.userData.avatar = true; root.add(proxy);
+
+    /* posa da fermi: le braccia del modello sono aperte "ad A" (per il rig): le abbasso lungo i fianchi e piego appena i gomiti.
+       Diventa la posa di riposo da cui partono tutte le altre (le clip la sostituiscono dove animano le braccia). */
+    kit.root.updateMatrixWorld(true);
+    for (const [lato, sg] of [['Left', 1], ['Right', -1]]) {
+      giraMondo(O[lato + 'Arm'], new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 0, 1), -sg * 0.30), 1);
+      giraMondo(O[lato + 'ForeArm'], new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), -0.18), 1);
+    }
+    const nomi = Object.keys(O).filter(n => O[n].isBone), R = nomi.map(n => O[n].quaternion.clone()), HP0 = O.Hips.position.clone();
+    const ix = {}; nomi.forEach((n, i) => { ix[n] = i; });
+    const Q = nomi.map(() => new T.Quaternion()), HP = new T.Vector3(), tq = new T.Quaternion(), tv = new T.Vector3();
+    function mescola(s, t, w) {
+      if (!s || w < 0.002) return;
+      campioni(s.c).forEach(x => { const i = ix[x.nome]; if (i === undefined) return; const val = x.f.evaluate(t);
+        if (x.prop === 'quaternion') Q[i].slerp(tq.fromArray(val), w); else HP.lerp(tv.fromArray(val), w); });
+    }
+    const av = { chibi: true, kit: true, sistema: S, corporatura: S === 'F' ? 1 : 0, parti: { busto: O.Spine2, bL: O.LeftArm, bR: O.RightArm, gL: O.LeftUpLeg, gR: O.RightUpLeg },
+      root, corpo, testa: O.Head, proxy, pelle: kit.pelle, ossa: O, avatarKit: kit,
+      fase: 0, e: 0, sed: 0, sedT: 0, sdr: 0, sdrT: 0, emote: null, bic: 0, bicT: 0, fb: 0, tappeto: false, p: B.paletteDa ? B.paletteDa(look) : null, look: Object.assign({}, look),
+      misure: st.misure };
+    O.LeftUpLeg.userData.gin = O.LeftLeg; O.RightUpLeg.userData.gin = O.RightLeg; O.LeftArm.userData.go = O.LeftForeArm; O.RightArm.userData.go = O.RightForeArm;
+    const G = { ok: false, ux: 0, uz: 0, sp: 0, mv: 0, run: 0, phi: 0, app: 0 };
+    av.passo = G;
+    const W = { cammina: st.clip.cammina, corre: st.clip.corre, seduto: st.clip.seduto, balla: st.clip.balla };
+    const altroAsse = new T.Vector3();
+
+    av.aggiorna = function (dt, vel, tempo) {
+      dt = dt || 0; vel = vel || 0; tempo = tempo || 0;
+      av.e += (Math.min(1, vel / B.CFG.velocita) - av.e) * Math.min(1, dt * 10);
+      /* strada fatta davvero (in unita' dell'avatar) */
+      const rp = root.position, sc = root.scale.x || 1;
+      let dx = rp.x - G.ux, dz = rp.z - G.uz; G.ux = rp.x; G.uz = rp.z;
+      if (!G.ok || dx * dx + dz * dz > (0.7 + vel * dt * 3) * (0.7 + vel * dt * 3)) { G.ok = true; dx = dz = 0; }    // primo giro o salto (cambio stanza)
+      let dist = Math.hypot(dx, dz); if (av.tappeto && vel > 0.05) dist = vel * dt;                                  // anteprime: il terreno scorre sotto
+      dist /= sc;
+      av.sed += (av.sedT - av.sed) * Math.min(1, dt * 8); av.sdr += (av.sdrT - av.sdr) * Math.min(1, dt * 5); av.bic += (av.bicT - av.bic) * Math.min(1, dt * 5);
+      const bs = B.Bici ? B.Bici.aggiorna(av, dt, vel) : null, bc = bs ? sm(av.bic) : 0;
+      const fermi = Math.max(sm(av.sed), sm(av.sdr), bc);
+      if (dt > 0) G.sp += (dist / dt * (1 - fermi) - G.sp) * Math.min(1, dt * 10);
+      const ms = G.sp / K;                                                                    // metri al secondo del corpo
+      G.mv += (sm(ms / 0.35) - G.mv) * Math.min(1, dt * 9); G.run += (sm((ms - 1.9) / 1.6) - G.run) * Math.min(1, dt * 6);
+      const mv = G.mv * (1 - fermi), run = G.run, passo = ((W.cammina ? W.cammina.passo : 1.4) * (1 - run) + (W.corre ? W.corre.passo : 3) * run) * K;
+      if (mv > 0.01) { G.phi = (G.phi + dist / passo) % 1; }
+      av.fase = 2 * PI * G.phi;
+      /* posa: riposo -> camminata/corsa -> seduto -> sdraiato (riposo) -> ballo */
+      for (let i = 0; i < Q.length; i++) Q[i].copy(R[i]); HP.copy(HP0);
+      if (W.cammina) mescola(W.cammina, G.phi * W.cammina.dur, mv);
+      if (W.corre) mescola(W.corre, G.phi * W.corre.dur, mv * run);
+      let su = ((W.cammina ? W.cammina.appoggio : 0) * (1 - run) + (W.corre ? W.corre.appoggio : 0) * run) * mv;
+      // da fermi: respiro
+      const fermo = 1 - mv;
+      const ws = sm(av.sed) * (1 - bc);
+      if (W.seduto && ws > 0.002) { const d = W.seduto.dur, u = (tempo * 0.5) % (2 * d), t = u < d ? u : 2 * d - u; mescola(W.seduto, t, ws); su += ((ANCA_SEDUTO / K - W.seduto.bacino) - su) * ws; }
+      const wl = sm(av.sdr) * (1 - bc);
+      if (wl > 0.002) { for (let i = 0; i < Q.length; i++) Q[i].slerp(R[i], wl); HP.lerp(HP0, wl); su *= 1 - wl; }
+      // emote
+      const em = av.emote; let we = 0;
+      if (em) {
+        if (vel > 0.3 || av.sed > 0.3 || av.sdr > 0.3 || bc > 0.3) av.emote = null;
+        else { em.t += dt; if (em.t >= em.dur) av.emote = null; else we = Math.min(1, em.t / 0.25, (em.dur - em.t) / 0.3); }
+      }
+      if (em && av.emote && em.tipo === 'balla' && W.balla) { mescola(W.balla, em.t % W.balla.dur, we); su += (W.balla.appoggio - su) * we; }
+      // in bici: posa di riposo per il corpo, poi gambe e braccia con la cinematica inversa
+      if (bc > 0.002) { for (let i = 0; i < Q.length; i++) Q[i].slerp(R[i], bc); HP.lerp(HP0, bc); su *= 1 - bc; }
+      G.app += (su - G.app) * Math.min(1, dt * 8 + (G.ok && dt === 0 ? 1 : 0));
+      for (let i = 0; i < Q.length; i++) O[nomi[i]].quaternion.copy(Q[i]);
+      O.Hips.position.copy(HP); O.Hips.position.y += G.app;
+      // respiro e piccoli movimenti da fermi (sopra la posa)
+      const resp = Math.sin(tempo * 2.1);
+      if (fermo > 0.01) { O.Spine1.rotateX(resp * 0.012 * fermo); O.Neck.rotateX(-resp * 0.008 * fermo); }
+      /* corpo: in bici il bacino va sulla sella; nei gesti saltella */
+      corpo.position.set(0, 0, 0); corpo.rotation.set(0, 0, 0);
+      if (bc > 0.002) { corpo.position.set(bs.cx * bc, bs.cy * bc, bs.cz * bc); corpo.rotation.z = bs.rz * bc; }
+      if (av.emote && we > 0) {
+        const te = av.emote.t, A = Math.abs;
+        if (av.emote.tipo === 'ridi') corpo.position.y += A(Math.sin(te * 15)) * 0.04 * we;
+        if (av.emote.tipo === 'applaudi') corpo.position.y += A(Math.sin(te * 6.5)) * 0.025 * we;
+        if (av.emote.tipo === 'evviva') { const u = (te % 0.8) / 0.8; corpo.position.y += 4 * 0.35 * u * (1 - u) * we; }
+      }
+      if (!(bc > 0.002 || (av.emote && we > 0))) return;
+      root.updateWorldMatrix(true, true);
+      const asse = (x, y, z) => altroAsse.set(x, y, z).transformDirection(root.matrixWorld);
+      const punto = (x, y, z) => new T.Vector3(x, y, z).applyMatrix4(root.matrixWorld);
+      const rq = root.getWorldQuaternion(new T.Quaternion());
+      if (bc > 0.002) {
+        // busto in avanti con la piega della bici, testa che guarda avanti
+        const dx3 = asse(1, 0, 0).clone();
+        ['Spine', 'Spine1', 'Spine2'].forEach(n => giraMondo(O[n], new T.Quaternion().setFromAxisAngle(dx3, bs.piega / 3), bc));
+        giraMondo(O.Spine, new T.Quaternion().setFromAxisAngle(asse(0, 1, 0).clone(), bs.by), bc);
+        giraMondo(O.Neck, new T.Quaternion().setFromAxisAngle(dx3, -0.8 * bs.piega), bc);
+        giraMondo(O.Head, new T.Quaternion().setFromAxisAngle(asse(0, 1, 0).clone(), bs.ty), bc);
+        for (const [lato, f, sg] of [['Left', bs.L, 1], ['Right', bs.R, -1]]) {
+          ik(O[lato + 'UpLeg'], O[lato + 'Leg'], O[lato + 'Foot'], punto(f.x, f.y, f.z), asse(sg * 0.15, 0.1, 1).clone().normalize(), bc);
+          // piede piatto sul pedale: orientamento a riposo, poi giro (dy), punta (th) e piega (rz)
+          const voluto = rq.clone().multiply(new T.Quaternion().setFromEuler(new T.Euler(f.th, f.dy, f.rz, 'YXZ'))).multiply(st.piedeRiposo[lato]);
+          const o = O[lato + 'Foot']; o.parent.getWorldQuaternion(qp); const loc = qp.clone().invert().multiply(voluto); o.quaternion.slerp(loc, bc); o.updateMatrixWorld(true);
+        }
+        for (const [lato, m, sg] of [['Left', bs.mL, 1], ['Right', bs.mR, -1]])
+          ik(O[lato + 'Arm'], O[lato + 'ForeArm'], O[lato + 'Hand'], punto(m.x, m.y + 0.02, m.z - st.palmo * K), asse(sg * 0.7, -0.5, -0.5).clone().normalize(), bc);
+      }
+      if (av.emote && we > 0) {
+        const te = av.emote.t, tipo = av.emote.tipo, polo = sg => asse(sg * 0.8, -0.5, -0.3).clone().normalize();
+        const mano = (lato, x, y, z) => ik(O[lato + 'Arm'], O[lato + 'ForeArm'], O[lato + 'Hand'], punto(x, y, z), polo(lato === 'Left' ? 1 : -1), we);
+        if (tipo === 'saluta') { mano('Right', -0.42 + Math.sin(te * 9) * 0.14, 2.3, 0.12); giraMondo(O.Head, new T.Quaternion().setFromAxisAngle(asse(0, 0, 1).clone(), 0.12), we); }
+        else if (tipo === 'applaudi') { const c = 0.5 + 0.5 * Math.sin(te * 13); mano('Left', 0.05 + 0.1 * c, 1.42, 0.42); mano('Right', -0.05 - 0.1 * c, 1.42, 0.42); }
+        else if (tipo === 'ridi') { mano('Left', 0.16, 1.2, 0.3); mano('Right', -0.16, 1.2, 0.3); giraMondo(O.Neck, new T.Quaternion().setFromAxisAngle(asse(1, 0, 0).clone(), -0.3), we); }
+        else if (tipo === 'evviva') { mano('Left', 0.4, 2.6, 0.08); mano('Right', -0.4, 2.6, 0.08); }
+      }
+    };
+    av.faiEmote = function (tipo, dur) { av.emote = { tipo, t: 0, dur: dur || 3 }; };
+    av.libera = function () { if (av.bk && B.Bici) B.Bici.smonta(av, true); kit.pelle.skeleton.dispose(); kit.spoglia(); proxy.geometry.dispose(); proxy.material.dispose(); };
+    av.aggiorna(0, 0, 0);
+    return av;
+  }
+
+  B.AvatarNuovo = { ALTEZZA, K, CLIP, attivo, pronto, carica, crea, sistemaDi, get studi() { return studi; } };
 })();
 
 </script>
