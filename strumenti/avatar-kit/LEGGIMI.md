@@ -49,6 +49,21 @@ Per aggiungere nuove animazioni di Meshy basta passarle in coda. Per escludere u
 
 Boris guarda il foglio e decide sì o no.
 
+## Scarpe (`adatta-scarpe.mjs`): il primo capo vero è F-SCA-01, i tacchi F05
+
+Regole di Boris: corpo, scheletro e proporzioni non si toccano; la scarpa si sposta, si ruota e si scala in modo uniforme (niente deformazioni, stesso design e colori); destra e sinistra simmetriche.
+
+- Meshy di solito dà **una scarpa sola**. L'altra è la sua copia allo specchio (`"lato"` dice quale c'è nel file, `"avanti"` dove punta la punta).
+- **Scarpe col tacco** (scelta di Boris: "piede in posa da tacco"). Il piede si mette in punta come una persona vera: l'osso Foot gira di `"piede"` radianti, l'osso ToeBase gira all'indietro dello stesso angolo (dita piatte) e il bacino sale finché la suola tocca terra. Lo scheletro non cambia. Il file porta la posa in `extras.borg.posa` e `B3.AvatarKit` la aggiunge a ogni animazione. Le inverse bind matrix del piede nel file sono quelle della posa da tacco.
+- **Pesi**: dietro la pianta va su Foot, davanti su ToeBase (le dita), con 3,5 cm sfumati in mezzo.
+- **Piedi a terra**: `extras.borg.contatti` dice quali punti toccano terra (punta del tacco, suola davanti). Il kit li usa per alzare o abbassare il corpo in ogni clip (`appoggio`): vale anche a piedi nudi (la camminata originale galleggiava di 3 cm).
+- **Misure**: `scala`, `piede` e `appoggio` si trovano provando nel browser. I piedi degli avatar sono grossi (27 × 12 cm, stile giocattolo), quindi le scarpe vanno più grandi del "vero" perché il cinturino davanti passi sopra le dita e non dentro. Per F05: scala 0,17, piede 45,8°, bacino +6,7 cm.
+- **Collaudo**: `node strumenti/avatar-kit/collauda-scarpe.cjs <cartella-foto> modelli/avatar/F/F-SCA-01.glb [sorgente-leggera.glb]`. Fa le foto da ferma e in 10 pose, e scrive `collaudo-scarpe.json` con l'altezza della suola dal pavimento (mm) e `piantaSulVuoto` (%: l'arco del piede sopra il vuoto, ~8% è normale nei sandali col tacco).
+
+```
+node strumenti/avatar-kit/adatta-scarpe.mjs strumenti/avatar-kit/capi/F-SCA-01/scheda.json
+```
+
 ## Zone del corpo (`_ZONA`)
 `testa collo petto pancia bacino coscia-alta coscia polpaccio caviglia piede braccio-alto braccio avambraccio mano`
 

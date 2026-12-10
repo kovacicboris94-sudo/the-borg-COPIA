@@ -20,9 +20,10 @@ export const CATEGORIE = { CAP: 'capelli', TOP: 'busto-1', FEL: 'busto-2', MAG: 
   SCA: 'piedi', ACC: null, UNG: 'unghie', COS: 'cosplay' };
 export const CODICE = /^[FM]-(CAP|TOP|FEL|MAG|GIA|PAN|JEA|GON|LEG|SCA|ACC|UNG|COS)-\d{2,3}$/;
 
-/* Budget per il telefono (triangoli; texture lato massimo) */
+/* Budget per il telefono (triangoli; texture lato massimo). Piedi: per il paio (i tacchi F05 hanno fibbia e cinturini sottili:
+   sotto 4000 triangoli per scarpa si rovinano). */
 export const BUDGET = { corpo: [10000, 1024], capelli: [4000, 512], 'busto-1': [3000, 512], 'busto-2': [3000, 512], 'busto-3': [3000, 512], gambe: [2500, 512],
-  piedi: [1500, 512], testa: [1500, 512], viso: [1500, 256], collo: [1500, 256], mani: [1500, 256], schiena: [1500, 512], polsi: [1500, 256], cosplay: [12000, 1024] };
+  piedi: [8000, 1024], testa: [1500, 512], viso: [1500, 256], collo: [1500, 256], mani: [1500, 256], schiena: [1500, 512], polsi: [1500, 256], cosplay: [12000, 1024] };
 
 export const AGGANCI = ['testa-cima', 'fronte', 'occhi', 'orecchio-sx', 'orecchio-dx', 'collo', 'petto', 'schiena', 'vita',
   'polso-sx', 'polso-dx', 'mano-sx', 'mano-dx', 'caviglia-sx', 'caviglia-dx'];
