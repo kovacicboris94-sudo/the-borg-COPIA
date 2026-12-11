@@ -41,11 +41,19 @@
   /* bit delle zone: numero intero (14 zone stanno comode in un float) */
   const bit = nomi => (nomi || []).reduce((s, n) => { const i = ZONE.indexOf(n); return i < 0 ? s : s | (1 << i); }, 0);
 
-  /* shader comune: zone nascoste (+ per il corpo: pelle e unghie dalla maschera) */
-  function preparaMateriale(m, corpo) {
+  /* shader comune: zone nascoste (+ per il corpo: pelle e unghie dalla maschera; + per i capelli: vedi shaderCapelli) */
+  function preparaMateriale(m, corpo, capelli) {
     m = m.clone();
     const u = { uNascoste: { value: 0 }, uMaschera: { value: null }, uPelle: { value: new T.Color(1, 1, 1) }, uUnghie: { value: new T.Color(1, 1, 1) },
       uUnghieOn: { value: 0 }, uUnghieRug: { value: 0.25 }, uRovescio: { value: 0 } };
+    if (capelli) {
+      u.uCapelli = { value: new T.Color(0.23, 0.15, 0.09) }; u.uCapRiflesso = { value: 1 };
+      // la texture dei capelli e' un dato (chiaro/scuro dei fili + trasparenza), non un colore: niente conversione sRGB
+      if (m.map && m.map.encoding !== T.LinearEncoding) { m.map.encoding = T.LinearEncoding; m.map.anisotropy = 8; m.map.needsUpdate = true; }
+      m.side = T.DoubleSide; m.transparent = false; m.alphaTest = 0; m.alphaToCoverage = true; if (m.color) m.color.setRGB(1, 1, 1);
+      if ('roughness' in m) { m.roughness = 1; m.metalness = 0; }
+      m.extensions = Object.assign({}, m.extensions, { derivatives: true });
+    }
     m.userData.kit = u;
     m.onBeforeCompile = sh => {
       Object.assign(sh.uniforms, u);
@@ -65,9 +73,56 @@
       // prova dei buchi: l'interno del corpo (facce di dietro) in magenta
       f = f.replace('#include <dithering_fragment>', '#include <dithering_fragment>\n  if (uRovescio > 0.5 && !gl_FrontFacing) gl_FragColor = vec4(1.0, 0.0, 1.0, 1.0);');
       sh.fragmentShader = f;
+      if (capelli) shaderCapelli(sh);
     };
-    m.customProgramCacheKey = () => 'kit' + (corpo ? 'C' : 'O');
+    m.customProgramCacheKey = () => 'kit' + (corpo ? 'C' : capelli ? 'H' : 'O');
     return m;
+  }
+
+  /* CAPELLI (slot 'capelli', fatti da strumenti/avatar-kit/crea-capelli.mjs). Lo shader sta tutto qui e non dipende dal tipo di
+     materiale (PBR nella pagina di prova, "a scalini" nel gioco) ne' dall'uscita del renderer (sRGB o lineare):
+     - la texture e' neutra: rosso = chiaro/scuro dei fili, alfa = dove c'e' il capello. Il colore e' uCapelli (tingiCapelli);
+     - _dir = direzione del filo in ogni vertice: il riflesso corre di traverso ai fili e si sposta con lo sguardo
+       (Kajiya-Kay, due riflessi: uno stretto e chiaro, uno largo del colore del capello);
+     - _ombra = (ombra dello strato, tono della ciocca);
+     - bordi: niente trasparenza mescolata (niente problemi d'ordine): il filo c'e' o non c'e', ammorbidito dall'antialias
+       (alpha to coverage) dove c'e'. */
+  function shaderCapelli(sh) {
+    sh.vertexShader = 'attribute vec3 _dir;\nattribute vec2 _ombra;\nvarying vec3 vCapDir;\nvarying vec2 vCapOmbra;\nvarying vec2 vCapUv;\n' + sh.vertexShader.replace('#include <skinning_vertex>', `#include <skinning_vertex>
+  vec3 capDir = _dir;
+  #ifdef USE_SKINNING
+    capDir = (bindMatrixInverse * getBoneMatrix(skinIndex.x) * bindMatrix * vec4(capDir, 0.0)).xyz;
+  #endif
+  vCapDir = normalize((modelViewMatrix * vec4(capDir, 0.0)).xyz);
+  vCapOmbra = _ombra; vCapUv = uv;`);
+    let f = 'uniform vec3 uCapelli;\nuniform float uCapRiflesso;\nvarying vec3 vCapDir;\nvarying vec2 vCapOmbra;\nvarying vec2 vCapUv;\nfloat capA = 1.0;\nfloat capLum = 0.7;\nfloat capMorbido = 0.6;\n' + sh.fragmentShader;
+    f = f.replace('#include <map_fragment>', `#ifdef USE_MAP
+    vec4 capTex = texture2D(map, vCapUv);
+    capLum = capTex.r; capA = capTex.a; capMorbido = texture2D(map, vCapUv, 2.5).r;
+  #endif
+  {
+    float capTono = (vCapOmbra.y - 0.5) * 0.22 + (capMorbido - 0.6) * 0.45;
+    vec3 capCol = uCapelli * (0.40 + 0.80 * capLum) * (1.0 + capTono);
+    capCol = mix(capCol, capCol * vec3(1.16, 1.08, 0.98), clamp(capTono * 2.5, 0.0, 1.0));
+    diffuseColor = vec4(capCol * (0.25 + 0.75 * vCapOmbra.x), 1.0);
+  }
+  capA = clamp((capA - 0.5) / max(fwidth(capA), 0.0001) + 0.5, 0.0, 1.0);
+  if (capA < 0.03) discard;`);
+    f = f.replace('#include <tonemapping_fragment>', `{
+    vec3 capN = normalize(normal), capV = normalize(vViewPosition), capT = normalize(vCapDir);
+    vec3 capL = normalize(mat3(viewMatrix) * vec3(0.15, 1.0, 0.25) + vec3(0.0, 0.0, 0.55));
+    vec3 capH = normalize(capL + capV);
+    float capS = (capMorbido - 0.6) * 0.5 + (vCapOmbra.y - 0.5) * 0.22;
+    float capD1 = dot(normalize(capT + capN * (capS - 0.10)), capH), capD2 = dot(normalize(capT + capN * (capS + 0.24)), capH);
+    float capR1 = pow(max(0.0, 1.0 - capD1 * capD1), 70.0), capR2 = pow(max(0.0, 1.0 - capD2 * capD2), 10.0);
+    float capLato = smoothstep(-0.3, 0.3, dot(capN, capL));
+    vec3 capLuce = min((reflectedLight.directDiffuse + reflectedLight.indirectDiffuse) / max(diffuseColor.rgb, vec3(0.004)), vec3(1.6));
+    vec3 capRif = vec3(0.34) * capR1 * capLum * capLum + (uCapelli * 1.1 + 0.05) * capR2 * 0.5 * (0.3 + 0.9 * capLum);
+    gl_FragColor.rgb += capRif * capLuce * capLato * (0.25 + 0.75 * vCapOmbra.x) * uCapRiflesso;
+    gl_FragColor.a = capA;
+  }
+  #include <tonemapping_fragment>`);
+    sh.fragmentShader = f;
   }
 
   /* copia di una scena con la pelle (SkeletonUtils.clone non c'e' nel nostro three r150 a script) */
@@ -117,7 +172,7 @@
     return { g, lib, meta, masc };
   }
 
-  /* Crea un avatar. Restituisce { root, sistema, meta, pelle, ossa, mixer, indossa, togli, anima, aggiorna, aggancia, tingiPelle, unghie, spoglia } */
+  /* Crea un avatar. Restituisce { root, sistema, meta, pelle, ossa, mixer, indossa, togli, anima, aggiorna, aggancia, tingiPelle, tingiCapelli, unghie, spoglia } */
   async function crea(sistema) { return creaDa(sistema, await carica(sistema)); }
   /* stessa cosa ma subito, coi file gia' arrivati (dati = risultato di carica(sistema)): serve al gioco, che crea avatar a ogni passo */
   function creaDa(sistema, dati) {
@@ -128,6 +183,7 @@
     pelle.frustumCulled = false;
     const mixer = new T.AnimationMixer(root);
     const capi = {};                 // slot -> { mesh, meta }
+    let coloreCapelli = null;        // colore scelto per i capelli (null = quello naturale del taglio, extras.borg.colori[0])
     let azione = null;
 
     /* Posa che un capo aggiunge a ogni animazione (meta.posa), per ora le scarpe col tacco: piede in punta (rotazione in piu'
@@ -237,7 +293,12 @@
         gi.scene.traverse(o => {
           if (!o.isSkinnedMesh) return;
           const sk = new T.Skeleton(o.skeleton.bones.map(b => root.getObjectByName(b.name)), o.skeleton.boneInverses);
-          const s = new T.SkinnedMesh(o.geometry, preparaMateriale(o.material, false)); s.frustumCulled = false;
+          const cap = m.slot === 'capelli', mat = preparaMateriale(o.material, false, cap);
+          const s = new T.SkinnedMesh(o.geometry, mat); s.frustumCulled = false;
+          if (cap) { // il colore scelto si porta nello spazio colore di chi disegna (pagina di prova: sRGB; gioco: lineare)
+            mat.userData.kit.uCapRiflesso.value = m.capelli && m.capelli.riflesso !== undefined ? m.capelli.riflesso : 1;
+            s.onBeforeRender = ren => { const c = mat.userData.kit.uCapelli.value.set(coloreCapelli || (m.colori && m.colori[0]) || '#3a2618'); if (ren.outputEncoding === T.sRGBEncoding) c.convertSRGBToLinear(); };
+          }
           s.bind(sk, pelle.bindMatrix); mesh.add(s);
         });
         root.add(mesh);
@@ -277,6 +338,8 @@
         pelle.material.userData.kit.uPelle.value.setRGB(c.r / Math.max(0.05, base.r), c.g / Math.max(0.05, base.g), c.b / Math.max(0.05, base.b)); },
       unghie(colore, lucide) { const k = pelle.material.userData.kit; if (colore == null) { k.uUnghieOn.value = 0; return; }
         k.uUnghie.value.set(colore); k.uUnghieOn.value = 1; k.uUnghieRug.value = lucide === false ? 0.7 : 0.18; },
+      tingiCapelli(colore) { coloreCapelli = colore == null ? null : new T.Color(colore); },   // null = colore naturale del taglio
+      get coloreCapelli() { return coloreCapelli; },
       rovescio(si) { pelle.material.userData.kit.uRovescio.value = si ? 1 : 0; },   // prova dei buchi: interno del corpo in magenta
       spoglia() { Object.keys(capi).forEach(togli); mixer.stopAllAction(); pelle.material.dispose(); },
     };

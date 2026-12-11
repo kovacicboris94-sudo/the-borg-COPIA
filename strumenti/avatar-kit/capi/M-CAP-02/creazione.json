@@ -1,0 +1,59 @@
+{
+ "codice": "M-CAP-02",
+ "nome": "Riga di lato con il ciuffo",
+ "taglio": "riga-di-lato-ciuffo",
+ "sistema": "M",
+ "triangoli": 4292,
+ "vertici": 2808,
+ "parti": {
+  "cuffia": 2376,
+  "sopra": 598,
+  "ciocche": 1180,
+  "bordo": 64,
+  "attaccatura": 80
+ },
+ "tolti": 2,
+ "riposoMin": 1.21,
+ "mossoMin": 3.31,
+ "fili": [
+  "orlo y1.636 L0.08",
+  "orlo y1.636 L0.12",
+  "orlo y1.635 L0.16",
+  "orlo y1.633 L0.20",
+  "lunghezza y1.648 L0.21",
+  "lunghezza y1.663 L0.21",
+  "lunghezza y1.675 L0.21",
+  "lunghezza y1.684 L0.21",
+  "lunghezza y1.690 L0.21",
+  "lunghezza y1.693 L0.21",
+  "lunghezza y1.695 L0.21",
+  "lunghezza y1.698 L0.21",
+  "lunghezza y1.700 L0.21",
+  "lunghezza y1.689 L0.21",
+  "lunghezza y1.677 L0.21",
+  "lunghezza y1.665 L0.21",
+  "lunghezza y1.658 L0.21",
+  "lunghezza y1.655 L0.21",
+  "lunghezza y1.652 L0.21",
+  "lunghezza y1.648 L0.21",
+  "lunghezza y1.643 L0.21",
+  "lunghezza y1.630 L0.21",
+  "orlo y1.623 L0.20",
+  "orlo y1.622 L0.18"
+ ],
+ "ingombro": {
+  "min": [
+   -0.135,
+   1.402,
+   -0.179
+  ],
+  "max": [
+   0.135,
+   1.718,
+   0.108
+  ]
+ },
+ "uscita": "modelli/avatar/M/M-CAP-02.glb",
+ "kb": 425,
+ "kbTexture": 260
+}

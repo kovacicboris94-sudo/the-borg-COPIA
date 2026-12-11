@@ -1,0 +1,53 @@
+{
+ "codice": "M-CAP-01",
+ "nome": "Sfumato con ciuffo mosso",
+ "taglio": "sfumato-mosso",
+ "sistema": "M",
+ "triangoli": 7131,
+ "vertici": 4840,
+ "parti": {
+  "cuffia": 3840,
+  "tetto": 792,
+  "ciocche": 2420,
+  "attaccatura": 88
+ },
+ "tolti": 3,
+ "riposoMin": 1.19,
+ "mossoMin": 3.47,
+ "fili": [
+  "orlo y1.655 L0.22",
+  "orlo y1.657 L0.21",
+  "orlo y1.659 L0.21",
+  "orlo y1.660 L0.20",
+  "orlo y1.660 L0.19",
+  "orlo y1.640 L0.21",
+  "orlo y1.640 L0.20",
+  "orlo y1.640 L0.18",
+  "orlo y1.640 L0.17",
+  "orlo y1.640 L0.16",
+  "orlo y1.639 L0.15",
+  "orlo y1.637 L0.15",
+  "orlo y1.635 L0.14",
+  "orlo y1.633 L0.13",
+  "orlo y1.631 L0.13",
+  "orlo y1.629 L0.12",
+  "orlo y1.628 L0.12",
+  "orlo y1.628 L0.12",
+  "orlo y1.628 L0.12"
+ ],
+ "ingombro": {
+  "min": [
+   -0.136,
+   1.402,
+   -0.179
+  ],
+  "max": [
+   0.14,
+   1.72,
+   0.115
+  ]
+ },
+ "uscita": "modelli/avatar/M/M-CAP-01.glb",
+ "kb": 536,
+ "kbTexture": 259
+}

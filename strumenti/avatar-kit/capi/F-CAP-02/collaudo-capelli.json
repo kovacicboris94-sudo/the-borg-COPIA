@@ -1,0 +1,114 @@
+{
+ "codice": "F-CAP-02",
+ "nome": "Caschetto al mento con la frangia",
+ "sistema": "F",
+ "kb": 515,
+ "visoCopertoPct": 0,
+ "pesi": {
+  "vertici": 4572,
+  "ossoTesta": 5,
+  "fuoriDallaTesta": 0,
+  "pesiSoloTesta": true
+ },
+ "triangoli": 6771,
+ "disegni": 1,
+ "gusci": {
+  "triangoliCorpo": 7312,
+  "triangoliTutto": 10000,
+  "tappi": 2
+ },
+ "riposo": {
+  "distanzaMinMm": 1.5,
+  "verticiDentro": 0,
+  "profonditaMm": 0
+ },
+ "clip": {
+  "Running@F": {
+   "istanti": 39,
+   "corpoPct": 0,
+   "corpoMm": 0,
+   "corpoQuando": null,
+   "bracciaPct": 0,
+   "bracciaMm": 0,
+   "bracciaQuando": null,
+   "distMinMm": 1.5
+  },
+  "Walking@F": {
+   "istanti": 63,
+   "corpoPct": 0,
+   "corpoMm": 0,
+   "corpoQuando": null,
+   "bracciaPct": 0,
+   "bracciaMm": 0,
+   "bracciaQuando": null,
+   "distMinMm": 1.5
+  },
+  "seduta_sedia@F": {
+   "istanti": 180,
+   "corpoPct": 0,
+   "corpoMm": 0,
+   "corpoQuando": null,
+   "bracciaPct": 0,
+   "bracciaMm": 0,
+   "bracciaQuando": null,
+   "distMinMm": 1.5
+  },
+  "seduta_sedia_2@F": {
+   "istanti": 180,
+   "corpoPct": 0,
+   "corpoMm": 0,
+   "corpoQuando": null,
+   "bracciaPct": 0,
+   "bracciaMm": 0,
+   "bracciaQuando": null,
+   "distMinMm": 1.5
+  },
+  "seduta_su_sedia@F": {
+   "istanti": 180,
+   "corpoPct": 0,
+   "corpoMm": 0,
+   "corpoQuando": null,
+   "bracciaPct": 0,
+   "bracciaMm": 0,
+   "bracciaQuando": null,
+   "distMinMm": 1.5
+  },
+  "Bubble_Dance@F": {
+   "istanti": 484,
+   "corpoPct": 0,
+   "corpoMm": 0,
+   "corpoQuando": null,
+   "bracciaPct": 6.3,
+   "bracciaMm": 39.1,
+   "bracciaQuando": 3.54,
+   "distMinMm": 1.5
+  },
+  "Not_Your_Mom@F": {
+   "istanti": 421,
+   "corpoPct": 0,
+   "corpoMm": 0,
+   "corpoQuando": null,
+   "bracciaPct": 1.27,
+   "bracciaMm": 22.79,
+   "bracciaQuando": 6.33,
+   "distMinMm": 1.5
+  },
+  "Step_to_Sit_Transition@F": {
+   "istanti": 342,
+   "corpoPct": 0,
+   "corpoMm": 0,
+   "corpoQuando": null,
+   "bracciaPct": 0,
+   "bracciaMm": 0,
+   "bracciaQuando": null,
+   "distMinMm": 1.5
+  }
+ },
+ "peggio": {
+  "corpoPct": 0,
+  "corpoMm": 0,
+  "bracciaPct": 6.3,
+  "bracciaMm": 39.1
+ },
+ "passa": true
+}

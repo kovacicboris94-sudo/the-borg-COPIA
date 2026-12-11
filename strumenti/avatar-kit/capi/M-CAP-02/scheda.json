@@ -1,0 +1,16 @@
+{
+  "codice": "M-CAP-02",
+  "nome": "Riga di lato con il ciuffo",
+  "taglio": "riga-di-lato-ciuffo",
+  "sistema": "M",
+  "slot": "capelli",
+  "strato": "esterno",
+  "zone": [],
+  "simmetrico": false,
+  "colori": ["#6a4424"],
+  "seme": 404,
+  "texture": 1024,
+  "uscita": "modelli/avatar/M/M-CAP-02.glb",
+  "gemello": null,
+  "stato": "prova"
+}
