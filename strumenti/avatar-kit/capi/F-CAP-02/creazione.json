@@ -1,0 +1,66 @@
+{
+ "codice": "F-CAP-02",
+ "nome": "Caschetto al mento con la frangia",
+ "taglio": "caschetto-frangia",
+ "sistema": "F",
+ "triangoli": 6771,
+ "vertici": 4579,
+ "parti": {
+  "frangia": 448,
+  "foglio": 1760,
+  "foglio-sotto": 960,
+  "bordo": 112,
+  "ciocche": 2400,
+  "cuffia": 1104
+ },
+ "tolti": 6,
+ "riposoMin": 1.5,
+ "mossoMin": 2.97,
+ "fili": [
+  "orlo y1.539 L0.26",
+  "orlo y1.539 L0.26",
+  "orlo y1.539 L0.25",
+  "orlo y1.539 L0.24",
+  "orlo y1.539 L0.23",
+  "orlo y1.539 L0.22",
+  "orlo y1.539 L0.21",
+  "orlo y1.539 L0.20",
+  "orlo y1.539 L0.20",
+  "orlo y1.362 L0.47",
+  "orlo y1.362 L0.47",
+  "orlo y1.362 L0.45",
+  "orlo y1.362 L0.43",
+  "orlo y1.362 L0.41",
+  "orlo y1.362 L0.39",
+  "orlo y1.362 L0.37",
+  "orlo y1.364 L0.36",
+  "orlo y1.367 L0.36",
+  "orlo y1.368 L0.35",
+  "orlo y1.369 L0.34",
+  "orlo y1.371 L0.34",
+  "orlo y1.372 L0.34",
+  "orlo y1.373 L0.33",
+  "orlo y1.374 L0.33",
+  "orlo y1.375 L0.33",
+  "orlo y1.376 L0.32",
+  "orlo y1.376 L0.32",
+  "orlo y1.376 L0.32",
+  "orlo y1.376 L0.32",
+  "orlo y1.376 L0.32"
+ ],
+ "ingombro": {
+  "min": [
+   -0.171,
+   1.362,
+   -0.182
+  ],
+  "max": [
+   0.167,
+   1.66,
+   0.126
+  ]
+ },
+ "uscita": "modelli/avatar/F/F-CAP-02.glb",
+ "kb": 515,
+ "kbTexture": 253
+}

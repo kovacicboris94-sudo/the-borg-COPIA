@@ -1,0 +1,16 @@
+{
+  "codice": "F-CAP-02",
+  "nome": "Caschetto al mento con la frangia",
+  "taglio": "caschetto-frangia",
+  "sistema": "F",
+  "slot": "capelli",
+  "strato": "esterno",
+  "zone": [],
+  "simmetrico": true,
+  "colori": ["#1d1612"],
+  "seme": 202,
+  "texture": 1024,
+  "uscita": "modelli/avatar/F/F-CAP-02.glb",
+  "gemello": null,
+  "stato": "prova"
+}

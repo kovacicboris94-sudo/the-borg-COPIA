@@ -64,6 +64,41 @@ Regole di Boris: corpo, scheletro e proporzioni non si toccano; la scarpa si spo
 node strumenti/avatar-kit/adatta-scarpe.mjs strumenti/avatar-kit/capi/F-SCA-01/scheda.json
 ```
 
+## Capelli (`crea-capelli.mjs`): fatti da zero sulla testa vera, nessun modello esterno
+
+Prima serie di prova (10-11/12/2026), con i nomi veri dei tagli:
+
+| Codice | Taglio | Note |
+|---|---|---|
+| `F-CAP-01` | Lisci con la riga in mezzo | coprono le orecchie; lunghezza: mento sui lati, base del collo dietro (vedi sotto perché non di più) |
+| `F-CAP-02` | Caschetto al mento con la frangia | frangia sopra le sopracciglia, orecchie coperte, nuca un filo più corta |
+| `M-CAP-01` | Sfumato con ciuffo mosso | lati e nuca rasati che sfumano nella pelle, sopra corti portati in avanti |
+| `M-CAP-02` | Riga di lato con il ciuffo | riga a sinistra del personaggio, ciuffo alzato dalla fronte; non è simmetrico |
+
+```
+node strumenti/avatar-kit/crea-capelli.mjs [codice...]                                    # senza codici: tutti
+node strumenti/avatar-kit/collauda-capelli.cjs <cartella-foto> modelli/avatar/F/F-CAP-01.glb [--veloce]
+node strumenti/avatar-kit/collauda-capelli.cjs <cartella-foto> --panoramica <a.glb> <b.glb> ...
+```
+
+**Le due regole di Boris, misurate:**
+1. **Mai deformarsi**: ogni vertice è legato al 100% all'osso `Head`. I capelli sono rigidi con la testa.
+2. **Mai mischiarsi con testa e corpo**:
+   - a riposo ogni vertice sta fuori dalla pelle (almeno 1,2 mm; distanza esatta dal triangolo più vicino);
+   - in animazione: `capelli-campo.mjs` suona tutte le clip del sistema (60 istanti al secondo), guarda il corpo dalla testa e segna in una griglia di cubetti da 2,5 mm ogni punto dove passano testa, collo, busto e gambe. I capelli si costruiscono solo dove non passa mai niente.
+   - Conseguenza: **la lunghezza massima la decide il ballo più estremo**. Nel ballo Bubble la testa va tutta all'indietro e sulla spalla sinistra: dietro c'è posto fino a y ≈ 1,28 m (base del collo), sui lati fino a y ≈ 1,36 m (mento). Capelli rigidi più lunghi entrerebbero nella schiena. Per averli lunghi fino a metà schiena servirebbero ossa per i capelli (cioè capelli che si piegano).
+   - Le **braccia** (dalla spalla alla mano) sono fuori dal conto: nei balli sono loro che vanno contro la testa (si toccano la testa anche da pelati) e nessun capello rigido può evitarle. Il collaudo le misura a parte (`bracciaPct`).
+
+**Come sono fatti** (un solo disegno per acconciatura, 4.000-8.500 triangoli, una texture 1024):
+- `capelli-testa.mjs`: la forma della testa per direzioni (con e senza orecchie; la mappa "tenda" scavalca le orecchie come un telo teso).
+- **Cuffia**: pelle di capelli a 1,5-3 mm dal cuoio capelluto, dalla rosa (il vortice) fino all'attaccatura: fronte, tempie, basette, giro dell'orecchio, nuca (`attaccatura` in `crea-capelli.mjs`, misurata su sopracciglia e orecchie). Garantisce che non si veda mai la pelle fra le ciocche.
+- **Fogli**: strati che seguono la crescita vera. Ogni filo è pettinato passo per passo (`pettina`: gravità + pettine + testa sotto + campo spazzato) dalla riga o dalla rosa; i fili vicini formano la superficie. Sotto c'è un secondo foglio più scuro (lo spessore).
+- **Ciocche**: strisce strette coi bordi sfrangiati e la punta, a quote diverse sopra i fogli.
+- **Texture** (`capelli-texture.mjs`): disegnata da zero e NEUTRA (solo chiaro/scuro dei fili + trasparenza, WebP). Quattro fasce: manto, ciocche, radici (attaccatura), rasato (sfumatura).
+- **Nel gioco** (`shaderCapelli` in `src/borgo/avatar-kit.js`, per i capi con `slot: capelli`): colore con `av.tingiCapelli('#6e4426')` (`null` = colore naturale del taglio, `extras.borg.colori[0]`); riflesso lungo il filo che si sposta con lo sguardo (Kajiya-Kay, usa `_DIR`); ombra dello strato e tono della ciocca (`_OMBRA`); bordi senza trasparenza mescolata (alpha test + alpha to coverage: nessun problema d'ordine). Funziona col materiale PBR della pagina di prova e con quello "a scalini" del gioco, con uscita sRGB o lineare.
+
+**Un taglio nuovo**: una funzione in `capelli-tagli.mjs` (cuffia + fili + fogli + ciocche: copiare il taglio più simile), una cartella `capi/<S>-CAP-NN/` con `scheda.json` (`"taglio": "<nome>"`, `"colori": ["#..."]`, `"seme"`, `"simmetrico"`, `"uscita"`), poi `crea-capelli.mjs` e `collauda-capelli.cjs`. Il collaudo scrive `collaudo-capelli.json` (anche nella cartella del capo: lo legge `test/avatar-kit.test.mjs`) e le foto: testa da 8 angoli, confronto con la testa pelata, corpo intero, 10 pose, colori, luci del gioco (giorno e notte). Il taglio passa se: pesi solo sulla testa, a riposo nessun vertice dentro la pelle, `corpoPct` = 0 in tutte le clip, viso scoperto. Lo stesso taglio per l'altro sistema si rifà sulla sua testa (mai copiare il file).
+
 ## Zone del corpo (`_ZONA`)
 `testa collo petto pancia bacino coscia-alta coscia polpaccio caviglia piede braccio-alto braccio avambraccio mano`
 
@@ -84,4 +119,5 @@ Vengono ricavate dal colore della texture e dalle zone. Le unghie sono riconosci
 ## Prove
 - `node test/avatar-kit.test.mjs` (in CI)
 - Foto del kit: `node strumenti/avatar-kit/collauda-foto.cjs <cartella>`
+- Capelli: `node strumenti/avatar-kit/collauda-capelli.cjs <cartella-foto> <oggetto.glb>`
 - Foto di riferimento per Meshy: `node strumenti/avatar-kit/riferimenti-meshy.cjs <cartella>`

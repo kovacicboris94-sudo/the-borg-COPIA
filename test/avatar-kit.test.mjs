@@ -136,6 +136,46 @@ for (const s of ['F', 'M']) {
   prova('piedi a terra in ogni clip (appoggio calcolato, anche con le scarpe)', /function appoggio/.test(src) && /contatti/.test(src));
 }
 
+/* ---------- capelli ---------- */
+{
+  // Regole di Boris: mai deformarsi (tutto sull'osso Head) e mai mischiarsi con testa e corpo (collaudo su tutte le clip).
+  const TAGLI = [['F-CAP-01', 'F', true], ['F-CAP-02', 'F', true], ['M-CAP-01', 'M', true], ['M-CAP-02', 'M', false]];
+  for (const [cod, s, simm] of TAGLI) {
+    console.log(`Capelli ${cod}`);
+    const f = `modelli/avatar/${s}/${cod}.glb`, dir = `strumenti/avatar-kit/capi/${cod}`; prova(`${f} esiste`, existsSync(f)); if (!existsSync(f) || !corpi[s]) continue;
+    const g = glb(f), j = g.j, e = g.extras, c = corpi[s];
+    prova(`peso per il telefono (${g.kb.toFixed(0)} KB < 600)`, g.kb < 600);
+    prova('dati del capo: oggetto del suo sistema, slot capelli, stato di prova, colore naturale', e && e.tipo === 'oggetto' && e.codice === cod && e.sistema === s && e.slot === 'capelli' && e.stato === 'prova' && /^#[0-9a-f]{6}$/.test(e.colori[0]) && e.capelli && !!e.capelli.taglio);
+    prova('i capelli non nascondono nessuna zona del corpo', Array.isArray(e.zone) && e.zone.length === 0 && e.aggancio === null);
+    prova('stesse ossa del suo corpo, stesso ordine', j.skins[0].joints.map(i => g.nome(j.nodes[i].name)).join() === OSSA.join());
+    const a = g.acc(j.skins[0].inverseBindMatrices), b = c.acc(c.j.skins[0].inverseBindMatrices); let d = 0; for (let i = 0; i < a.length; i++) d = Math.max(d, Math.abs(a[i] - b[i]));
+    prova('stesse inverse bind matrix del suo corpo (scheletro originale del sistema)', d < 1e-5);
+    const prims = j.meshes.flatMap(m => m.primitives), pr = prims[0], tri = g.acc(pr.indices).length / 3;
+    prova(`una sola primitiva (un disegno), ${tri} triangoli nel budget dei capelli (12000)`, prims.length === 1 && tri <= 12000 && tri > 1000);
+    prova('attributi: zona, direzione del filo (_DIR), ombra e tono (_OMBRA)', ['_ZONA', '_DIR', '_OMBRA', 'TEXCOORD_0', 'NORMAL'].every(k => pr.attributes[k] !== undefined));
+    const P = g.acc(pr.attributes.POSITION), J = g.acc(pr.attributes.JOINTS_0), W = g.acc(pr.attributes.WEIGHTS_0), n = P.length / 3, iTesta = OSSA.indexOf('Head'), pieno = W instanceof Float32Array ? 1 : W instanceof Uint8Array ? 255 : 65535;
+    let male = 0; for (let i = 0; i < n; i++) if (J[i * 4] !== iTesta || W[i * 4] !== pieno || W[i * 4 + 1] || W[i * 4 + 2] || W[i * 4 + 3]) male++;
+    prova(`MAI DEFORMARSI: tutti i ${n} vertici al 100% sull'osso Head`, male === 0);
+    const mn = [1e9, 1e9, 1e9], mx = [-1e9, -1e9, -1e9]; for (let i = 0; i < P.length; i++) { mn[i % 3] = Math.min(mn[i % 3], P[i]); mx[i % 3] = Math.max(mx[i % 3], P[i]); }
+    const ag = c.extras.agganci, cima = ag['testa-cima'][1], collo = ag.collo[1];
+    prova(`stanno sulla testa (da ${mn[1].toFixed(2)} a ${mx[1].toFixed(2)} m: sopra il collo, al massimo 4 cm sopra la cima)`, mn[1] > collo && mx[1] > cima - 0.01 && mx[1] < cima + 0.04 && mx[0] < 0.2 && mn[0] > -0.2 && mx[2] < 0.16 && mn[2] > -0.22);
+    if (simm) prova('taglio simmetrico: stesso ingombro a destra e a sinistra', Math.abs(mx[0] + mn[0]) < 0.01);
+    else prova('taglio con la riga di lato: dichiarato non simmetrico', e.capelli.simmetrico === false);
+    prova('texture neutra WebP al massimo 1024 (una sola)', g.immagini.length === 1 && g.immagini[0].mime === 'image/webp' && g.immagini[0].w <= 1024 && g.immagini[0].w > 0);
+    const sc = existsSync(dir + '/scheda.json') && JSON.parse(readFileSync(dir + '/scheda.json', 'utf8'));
+    prova('scheda del taglio (nome vero, stato prova)', sc && sc.codice === cod && sc.stato === 'prova' && sc.slot === 'capelli' && sc.taglio === e.capelli.taglio);
+    const col = existsSync(dir + '/collaudo-capelli.json') && JSON.parse(readFileSync(dir + '/collaudo-capelli.json', 'utf8'));
+    const clip = col ? Object.keys(col.clip) : [];
+    prova(`collaudo su tutte le clip del sistema (${clip.length}): pesi solo testa, a riposo fuori dalla pelle, mai dentro il corpo`, col && col.passa && col.pesi.pesiSoloTesta && col.riposo.verticiDentro === 0 && col.riposo.distanzaMinMm >= 1 &&
+      clip.length >= 7 && clip.every(k => k.endsWith('@' + s) && col.clip[k].corpoPct === 0) && col.triangoli === tri);
+    prova('MAI MISCHIARSI: il viso resta scoperto e i capelli sono un solo disegno', col && col.visoCopertoPct < 1 && col.disegni === 1);
+  }
+  const src = readFileSync('src/borgo/avatar-kit.js', 'utf8');
+  prova('il gioco colora i capelli (tingiCapelli) e fa il riflesso lungo il filo senza rompere lo shader delle zone', /tingiCapelli\(colore\)/.test(src) && /function shaderCapelli/.test(src) && /m\.slot === 'capelli'/.test(src) && /vNasc > 0\.5\) discard/.test(src));
+  prova('budget dei capelli negli strumenti: 12000 triangoli, texture 1024', /capelli: \[12000, 1024\]/.test(readFileSync('strumenti/avatar-kit/comune.mjs', 'utf8')));
+  prova('la pagina di prova ha i capelli e i colori', /F-CAP-01/.test(readFileSync('prova-avatar.html', 'utf8')) && /tingiCapelli/.test(readFileSync('prova-avatar.html', 'utf8')));
+}
+
 /* ---------- modulo del gioco ---------- */
 console.log('Modulo B3.AvatarKit');
 const ctx = { window: { THREE: {} }, console };

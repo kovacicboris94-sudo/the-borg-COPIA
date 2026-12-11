@@ -1,0 +1,16 @@
+{
+  "codice": "F-CAP-01",
+  "nome": "Lisci con la riga in mezzo",
+  "taglio": "lisci-riga-in-mezzo",
+  "sistema": "F",
+  "slot": "capelli",
+  "strato": "esterno",
+  "zone": [],
+  "simmetrico": true,
+  "colori": ["#4a2e1c"],
+  "seme": 101,
+  "texture": 1024,
+  "uscita": "modelli/avatar/F/F-CAP-01.glb",
+  "gemello": null,
+  "stato": "prova"
+}

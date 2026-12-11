@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>The Borg - prova avatar F e M</title>
 <!-- Pagina di prova del kit avatar (B3.AvatarKit): i due corpi ufficiali di Meshy, senza vestiti, con tutte le animazioni
-     della libreria. Non fa parte del gioco: serve a Boris per guardare i movimenti da PC e da telefono. -->
+     della libreria, le scarpe e i capelli di prova (con i colori). Non fa parte del gioco: serve a Boris per guardare i movimenti da PC e da telefono. -->
 <style>
   html, body { margin: 0; height: 100%; background: #14121d; color: #eee; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; overflow: hidden; touch-action: none; }
   canvas { display: block; width: 100%; height: 100%; }
@@ -34,6 +34,7 @@
   <div class="riga" id="anim"></div>
   <div class="riga" id="extra"></div>
   <div class="riga" id="capi"></div>
+  <div class="riga" id="capelli"></div>
 </div>
 <script src="src/librerie/three.js"></script>
 <script src="src/librerie/gltf-loader.js"></script>
@@ -146,7 +147,21 @@
   for (const c of CAPI) { const b = el('button', c.nome + `<span class="di">${c.codice}</span>`, 'capo'); rCapi.appendChild(b);
     b.onclick = async () => { if (chi === 'M') { chi = 'F'; posiziona(); } await av[c.sistema].indossa(c.file); av[c.sistema].root.traverse(o => { if (o.isMesh) o.castShadow = true; });
       [...rCapi.querySelectorAll('.capo')].forEach(x => x.classList.remove('su')); b.classList.add('su'); suona(clipOra); }; }
+  // capelli del kit (strumenti/avatar-kit/crea-capelli.mjs): ogni taglio solo sulla sua testa; il colore si sceglie coi pallini
+  const CAPELLI = [{ codice: 'F-CAP-01', nome: 'Lisci, riga in mezzo', sistema: 'F' }, { codice: 'F-CAP-02', nome: 'Caschetto con frangia', sistema: 'F' },
+    { codice: 'M-CAP-01', nome: 'Sfumato mosso', sistema: 'M' }, { codice: 'M-CAP-02', nome: 'Riga di lato e ciuffo', sistema: 'M' }];
+  const rCap = document.getElementById('capelli'), capelliOra = { F: null, M: null }; rCap.appendChild(el('span', 'Capelli', 'etichetta'));
+  const bPelati = el('button', 'Pelati'); bPelati.classList.add('su'); rCap.appendChild(bPelati);
+  bPelati.onclick = () => { for (const s of K.SISTEMI) { av[s].togli('capelli'); capelliOra[s] = null; } aggiornaBottoni(); };
+  for (const c of CAPELLI) { const b = el('button', c.nome + `<span class="di">${c.codice}</span>`); b.dataset.capelli = c.codice; b.dataset.sistema = c.sistema; rCap.appendChild(b);
+    b.onclick = async () => { await av[c.sistema].indossa(`modelli/avatar/${c.sistema}/${c.codice}.glb`); capelliOra[c.sistema] = c.codice; aggiornaBottoni(); }; }
+  rCap.appendChild(el('span', '&nbsp; Colore', 'etichetta'));
+  for (const c of [null, '#17120f', '#3a2618', '#6e4426', '#c9a25e', '#96401f', '#a8a8a6']) { const b = el('button', '', 'pallino tinta'); b.style.background = c || 'conic-gradient(#3a2618,#c9a25e,#96401f,#3a2618)';
+    b.title = c ? { '#17120f': 'nero', '#3a2618': 'castano scuro', '#6e4426': 'castano', '#c9a25e': 'biondo', '#96401f': 'rosso', '#a8a8a6': 'grigio' }[c] : 'colore naturale del taglio'; if (!c) b.classList.add('su');
+    b.onclick = () => { for (const s of K.SISTEMI) av[s].tingiCapelli(c); [...rCap.querySelectorAll('.tinta')].forEach(x => x.classList.remove('su')); b.classList.add('su'); }; rCap.appendChild(b); }
   function aggiornaBottoni() {
+    rCap.querySelectorAll('[data-capelli]').forEach(b => { b.style.display = chi.includes(b.dataset.sistema) ? '' : 'none'; b.classList.toggle('su', capelliOra[b.dataset.sistema] === b.dataset.capelli); });
+    bPelati.classList.toggle('su', !capelliOra.F && !capelliOra.M);
     rChi.querySelectorAll('[data-chi]').forEach(b => b.classList.toggle('su', b.dataset.chi === chi));
     rAnim.querySelectorAll('[data-clip]').forEach(b => { const su = b.dataset.clip === clipOra; b.classList.toggle('su', su); if (su) b.scrollIntoView({ inline: 'nearest', block: 'nearest' }); });
   }
@@ -164,7 +179,7 @@
     c.multiplyScalar(1 / n); orb.centro.x += (c.x - orb.centro.x) * 0.05; orb.centro.z += (c.z - orb.centro.z) * 0.05; orb.centro.y += (Math.max(0.7, c.y + 0.05) - orb.centro.y) * 0.05;
     piazzaCamera(); ren.render(scena, cam);
   })();
-  window.prova = { av, suona, orb, clipNomi };
+  window.prova = { av, suona, orb, clipNomi, CAPELLI };
 })().catch(e => { document.getElementById('carica').textContent = 'Errore: ' + e.message; console.error(e); });
 </script>
 </body>

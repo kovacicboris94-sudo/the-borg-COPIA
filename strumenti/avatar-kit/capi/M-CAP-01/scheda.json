@@ -1,0 +1,16 @@
+{
+  "codice": "M-CAP-01",
+  "nome": "Sfumato con ciuffo mosso",
+  "taglio": "sfumato-mosso",
+  "sistema": "M",
+  "slot": "capelli",
+  "strato": "esterno",
+  "zone": [],
+  "simmetrico": true,
+  "colori": ["#2a1b12"],
+  "seme": 303,
+  "texture": 1024,
+  "uscita": "modelli/avatar/M/M-CAP-01.glb",
+  "gemello": null,
+  "stato": "prova"
+}
